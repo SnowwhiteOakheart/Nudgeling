@@ -10,7 +10,7 @@ pub mod words;
 use std::collections::BTreeMap;
 
 use jiff::civil::Date;
-use nudgeling_protocol::{Activity, Food, UiLanguage};
+use nudgeling_protocol::{Activity, Food, PromptLanguage, UiLanguage};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::friends::Manner;
@@ -76,12 +76,20 @@ impl Trait {
     #[must_use]
     pub const fn name(self, language: UiLanguage) -> &'static str {
         match self {
-            Self::Cheeky => language.pick("frech und schlagfertig", "cheeky and quick-witted"),
-            Self::Cocky => language.pick("übermütig", "cocky"),
-            Self::Proud => language.pick("stolz", "proud"),
-            Self::Moody => language.pick("launisch und dickköpfig", "moody and stubborn"),
-            Self::Affectionate => language.pick("anhänglich", "affectionate"),
-            Self::Shy => language.pick("schüchtern", "shy"),
+            Self::Cheeky => language.pick(
+                "frech und schlagfertig",
+                "cheeky and quick-witted",
+                "调皮又伶牙俐齿",
+            ),
+            Self::Cocky => language.pick("übermütig", "cocky", "得意忘形"),
+            Self::Proud => language.pick("stolz", "proud", "骄傲"),
+            Self::Moody => language.pick(
+                "launisch und dickköpfig",
+                "moody and stubborn",
+                "喜怒无常又固执",
+            ),
+            Self::Affectionate => language.pick("anhänglich", "affectionate", "黏人"),
+            Self::Shy => language.pick("schüchtern", "shy", "害羞"),
         }
     }
 }
@@ -568,17 +576,21 @@ impl Companion {
             .map(|what| {
                 let level = match traits.of(what) {
                     level if level >= 0.8 => {
-                        language.pick("Durch und durch", "Through and through")
+                        language.pick("Durch und durch", "Through and through", "彻头彻尾")
                     }
-                    level if level >= STRONG => language.pick("Sehr", "Very"),
-                    level if level >= 0.5 => language.pick("Ziemlich", "Quite"),
-                    _ => language.pick("Ein bisschen", "A little"),
+                    level if level >= STRONG => language.pick("Sehr", "Very", "非常"),
+                    level if level >= 0.5 => language.pick("Ziemlich", "Quite", "相当"),
+                    _ => language.pick("Ein bisschen", "A little", "有点"),
                 };
                 format!("{level} {}", what.name(language))
             })
             .collect();
         if lines.is_empty() {
-            lines.push(language.pick("Ausgeglichen", "Even-tempered").to_owned());
+            lines.push(
+                language
+                    .pick("Ausgeglichen", "Even-tempered", "性情平和")
+                    .to_owned(),
+            );
         }
         let Some(nature) = characters.nature() else {
             return Portrait {
@@ -598,12 +610,14 @@ impl Companion {
             lines.push(match language {
                 UiLanguage::De => format!("Durch dich stärker geworden: {more}"),
                 UiLanguage::En => format!("Grew with you: {more}"),
+                UiLanguage::Zh => format!("因为你变得更明显：{more}"),
             });
         }
         if let Some(less) = grown(false) {
             lines.push(match language {
                 UiLanguage::De => format!("Durch dich schwächer geworden: {less}"),
                 UiLanguage::En => format!("Faded with you: {less}"),
+                UiLanguage::Zh => format!("因为你变得不那么明显：{less}"),
             });
         }
         Portrait {
@@ -613,7 +627,7 @@ impl Companion {
     }
 
     /// Its character for the language model.
-    pub(super) fn character_note(&self, language: UiLanguage) -> Option<String> {
+    pub(super) fn character_note(&self, language: PromptLanguage) -> Option<String> {
         let traits = self.traits();
         let showing: Vec<String> = traits
             .showing()
@@ -625,7 +639,7 @@ impl Companion {
                 } else {
                     ""
                 };
-                format!("{much}{}", what.name(language))
+                format!("{much}{}", what.name(language.shown()))
             })
             .collect();
         if showing.is_empty() {
@@ -633,11 +647,11 @@ impl Companion {
         }
         let list = showing.join(", ");
         Some(match language {
-            UiLanguage::De => format!(
+            PromptLanguage::De => format!(
                 "Dein Charakter: {list}. Lass das hören, auch mit Ecken und Kanten; du musst \
                  nicht immer brav sein, aber bleib harmlos und hilf, wenn es darauf ankommt."
             ),
-            UiLanguage::En => format!(
+            PromptLanguage::En => format!(
                 "Your character: {list}. Let it show, edges included; you need not always be \
                  good, but stay harmless and help when it matters."
             ),

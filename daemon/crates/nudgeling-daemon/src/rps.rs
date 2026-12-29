@@ -5,7 +5,7 @@
 //! buddy's and only tells the model how the round went.
 
 use nudgeling_brain::companion::lines;
-use nudgeling_protocol::{Hand, Language, UiLanguage};
+use nudgeling_protocol::{Hand, Language, PromptLanguage};
 
 /// After a round, a hand named within this many turns starts the next one.
 const PATIENCE: u8 = 2;
@@ -99,11 +99,11 @@ impl Round {
             hand_name(self.user, language),
         );
         match prompts {
-            UiLanguage::De => format!(
+            PromptLanguage::De => format!(
                 "[Schere, Stein, Papier, eben gespielt: Du hast {buddy} gezeigt, der Nutzer {user}. \
                  Ergebnis: {result}. Sag genau das und reagiere kurz darauf.]"
             ),
-            UiLanguage::En => format!(
+            PromptLanguage::En => format!(
                 "[Rock, paper, scissors, just played: you showed {buddy}, the user {user}. \
                  Result: {result}. Say exactly that and react to it briefly.]"
             ),

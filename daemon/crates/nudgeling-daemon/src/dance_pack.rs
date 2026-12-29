@@ -25,6 +25,9 @@ pub const fn question(language: UiLanguage) -> &'static str {
          The motions come from Carnegie Mellon University (mocap.cs.cmu.edu). \
          License: free to use, but the data must not be resold. \
          With Yes you agree to that.",
+        "要下载八支舞蹈吗？从 GitHub 下载 0.4 MB（SnowwhiteOakheart/otakusoul-data）。\
+         动作来自卡内基梅隆大学（mocap.cs.cmu.edu）。许可：可自由使用，但不得转售这些数据。\
+         选择“是”即表示同意。",
     )
 }
 

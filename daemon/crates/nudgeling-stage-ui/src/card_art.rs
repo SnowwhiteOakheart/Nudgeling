@@ -399,8 +399,8 @@ const fn letter(rank: Rank, language: UiLanguage) -> &'static str {
         Rank::Eight => "8",
         Rank::Nine => "9",
         Rank::Ten => "10",
-        Rank::Jack => language.pick("B", "J"),
-        Rank::Queen => language.pick("D", "Q"),
+        Rank::Jack => language.pick("B", "J", "J"),
+        Rank::Queen => language.pick("D", "Q", "Q"),
         Rank::King => "K",
         Rank::Ace => "A",
     }
@@ -409,20 +409,20 @@ const fn letter(rank: Rank, language: UiLanguage) -> &'static str {
 /// What a suit is called.
 pub(crate) const fn suit_name(suit: Suit, language: UiLanguage) -> &'static str {
     match suit {
-        Suit::Clubs => language.pick("Kreuz", "Clubs"),
-        Suit::Spades => language.pick("Pik", "Spades"),
-        Suit::Hearts => language.pick("Herz", "Hearts"),
-        Suit::Diamonds => language.pick("Karo", "Diamonds"),
+        Suit::Clubs => language.pick("Kreuz", "Clubs", "梅花"),
+        Suit::Spades => language.pick("Pik", "Spades", "黑桃"),
+        Suit::Hearts => language.pick("Herz", "Hearts", "红桃"),
+        Suit::Diamonds => language.pick("Karo", "Diamonds", "方块"),
     }
 }
 
 /// What a color is called.
 pub(crate) const fn paint_name(paint: Paint, language: UiLanguage) -> &'static str {
     match paint {
-        Paint::Yellow => language.pick("Gelb", "Yellow"),
-        Paint::Green => language.pick("Grün", "Green"),
-        Paint::Blue => language.pick("Blau", "Blue"),
-        Paint::Red => language.pick("Rot", "Red"),
+        Paint::Yellow => language.pick("Gelb", "Yellow", "黄色"),
+        Paint::Green => language.pick("Grün", "Green", "绿色"),
+        Paint::Blue => language.pick("Blau", "Blue", "蓝色"),
+        Paint::Red => language.pick("Rot", "Red", "红色"),
     }
 }
 
@@ -439,30 +439,36 @@ pub(crate) fn name(card: Card, language: UiLanguage) -> String {
     match card {
         Card::Suited { suit, rank } => {
             let rank = match rank {
-                Rank::Jack => language.pick("Bube", "Jack"),
-                Rank::Queen => language.pick("Dame", "Queen"),
-                Rank::King => language.pick("König", "King"),
-                Rank::Ace => language.pick("Ass", "Ace"),
+                Rank::Jack => language.pick("Bube", "Jack", "J"),
+                Rank::Queen => language.pick("Dame", "Queen", "Q"),
+                Rank::King => language.pick("König", "King", "K"),
+                Rank::Ace => language.pick("Ass", "Ace", "A"),
                 other => letter(other, language),
             };
             format!("{} {rank}", suit_name(suit, language))
         }
         Card::Number { paint, number } => format!("{} {number}", paint_name(paint, language)),
         Card::Skip { paint } => {
-            let what = language.pick("Aussetzen", "Skip");
+            let what = language.pick("Aussetzen", "Skip", "跳过");
             format!("{} {what}", paint_name(paint, language))
         }
         Card::Reverse { paint } => {
-            let what = language.pick("Richtungswechsel", "Reverse");
+            let what = language.pick("Richtungswechsel", "Reverse", "反转");
             format!("{} {what}", paint_name(paint, language))
         }
         Card::DrawTwo { paint } => {
-            let what = language.pick("Zwei ziehen", "Draw two");
+            let what = language.pick("Zwei ziehen", "Draw two", "摸两张");
             format!("{} {what}", paint_name(paint, language))
         }
-        Card::Wild => language.pick("Farbwahl", "Any color").to_owned(),
+        Card::Wild => language
+            .pick("Farbwahl", "Any color", "任选颜色")
+            .to_owned(),
         Card::WildFour => language
-            .pick("Farbwahl, vier ziehen", "Any color, draw four")
+            .pick(
+                "Farbwahl, vier ziehen",
+                "Any color, draw four",
+                "任选颜色，摸四张",
+            )
             .to_owned(),
     }
 }
@@ -1028,7 +1034,7 @@ mod tests {
     #[test]
     fn everything_on_a_card_can_be_written_with_strokes() {
         for rank in Rank::ALL {
-            for language in [UiLanguage::De, UiLanguage::En] {
+            for language in UiLanguage::ALL {
                 let word = letter(rank, language);
                 assert!(word.chars().all(|c| LETTERS.contains(c)), "{word}");
             }
@@ -1068,7 +1074,7 @@ mod tests {
     #[test]
     fn no_two_cards_have_the_same_name() {
         let mut names = std::collections::HashSet::new();
-        for language in [UiLanguage::De, UiLanguage::En] {
+        for language in UiLanguage::ALL {
             names.clear();
             for suit in Suit::ALL {
                 for rank in Rank::ALL {

@@ -264,9 +264,9 @@ impl Alarm {
         let seconds = (left + 999) / 1000;
         let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
         let parts: Vec<String> = [
-            (hours, language.pick("Std.", "h")),
-            (minutes, "min"),
-            (seconds, "s"),
+            (hours, language.pick("Std.", "h", "小时")),
+            (minutes, language.pick("min", "min", "分")),
+            (seconds, language.pick("s", "s", "秒")),
         ]
         .into_iter()
         .filter(|(count, _)| *count > 0)
@@ -275,6 +275,7 @@ impl Alarm {
         Some(match language {
             UiLanguage::De => format!("läuft noch {}", parts.join(" ")),
             UiLanguage::En => format!("{} left", parts.join(" ")),
+            UiLanguage::Zh => format!("还剩 {}", parts.join(" ")),
         })
     }
 
@@ -282,7 +283,7 @@ impl Alarm {
     /// left of a timer.
     #[must_use]
     pub fn describe(&self, now: &ZonedDateTime, language: UiLanguage) -> String {
-        let number = language.pick("Nr.", "No.");
+        let number = language.pick("Nr.", "No.", "编号");
         let summary = self.summary(now, language);
         match self.time_left(now, language) {
             Some(left) => format!("{number} {}, {summary}, {left}", self.id),
@@ -293,10 +294,7 @@ impl Alarm {
     /// The same without its number.
     #[must_use]
     pub fn summary(&self, now: &ZonedDateTime, language: UiLanguage) -> String {
-        let lines = lines::of(match language {
-            UiLanguage::De => Language::De,
-            UiLanguage::En => Language::En,
-        });
+        let lines = lines::of(language.spoken());
         let mut out = when(self.at_ms, now, lines);
         let repeat = self.repeat.words(lines);
         if !repeat.is_empty() {

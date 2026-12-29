@@ -5,6 +5,7 @@ use eframe::egui::{
     self, Align2, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, TextureHandle, Ui,
     WidgetInfo, pos2, vec2,
 };
+use nudgeling_protocol::UiLanguage;
 use nudgeling_stage_ui::style::{
     ACCENT, CARD, CARD_HOVER, CARD_PRESSED, DIM, GOOD, SMALL_PX, TEXT, TEXT_PX,
 };
@@ -127,18 +128,18 @@ pub(super) fn bar(ui: &mut Ui, share: f32) {
 }
 
 /// `7,1 GB` or `640 MB`, as downloads are counted.
-pub(super) fn size(bytes: u64, is_german: bool) -> String {
+pub(super) fn size(bytes: u64, language: UiLanguage) -> String {
     const MB: u64 = 1_000_000;
     if bytes < 1000 * MB {
         return format!("{} MB", bytes.div_ceil(MB));
     }
     let tenths = bytes / (100 * MB);
-    let comma = if is_german { ',' } else { '.' };
+    let comma = if language == UiLanguage::De { ',' } else { '.' };
     format!("{}{comma}{} GB", tenths / 10, tenths % 10)
 }
 
 /// Roughly how long, from bytes left and bytes per second.
-pub(super) fn time_left(left: u64, speed: f64, is_german: bool) -> Option<String> {
+pub(super) fn time_left(left: u64, speed: f64, language: UiLanguage) -> Option<String> {
     #[expect(clippy::cast_precision_loss)]
     let seconds = left as f64 / speed;
     if speed < 1000.0 || !(1.0..360_000.0).contains(&seconds) {
@@ -146,13 +147,16 @@ pub(super) fn time_left(left: u64, speed: f64, is_german: bool) -> Option<String
     }
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let minutes = (seconds / 60.0).ceil() as u32;
-    Some(match (is_german, minutes) {
-        (true, 0..=1) => "noch unter einer Minute".into(),
-        (false, 0..=1) => "less than a minute left".into(),
-        (true, 2..=90) => format!("noch etwa {minutes} Minuten"),
-        (false, 2..=90) => format!("about {minutes} minutes left"),
-        (true, _) => format!("noch etwa {} Stunden", minutes.div_ceil(60)),
-        (false, _) => format!("about {} hours left", minutes.div_ceil(60)),
+    Some(match (language, minutes) {
+        (UiLanguage::De, 0..=1) => "noch unter einer Minute".into(),
+        (UiLanguage::En, 0..=1) => "less than a minute left".into(),
+        (UiLanguage::De, 2..=90) => format!("noch etwa {minutes} Minuten"),
+        (UiLanguage::En, 2..=90) => format!("about {minutes} minutes left"),
+        (UiLanguage::De, _) => format!("noch etwa {} Stunden", minutes.div_ceil(60)),
+        (UiLanguage::En, _) => format!("about {} hours left", minutes.div_ceil(60)),
+        (UiLanguage::Zh, 0..=1) => "剩余不到 1 分钟".into(),
+        (UiLanguage::Zh, 2..=90) => format!("剩余约 {minutes} 分钟"),
+        (UiLanguage::Zh, _) => format!("剩余约 {} 小时", minutes.div_ceil(60)),
     })
 }
 
@@ -162,17 +166,17 @@ mod tests {
 
     #[test]
     fn sizes_and_times_are_readable() {
-        assert_eq!(size(7_121_861_440, true), "7,1 GB");
-        assert_eq!(size(615_309_198, false), "616 MB");
-        assert_eq!(size(1_000_000_000, false), "1.0 GB");
+        assert_eq!(size(7_121_861_440, UiLanguage::De), "7,1 GB");
+        assert_eq!(size(615_309_198, UiLanguage::En), "616 MB");
+        assert_eq!(size(1_000_000_000, UiLanguage::En), "1.0 GB");
         assert_eq!(
-            time_left(600_000_000, 1e6, true).as_deref(),
+            time_left(600_000_000, 1e6, UiLanguage::De).as_deref(),
             Some("noch etwa 10 Minuten")
         );
         assert_eq!(
-            time_left(5_000_000, 1e6, false).as_deref(),
+            time_left(5_000_000, 1e6, UiLanguage::En).as_deref(),
             Some("less than a minute left")
         );
-        assert_eq!(time_left(5_000_000, 0.0, true), None);
+        assert_eq!(time_left(5_000_000, 0.0, UiLanguage::De), None);
     }
 }

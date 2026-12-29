@@ -20,7 +20,7 @@ use nudgeling_brain::companion::open_topics::{self, Draft};
 use nudgeling_brain::dates;
 use nudgeling_brain::llm::{ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role};
 use nudgeling_brain::memory::{Memory, MemoryKind, MemoryQuery, MemoryStore, NewMemory};
-use nudgeling_protocol::{Language, UiLanguage};
+use nudgeling_protocol::{Language, PromptLanguage};
 use tokio::time::Instant;
 
 use crate::conversation::Conversation;
@@ -230,7 +230,7 @@ async fn ask(llm: &dyn LlmProvider, task: &str, text: String) -> anyhow::Result<
 }
 
 /// The conversation as the model reads it.
-fn transcript(talk: &[Exchange], prompts: UiLanguage) -> String {
+fn transcript(talk: &[Exchange], prompts: PromptLanguage) -> String {
     let (user, buddy) = (
         prompts.pick("Nutzer", "User"),
         prompts.pick("Figur", "Figure"),
@@ -242,11 +242,14 @@ fn transcript(talk: &[Exchange], prompts: UiLanguage) -> String {
 }
 
 /// Today and the days after it by name: models are bad at working that out.
-fn calendar(today: Date, prompts: UiLanguage) -> String {
+fn calendar(today: Date, prompts: PromptLanguage) -> String {
     const DAYS: i64 = 14;
     let named = |ahead: i64| {
         let day = today + ahead.days();
-        format!("{} {day}", dates::weekday_name(day.weekday(), prompts))
+        format!(
+            "{} {day}",
+            dates::weekday_name(day.weekday(), prompts.shown())
+        )
     };
     let next = (1..=DAYS).map(named).collect::<Vec<_>>().join(", ");
     let (now, then) = (
@@ -337,7 +340,7 @@ fn talks_of(memory: &dyn MemoryStore, day: Date) -> Vec<String> {
 
 /// What a greeting on `today` could pick up: the latest day with something in
 /// `notes`, and something from last week.
-fn material(notes: &[(Date, String)], today: Date, prompts: UiLanguage) -> String {
+fn material(notes: &[(Date, String)], today: Date, prompts: PromptLanguage) -> String {
     let words = [
         prompts.pick("Gestern", "Yesterday"),
         prompts.pick("Vor ein paar Tagen", "A few days ago"),
@@ -785,11 +788,11 @@ mod tests {
             note(20, "uralt"),
         ];
         assert_eq!(
-            material(&notes, today, UiLanguage::De),
+            material(&notes, today, PromptLanguage::De),
             "- Vor ein paar Tagen: Regal\n- Letzte Woche: Urlaub"
         );
         assert_eq!(
-            material(&[note(1, "shelf")], today, UiLanguage::En),
+            material(&[note(1, "shelf")], today, PromptLanguage::En),
             "- Yesterday: shelf"
         );
 

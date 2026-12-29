@@ -106,7 +106,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
 * **Voice and sound:** volume, the playback and the recording device, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`) and how fast it speaks (each figure keeps its own voice and pace), quiet sounds of what it does (steps, pages, a cup; off at first), microphone, a key to talk, answering only to its name, interrupting it.
 * **Privacy:** everything it notices, remembers and sends to the internet: window titles, typing, conversations and its memories, to read and to
   delete, whole conversations kept word for word for 7 to 365 days (off at first; then you can ask "What did I tell you about my sister last week?"), looking things up, and keeping private things to itself while others watch. At the bottom: full access without asking (off at first).
-* **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer, graphics memory for games and the
+* **System:** the language of the menu and of its questions (German, English or Chinese), starting with Windows, the leaner renderer, graphics memory for games and the
   data folder. "About Nudgeling" shows the version and what is new in it.
 
 ### Keys of your own

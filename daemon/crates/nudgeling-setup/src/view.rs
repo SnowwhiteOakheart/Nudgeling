@@ -155,9 +155,7 @@ impl Assistant {
         let mut wishes = Wishes::from_settings(&before.settings.unwrap_or_default());
         if is_new {
             wishes.ui_language = language;
-            if language == UiLanguage::En {
-                wishes.figure_language = nudgeling_protocol::Language::En;
-            }
+            wishes.figure_language = language.spoken();
         }
         let figures = figures(&data_dir);
         let figure = before
@@ -188,8 +186,8 @@ impl Assistant {
     }
 
     /// The text in the language of the user.
-    fn t<'a>(&self, german: &'a str, english: &'a str) -> &'a str {
-        self.wishes.ui_language.pick(german, english)
+    fn t<'a>(&self, german: &'a str, english: &'a str, chinese: &'a str) -> &'a str {
+        self.wishes.ui_language.pick(german, english, chinese)
     }
 
     #[must_use]
@@ -265,20 +263,16 @@ impl Assistant {
         match self.page {
             Page::Mind if provider && !self.provider.is_complete() => Some(self.t(
                 "Es fehlen noch Modell oder Adresse (https://…).",
-                "Model or address (https://…) is missing.",
-            )),
+                "Model or address (https://…) is missing.", "还缺少模型或地址（https://…）。")),
             Page::Mind if provider && self.lacks_key() => Some(self.t(
                 "Der Schlüssel des Anbieters fehlt noch.",
-                "The key of the provider is missing.",
-            )),
+                "The key of the provider is missing.", "还缺少服务商的密钥。")),
             Page::Summary if self.is_blocked => Some(self.t(
                 "Nudgeling läuft gerade. Bitte beende es (Rechtsklick auf die Figur, „Platz machen“, „Beenden“).",
-                "Nudgeling is running. Please quit it (right-click the figure, “Make room”, “Quit”).",
-            )),
+                "Nudgeling is running. Please quit it (right-click the figure, “Make room”, “Quit”).", "Nudgeling 正在运行。请先退出（右键点击角色，“让开”，“退出”）。")),
             Page::Summary if self.free.is_some_and(|free| free < self.sizes.1) => Some(self.t(
                 "Auf dem Laufwerk ist nicht genug Platz.",
-                "There is not enough space on the drive.",
-            )),
+                "There is not enough space on the drive.", "磁盘空间不足。")),
             _ => None,
         }
     }
@@ -308,6 +302,7 @@ impl Assistant {
 
     /// Draws the page and handles its buttons.
     pub fn show(&mut self, ui: &mut Ui) {
+        nudgeling_stage_ui::style::set_language(ui.ctx(), self.wishes.ui_language);
         if self.page == Page::Work
             && self
                 .job
@@ -355,13 +350,21 @@ impl Assistant {
 
     fn head(&self, ui: &mut Ui) {
         let title = match self.page {
-            Page::Welcome => self.t("Willkommen bei Nudgeling", "Welcome to Nudgeling"),
-            Page::Mind => self.t("Womit soll es denken?", "What should it think with?"),
-            Page::Speech => self.t("Stimme und Ohren", "Voice and ears"),
-            Page::Figure => self.t("Figur und Verhalten", "Figure and behavior"),
-            Page::Summary => self.t("Alles richtig so?", "All right like this?"),
-            Page::Work => self.t("Wird eingerichtet", "Setting up"),
-            Page::Done => self.t("Fertig!", "Done!"),
+            Page::Welcome => self.t(
+                "Willkommen bei Nudgeling",
+                "Welcome to Nudgeling",
+                "欢迎使用 Nudgeling",
+            ),
+            Page::Mind => self.t(
+                "Womit soll es denken?",
+                "What should it think with?",
+                "用什么来思考？",
+            ),
+            Page::Speech => self.t("Stimme und Ohren", "Voice and ears", "声音和听力"),
+            Page::Figure => self.t("Figur und Verhalten", "Figure and behavior", "角色和行为"),
+            Page::Summary => self.t("Alles richtig so?", "All right like this?", "这样可以吗？"),
+            Page::Work => self.t("Wird eingerichtet", "Setting up", "正在设置"),
+            Page::Done => self.t("Fertig!", "Done!", "完成！"),
         };
         ui.horizontal(|ui| {
             let font = nudgeling_stage_ui::style::title_font(ui.ctx());
@@ -398,14 +401,14 @@ impl Assistant {
                 _ => step.and_then(|step| step.checked_sub(1)).map(|i| STEPS[i]),
             };
             if self.page == Page::Work && !is_over {
-                let label = self.t("Abbrechen", "Cancel");
+                let label = self.t("Abbrechen", "Cancel", "取消");
                 if Button::new(label, Kind::Normal).sized(ui, size).clicked()
                     && let Some(job) = &self.job
                 {
                     job.cancel();
                 }
             } else if let Some(back) = back
-                && Button::new(self.t("Zurück", "Back"), Kind::Normal)
+                && Button::new(self.t("Zurück", "Back", "返回"), Kind::Normal)
                     .sized(ui, size)
                     .clicked()
             {
@@ -413,16 +416,16 @@ impl Assistant {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| match self.page {
                 Page::Summary if self.is_blocked => {
-                    let label = self.t("Nochmal prüfen", "Check again");
+                    let label = self.t("Nochmal prüfen", "Check again", "再次检查");
                     if Button::new(label, Kind::Accent).sized(ui, size).clicked() {
                         self.open(Page::Summary);
                     }
                 }
                 Page::Summary => {
                     let label = if self.sizes.0 > 0 {
-                        self.t("Herunterladen", "Download")
+                        self.t("Herunterladen", "Download", "下载")
                     } else {
-                        self.t("Einrichten", "Set up")
+                        self.t("Einrichten", "Set up", "设置")
                     };
                     let button = Button::new(label, Kind::Accent).enabled(obstacle.is_none());
                     if button.sized(ui, size).clicked() {
@@ -430,20 +433,20 @@ impl Assistant {
                     }
                 }
                 Page::Work if has_failed => {
-                    let label = self.t("Weitermachen", "Go on");
+                    let label = self.t("Weitermachen", "Go on", "继续");
                     if Button::new(label, Kind::Accent).sized(ui, size).clicked() {
                         self.begin(&ui.ctx().clone());
                     }
                 }
                 Page::Work => {}
                 Page::Done => {
-                    let label = self.t("Schließen", "Close");
+                    let label = self.t("Schließen", "Close", "关闭");
                     if Button::new(label, Kind::Accent).sized(ui, size).clicked() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
                 _ => {
-                    let button = Button::new(self.t("Weiter", "Next"), Kind::Accent)
+                    let button = Button::new(self.t("Weiter", "Next", "下一步"), Kind::Accent)
                         .enabled(obstacle.is_none());
                     if button.sized(ui, size).clicked()
                         && let Some(next) = step.and_then(|step| STEPS.get(step + 1))

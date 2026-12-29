@@ -439,7 +439,7 @@ impl Weather {
                 ("name", &name),
                 ("count", "1"),
                 ("format", "json"),
-                ("language", language.pick("de", "en")),
+                ("language", language.spoken().code()),
             ],
         )
         .await?;

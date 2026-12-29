@@ -113,7 +113,8 @@ pub fn items(memory: &dyn MemoryStore, language: UiLanguage) -> Result<Vec<TalkI
             id: talk.id,
             when: dates::local(talk.at_ms, &zone)
                 .map(|at| {
-                    let form = language.pick("%d.%m.%Y, %H:%M", "%Y-%m-%d, %H:%M");
+                    let form =
+                        language.pick("%d.%m.%Y, %H:%M", "%Y-%m-%d, %H:%M", "%Y年%-m月%-d日 %H:%M");
                     at.strftime(form).to_string()
                 })
                 .unwrap_or_default(),

@@ -45,7 +45,7 @@ use jiff::civil::Date;
 use jiff::{ToSpan as _, ZonedDateTime};
 use nudgeling_protocol::{
     Activity, BoardResult, Descent, Expression, Food, Gesture, HideState, Keepsake, Language,
-    MoodLabel, NeedBars, Posture, UiLanguage,
+    MoodLabel, NeedBars, Posture, PromptLanguage,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1507,12 +1507,15 @@ impl Companion {
     #[must_use]
     pub fn prompt_note(&self, now: &ZonedDateTime) -> String {
         let language = self.language.of_prompts();
-        let german = language == UiLanguage::De;
+        let german = language == PromptLanguage::De;
         let at = Now::at(now);
         let local = now.datetime();
         let time = local.strftime("%Y-%m-%d, %H:%M");
-        let (title, days) = (self.state.bond.title(language), self.state.bond.days.max(1));
-        let weekday = crate::dates::weekday_name(local.weekday(), language);
+        let (title, days) = (
+            self.state.bond.title(language.shown()),
+            self.state.bond.days.max(1),
+        );
+        let weekday = crate::dates::weekday_name(local.weekday(), language.shown());
         let mut note = if german {
             format!("Es ist {weekday}, {time} Uhr. Ihr seid {title} (Tag {days} zusammen).")
         } else {
@@ -1532,7 +1535,7 @@ impl Companion {
             } else {
                 "Right now you wish"
             };
-            note.push_str(&format!(" {label}: {}.", wish.name(language)));
+            note.push_str(&format!(" {label}: {}.", wish.name(language.shown())));
         }
         if self.is_sulking(at) {
             note.push(' ');
@@ -1565,10 +1568,7 @@ impl Companion {
             .state
             .profile
             .iter()
-            .map(|(about, text)| {
-                let (de, en) = about.names();
-                format!("{}: {text}", if german { de } else { en })
-            })
+            .map(|(about, text)| format!("{}: {text}", about.name(language.shown())))
             .collect();
         if !about.is_empty() {
             let label = if german {
@@ -1592,7 +1592,7 @@ impl Companion {
             note.push_str(&topics);
         }
         let next: Vec<String> = (self.state.alarms.iter().take(TOLD_ALARMS))
-            .map(|alarm| alarm.describe(now, language))
+            .map(|alarm| alarm.describe(now, language.shown()))
             .collect();
         if !next.is_empty() {
             let label = language.pick(
@@ -1629,6 +1629,7 @@ mod tests {
     use super::hello::News;
     use super::*;
     use crate::dates::moment;
+    use nudgeling_protocol::UiLanguage;
 
     fn time(day: u32, hour: u32, minute: u32) -> ZonedDateTime {
         moment(3, day, hour, minute)

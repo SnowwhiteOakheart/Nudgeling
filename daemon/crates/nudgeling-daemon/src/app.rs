@@ -349,6 +349,7 @@ const fn waking_up(language: UiLanguage) -> &'static str {
     language.pick(
         "Einen Moment noch, ich werde gerade erst wach.",
         "One moment, I am just waking up.",
+        "等一下，我才刚刚醒来。",
     )
 }
 
@@ -459,12 +460,9 @@ async fn memory_items(ctx: &Ctx) -> anyhow::Result<Vec<MemoryItem>> {
 
 /// What it knows about the user and wants to ask, for the menu.
 fn about_user(state: &CompanionState, language: UiLanguage) -> Vec<MemoryItem> {
-    let known = state.profile.iter().map(|(about, text)| {
-        let (de, en) = about.names();
-        MemoryItem {
-            id: number_of(about),
-            text: format!("{}: {text}", language.pick(de, en)),
-        }
+    let known = state.profile.iter().map(|(about, text)| MemoryItem {
+        id: number_of(about),
+        text: format!("{}: {text}", about.name(language)),
     });
     let open = state.open_topics.iter().map(|topic| MemoryItem {
         id: number_of_topic(topic.id),
@@ -779,8 +777,7 @@ async fn watch_for_updates(
             if is_wanted {
                 ctx.say_briefly(language.pick(
                     "Die Programme für meine Modelle hast du selbst eingerichtet. Um die kümmerst du dich.",
-                    "You set up the programs for my models yourself. They are in your hands.",
-                ));
+                    "You set up the programs for my models yourself. They are in your hands.", "我的模型所用的程序是你自己设置的，就由你来管理吧。"));
             }
             continue;
         }
@@ -806,6 +803,7 @@ async fn watch_for_updates(
                     ctx.say_briefly(language.pick(
                         "Das hat nicht geklappt. Ich bleibe bei dem, was ich habe.",
                         "That did not work. I stay with what I have.",
+                        "没有成功，我先继续用现在的。",
                     ));
                 }
                 false
@@ -867,6 +865,7 @@ async fn watch_for_itself(ctx: Ctx, way: Way, data_dir: PathBuf) {
                     ctx.note((
                         "Das hat nicht geklappt. Ich bleibe, wie ich bin.",
                         "That did not work. I stay as I am.",
+                        "没有成功，我就保持现在这样。",
                     ));
                 }
             }
@@ -1219,9 +1218,9 @@ impl Ctx {
     }
 
     /// Shows `text` in the bubble, if the figure is there.
-    fn note(&self, (de, en): (&str, &str)) {
+    fn note(&self, (de, en, zh): (&str, &str, &str)) {
         self.hub.send(DaemonToStage::ShowBubble {
-            text: self.settings().ui_language.pick(de, en).to_owned(),
+            text: self.settings().ui_language.pick(de, en, zh).to_owned(),
             duration_ms: 6000,
         });
     }
@@ -1232,6 +1231,7 @@ impl Ctx {
             self.note((
                 "Auf der Grafikkarte ist gerade wenig Platz. Ich brauche deshalb länger zum Antworten.",
                 "There is little room on the graphics card right now, so my answers take longer.",
+                "显卡现在空间不多，所以我回答得会慢一些。",
             ));
         }
     }
@@ -1242,8 +1242,7 @@ impl Ctx {
             return;
         }
         let settings = self.settings();
-        let in_german = settings.ui_language == UiLanguage::De;
-        let name = |key: Option<KeyChord>| key.map(|key| key.name(in_german));
+        let name = |key: Option<KeyChord>| key.map(|key| key.name(settings.ui_language));
         let wanted = *self.wanted_key.borrow();
         self.hub.send(DaemonToStage::Shortcuts {
             talk: name(settings.talk_key),
@@ -1334,15 +1333,18 @@ impl Ctx {
         if can_listen {
             // Empty takes the bubble away.
             let (words, duration_ms) = if is_held {
-                (("Ich höre dir zu …", "I am listening …"), 30_000)
+                (
+                    ("Ich höre dir zu …", "I am listening …", "我在听……"),
+                    30_000,
+                )
             } else {
-                (("", ""), 0)
+                (("", "", ""), 0)
             };
             self.hub.send(DaemonToStage::ShowBubble {
                 text: self
                     .settings()
                     .ui_language
-                    .pick(words.0, words.1)
+                    .pick(words.0, words.1, words.2)
                     .to_owned(),
                 duration_ms,
             });
@@ -1350,6 +1352,7 @@ impl Ctx {
             self.note((
                 "Ich kann dich gerade nicht hören.",
                 "I cannot hear you right now.",
+                "我现在听不见你说话。",
             ));
         }
     }
@@ -1628,10 +1631,12 @@ impl Ctx {
                 format!("Da bin ich wieder! Ich bin jetzt Version {VERSION}.")
             }
             (true, UiLanguage::En) => format!("Here I am again! I am version {VERSION} now."),
+            (true, UiLanguage::Zh) => format!("我回来啦！我现在是 {VERSION} 版。"),
             (false, _) => ui
                 .pick(
                     "Das Aktualisieren hat nicht geklappt. Ich bin noch die alte Version.",
                     "The update did not work. I am still the old version.",
+                    "更新没有成功，我还是旧版本。",
                 )
                 .to_owned(),
         };
@@ -1658,7 +1663,11 @@ impl Ctx {
                 // Then the programs of the models, which tells the user.
                 self.wants_updates.notify_one();
             } else if is_wanted {
-                self.note(("Alles auf dem neuesten Stand!", "Everything is up to date!"));
+                self.note((
+                    "Alles auf dem neuesten Stand!",
+                    "Everything is up to date!",
+                    "全都是最新的！",
+                ));
             }
             return Ok(true);
         };
@@ -1689,6 +1698,7 @@ impl Ctx {
         self.note((
             "Ich lade die neue Version nebenher. Danach bin ich kurz weg und gleich wieder da!",
             "I load the new version meanwhile. Then I am gone for a moment and right back!",
+            "我在后台下载新版本。之后我会离开一下，马上就回来！",
         ));
         // Blocks while it writes.
         let load = new.load(&source, data_dir, &self.shutdown);
@@ -1700,6 +1710,7 @@ impl Ctx {
                 self.note((
                     "Das Laden hat nicht geklappt. Ich versuche es ein andermal.",
                     "Loading did not work. I will try another time.",
+                    "下载没有成功，我下次再试。",
                 ));
                 tracing::warn!("the new version did not arrive: {err:#}");
                 return Ok(false);
@@ -1712,7 +1723,7 @@ impl Ctx {
         };
         let _ = tokio::time::timeout(PATIENCE, quiet).await;
         self.store_fact(VERSION_TRIED, new.number.clone()).await;
-        self.note(("Bis gleich!", "See you in a moment!"));
+        self.note(("Bis gleich!", "See you in a moment!", "一会儿见！"));
         tokio::time::sleep(Duration::from_secs(2)).await;
         let _ = self.installer.set(installer);
         self.shutdown.cancel();
@@ -1754,9 +1765,11 @@ impl Ctx {
         }
         if found.is_empty() {
             if is_wanted {
-                self.say_briefly(
-                    language.pick("Alles auf dem neuesten Stand!", "Everything is up to date!"),
-                );
+                self.say_briefly(language.pick(
+                    "Alles auf dem neuesten Stand!",
+                    "Everything is up to date!",
+                    "全都是最新的！",
+                ));
             }
             return Ok(true);
         }
@@ -1775,6 +1788,7 @@ impl Ctx {
         self.say_briefly(language.pick(
             "Ich lade es nebenher. Danach bin ich kurz still, weil ich meine Modelle neu starte.",
             "I load it meanwhile. After that I am silent for a moment while my models start again.",
+            "我在后台下载。之后我会安静一小会儿，因为要重启我的模型。",
         ));
         let after = updates::with_updates(config, &found, data_dir);
         let loading = {
@@ -1792,6 +1806,7 @@ impl Ctx {
             self.say_briefly(language.pick(
                 "Das Laden hat nicht geklappt. Ich bleibe bei dem, was ich habe.",
                 "Loading did not work. I stay with what I have.",
+                "下载没有成功，我先继续用现在的。",
             ));
             err
         };
@@ -1815,6 +1830,7 @@ impl Ctx {
             self.say_briefly(language.pick(
                 "Die neue Version läuft hier nicht. Ich bin wieder bei der alten.",
                 "The new version does not work here. I am back with the old one.",
+                "新版本在这里运行不了，我又换回旧的了。",
             ));
             return Ok(true);
         }
@@ -1825,6 +1841,7 @@ impl Ctx {
         self.say_briefly(language.pick(
             "Fertig, meine Programme sind jetzt neu.",
             "Done, my programs are new now.",
+            "好了，我的程序现在都更新了。",
         ));
         Ok(true)
     }
@@ -1842,14 +1859,16 @@ impl Ctx {
             let companion = &*companion;
             let album = &companion.state().album;
             let prompts = settings.figure_language.of_prompts();
-            let mut facts = notes.facts(album, prompts);
+            let mut facts = notes.facts(album, prompts.shown());
             let mut plain = notes.plainly(album, settings.ui_language);
             if let Some(told) = companion.told_about(notes.day) {
                 let label = prompts.pick("Der Nutzer erzählte dir", "The user told you");
                 facts.push_str(&format!("\n- {label}: „{told}“"));
-                let label = settings
-                    .ui_language
-                    .pick("Und du hast mir erzählt", "And you told me");
+                let label = settings.ui_language.pick(
+                    "Und du hast mir erzählt",
+                    "And you told me",
+                    "你还告诉我",
+                );
                 plain.push_str(&format!(" {label}: „{told}“"));
             }
             (notes, facts, plain)
@@ -1918,12 +1937,14 @@ impl Ctx {
             Ok(()) => language.pick(
                 "Ich kann jetzt acht neue Tänze! Sag einfach, ich soll tanzen.",
                 "I know eight new dances now! Just tell me to dance.",
+                "我学会了八支新舞！叫我跳舞就行。",
             ),
             Err(err) => {
                 tracing::warn!("dances not loaded: {err}");
                 language.pick(
                     "Das hat nicht geklappt, ich konnte die Tänze nicht laden.",
                     "That did not work, I could not load the dances.",
+                    "没有成功，我没能下载这些舞蹈。",
                 )
             }
         };
@@ -1987,6 +2008,7 @@ impl Ctx {
             self.say_briefly(language.pick(
                 "Ich hole sie, einen Moment …",
                 "I am fetching it, one moment …",
+                "我去把它取来，稍等……",
             ));
         }
         let loaded = tokio::select! {
@@ -1998,6 +2020,7 @@ impl Ctx {
             self.say_briefly(language.pick(
                 "Das hat nicht geklappt, ich konnte die Figur nicht laden.",
                 "That did not work, I could not load the figure.",
+                "没有成功，我没能下载这个角色。",
             ));
             return;
         }
@@ -2093,13 +2116,11 @@ impl Ctx {
             self.say_briefly(if err.is::<crate::files::NoText>() {
                 language.pick(
                     "Darin finde ich keinen Text, den ich lesen kann. Vielleicht sind es nur Bilder.",
-                    "I find no text in it that I can read. Maybe there are only pictures.",
-                )
+                    "I find no text in it that I can read. Maybe there are only pictures.", "我在里面找不到能读的文字，可能只有图片。")
             } else {
                 language.pick(
                     "Damit komme ich gerade nicht zurecht.",
-                    "I cannot manage that right now.",
-                )
+                    "I cannot manage that right now.", "这个我现在处理不了。")
             });
         }
     }
@@ -2114,6 +2135,7 @@ impl Ctx {
         self.say_briefly(self.settings().ui_language.pick(
             "Der Notizblock ist voll. Wirf erst ein Blatt weg, das du nicht mehr brauchst.",
             "The notepad is full. Throw away a sheet you no longer need first.",
+            "记事本满了。请先扔掉一张不再需要的纸。",
         ));
     }
 
@@ -2137,6 +2159,7 @@ impl Ctx {
             self.say_briefly(ui.pick(
                 "Das ist zu lang für ein Blatt, ich habe nur den Anfang notiert.",
                 "That is too long for one sheet, I only noted the beginning.",
+                "一张纸写不下，我只记了开头。",
             ));
         }
         Ok(())
@@ -2166,6 +2189,7 @@ impl Ctx {
             (UiLanguage::En, 1) => "I put one task on the list.".to_owned(),
             (UiLanguage::De, many) => format!("Ich habe {many} Aufgaben auf die Liste gesetzt."),
             (UiLanguage::En, many) => format!("I put {many} tasks on the list."),
+            (UiLanguage::Zh, many) => format!("我把{many}项任务放进了清单。"),
         };
         self.life.add_tasks(&tasks, done);
         Ok(())
@@ -2177,8 +2201,7 @@ impl Ctx {
         let Some(llm) = self.local_llm() else {
             self.say_briefly(ui.pick(
                 "Zum Mitschreiben brauche ich ein Sprachmodell auf diesem Computer, und das ist gerade nicht da.",
-                "To write along I need a language model on this computer, and there is none right now.",
-            ));
+                "To write along I need a language model on this computer, and there is none right now.", "要和你一起写，我需要这台电脑上的语言模型，可它现在不在。"));
             return;
         };
         if !self.notepad.is_busy() {
@@ -2208,16 +2231,19 @@ impl Ctx {
             Ok(Work::Busy) => self.say_briefly(ui.pick(
                 "Moment, ich schreibe noch.",
                 "One moment, I am still writing.",
+                "等一下，我还在写。",
             )),
             Ok(Work::TooLong) => self.say_briefly(ui.pick(
                 "Das ist mir zu lang auf einmal. Markier den Teil, um den es geht.",
                 "That is too long for me at once. Mark the part it is about.",
+                "一次这么长我处理不了。请选中你要改的那一段。",
             )),
             Err(err) => {
                 tracing::warn!("nothing written on the notepad: {err:#}");
                 self.say_briefly(ui.pick(
                     "Das hat nicht geklappt, der Text ist unverändert.",
                     "That did not work, the text is unchanged.",
+                    "没有成功，文字没有改动。",
                 ));
             }
         }
@@ -2234,11 +2260,13 @@ impl Ctx {
                 ui.pick(
                     "Meine Stimme ist gerade aus, da kann ich nicht vorlesen.",
                     "My voice is off right now, so I cannot read aloud.",
+                    "我的声音现在关着，没法朗读。",
                 )
             } else {
                 ui.pick(
                     "In einer Besprechung lese ich nicht laut vor.",
                     "I do not read aloud during a meeting.",
+                    "开会的时候我不朗读。",
                 )
             });
             return;
@@ -2255,12 +2283,14 @@ impl Ctx {
             Ok(false) => self.say_briefly(ui.pick(
                 "Gleich, ich rede gerade noch.",
                 "In a moment, I am still talking.",
+                "马上，我还在说话呢。",
             )),
             Err(err) => {
                 tracing::warn!("the sheet is not read aloud: {err:#}");
                 self.say_briefly(ui.pick(
                     "Meine Stimme macht gerade nicht mit.",
                     "My voice does not work right now.",
+                    "我的声音现在不听使唤。",
                 ));
             }
         }
@@ -2286,20 +2316,21 @@ impl Ctx {
                 self.say_briefly(ui.pick(
                     "Danke! Den Inhalt kenne ich ab dem nächsten Start.",
                     "Thanks! I will know what is in it from the next start on.",
+                    "谢谢！下次启动后我就认识里面的内容了。",
                 ));
                 return Ok(());
             }
             Kind::Unknown => {
                 self.say_briefly(ui.pick(
                     "Damit kann ich nichts anfangen. Figuren, Bilder und Texte mag ich, auch als PDF oder Word-Datei!",
-                    "I cannot do anything with that. I like figures, pictures and texts, also as PDF or Word files!",
-                ));
+                    "I cannot do anything with that. I like figures, pictures and texts, also as PDF or Word files!", "这个我用不上。我喜欢角色、图片和文字，PDF 或 Word 文件也行！"));
                 return Ok(());
             }
             Kind::Picture if !self.eyes.are_open() => {
                 self.say_briefly(ui.pick(
                     "Bilder kann ich mir gerade nicht ansehen.",
                     "I cannot look at pictures right now.",
+                    "我现在看不了图片。",
                 ));
                 return Ok(());
             }
@@ -2321,6 +2352,7 @@ impl Ctx {
                     self.say_briefly(ui.pick(
                         "Texte kann ich gerade nicht lesen.",
                         "I cannot read texts right now.",
+                        "我现在读不了文字。",
                     ));
                     return Ok(());
                 };
@@ -2902,12 +2934,14 @@ async fn fulfil(ctx: &Ctx, wish: Wish) {
                     Ok(()) => (
                         "Meine Erinnerungen sind gesichert.",
                         "My memories are backed up.",
+                        "我的记忆已经备份好了。",
                     ),
                     Err(err) => {
                         tracing::warn!("no backup of the memory: {err:#}");
                         (
                             "Ich konnte meine Erinnerungen nicht sichern.",
                             "I could not back up my memories.",
+                            "我没能备份我的记忆。",
                         )
                     }
                 });
@@ -2937,6 +2971,10 @@ async fn ask_to_put_back(ctx: Ctx, backup: backup::Backup) {
             "Shall I go back to the memories of {when}?\n\nI forget what came after that. \
              Before, I back up what is there now. Nudgeling starts again for this."
         ),
+        UiLanguage::Zh => format!(
+            "要我回到 {when} 的记忆吗？\n\n之后发生的事我会忘掉。在那之前，我会先备份现在的\
+             状态。为此 Nudgeling 会重新启动。"
+        ),
     };
     let (tx, answer) = tokio::sync::oneshot::channel();
     // Not a thread of the runtime: the program can end while the question is open.
@@ -2957,6 +2995,7 @@ async fn ask_to_put_back(ctx: Ctx, backup: backup::Backup) {
         ctx.note((
             "Diese Sicherung kann ich nicht zurückholen.",
             "I cannot restore this backup.",
+            "这个备份我恢复不了。",
         ));
     }
 }
@@ -3799,7 +3838,7 @@ fn describe_alarms(life: &Life) -> String {
         .state()
         .alarms
         .iter()
-        .map(|a| a.describe(&now, companion.language().of_prompts()))
+        .map(|a| a.describe(&now, companion.language().of_prompts().shown()))
         .collect();
     if list.is_empty() {
         "no alarms".to_owned()
@@ -3853,7 +3892,7 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             let now = ZonedDateTime::now();
             let mut companion = life::lock(ctx.life.companion());
             match companion.add_alarm(wish, &text, &now) {
-                Ok(alarm) => alarm.describe(&now, companion.language().of_prompts()),
+                Ok(alarm) => alarm.describe(&now, companion.language().of_prompts().shown()),
                 Err(err) => format!("error: {err}"),
             }
         }

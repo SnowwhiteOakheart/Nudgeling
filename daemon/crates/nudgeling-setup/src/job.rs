@@ -208,13 +208,12 @@ impl Worker {
         let order = self.order.clone();
         if let Some(it) = &order.installation {
             self.show(Step::Installing);
-            let is_german = order.wishes.ui_language == nudgeling_protocol::UiLanguage::De;
             if !install::install(
                 &it.payload,
                 &it.folder,
                 &it.places,
                 it.on_desktop,
-                is_german,
+                order.wishes.ui_language,
                 &self.cancel,
             )? {
                 return Ok(false);
@@ -299,8 +298,7 @@ impl Worker {
                 "Die Microsoft Visual C++ Redistributable wurde nicht installiert. Ohne sie starten \
                  Sprachmodell und Stimme nicht. Bitte erlaube die Installation, wenn Windows fragt.",
                 "The Microsoft Visual C++ Redistributable was not installed. Without it the language \
-                 model and the voice do not start. Please allow the installation when Windows asks.",
-            ));
+                 model and the voice do not start. Please allow the installation when Windows asks.", "Microsoft Visual C++ Redistributable 没有安装。没有它，语言模型和语音无法启动。Windows 询问时请允许安装。"));
         }
         let _ = std::fs::remove_file(target);
         // Only if nothing else is in it.

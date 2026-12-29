@@ -23,7 +23,7 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
     Activity, CardGame, DaemonToStage, Descent, Expression, FloorPose, Gesture, Language,
-    Locomotion, MoodLabel, Posture, ScreenPoint, StageGame, UiLanguage,
+    Locomotion, MoodLabel, Posture, PromptLanguage, ScreenPoint, StageGame,
 };
 use serde_json::json;
 
@@ -166,7 +166,7 @@ pub struct Ability {
 
 impl Ability {
     /// "Du …" or "You …" while it does it, without the first word.
-    pub(crate) const fn told(&self, prompts: UiLanguage) -> &'static str {
+    pub(crate) const fn told(&self, prompts: PromptLanguage) -> &'static str {
         prompts.pick(self.german, self.english)
     }
 }
@@ -422,13 +422,13 @@ pub fn spec() -> ToolSpec {
 
 /// What the body can do, for the system prompt.
 #[must_use]
-pub fn guide(language: UiLanguage) -> String {
+pub fn guide(language: PromptLanguage) -> String {
     let list: Vec<String> = ABILITIES
         .iter()
         .map(|a| format!("{} (du {})", a.name, a.german))
         .collect();
     match language {
-        UiLanguage::De => format!(
+        PromptLanguage::De => format!(
             " Dein Körper: Du hast wirklich einen und bewegst ihn mit use_body. Du kannst: {}. \
              Will der Nutzer, dass du etwas davon tust, oder willst du selbst nicken, zeigen oder dich \
              sonst bewegen, rufe IMMER ZUERST use_body auf; ohne diesen \
@@ -438,7 +438,7 @@ pub fn guide(language: UiLanguage) -> String {
             list.join(", "),
             games::guide(language)
         ),
-        UiLanguage::En => format!(
+        PromptLanguage::En => format!(
             " Your body: you really have one and move it with use_body. You can: {}. If the user \
              wants you to do one of these, or you want to nod, point or move yourself, ALWAYS call use_body FIRST; without that call in THIS answer \
              you do not move. Left and right are as the user sees them. Your body can do nothing else (splits, flying …), say so honestly then. You have a will \
@@ -958,7 +958,7 @@ impl Body {
                 self.frees_hands();
                 let language = life::lock(&self.companion).language();
                 let shown = self.life.as_ref().map(|life| life.settings().ui_language);
-                let shown = shown.unwrap_or_else(|| language.of_prompts());
+                let shown = shown.unwrap_or_else(|| language.of_prompts().shown());
                 let moves = games().charades.start(language, shown, Instant::now());
                 for message in moves.send {
                     self.hub.send(message);
@@ -2003,8 +2003,8 @@ mod tests {
         let tool = spec().parameters.to_string();
         for ability in &ABILITIES {
             assert!(tool.contains(ability.name));
-            assert!(guide(UiLanguage::De).contains(ability.german));
-            assert!(guide(UiLanguage::En).contains(ability.english));
+            assert!(guide(PromptLanguage::De).contains(ability.german));
+            assert!(guide(PromptLanguage::En).contains(ability.english));
         }
     }
 

@@ -51,7 +51,7 @@ pub use autostart::Autostart;
 pub use camera::{Camera, CameraError, SystemCamera};
 pub use computer::{
     GraphicsCard, GraphicsMemory, free_space, graphics_cards, graphics_memory, has_cpp_runtime,
-    set_aside, speaks_german,
+    menu_language, set_aside,
 };
 pub use error::DesktopError;
 pub use icon_picture::IconPicture;

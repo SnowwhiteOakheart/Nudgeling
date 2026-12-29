@@ -53,7 +53,11 @@ impl Backup {
     /// For the menu.
     #[must_use]
     pub fn label(&self, language: UiLanguage) -> String {
-        let pattern = language.pick("%d.%m.%Y, %H:%M Uhr", "%Y-%m-%d, %H:%M");
+        let pattern = language.pick(
+            "%d.%m.%Y, %H:%M Uhr",
+            "%Y-%m-%d, %H:%M",
+            "%Y年%-m月%-d日 %H:%M",
+        );
         self.made.strftime(pattern).to_string()
     }
 }
@@ -251,15 +255,17 @@ impl Repair {
     /// What the user is told.
     #[must_use]
     pub fn words(&self, language: UiLanguage) -> String {
-        let (de, en, when) = match self {
+        let (de, en, zh, when) = match self {
             Self::PutBack(backup) => (
                 "Meine Erinnerungen sind wieder die vom ",
                 "My memories are again those of ",
+                "我的记忆又回到了这个时候：",
                 Some(backup),
             ),
             Self::Rescued(backup) => (
                 "Mein Gedächtnis war beschädigt. Ich habe die Sicherung geholt vom ",
                 "My memory was damaged. I took the backup of ",
+                "我的记忆损坏了。我用了这个时候的备份：",
                 Some(backup),
             ),
             Self::Lost => (
@@ -267,11 +273,13 @@ impl Repair {
                  Ich fange von vorne an; die alte Datei habe ich aufgehoben",
                 "My memory was damaged and there was no backup. \
                  I start from scratch; I kept the old file",
+                "我的记忆损坏了，而且没有备份。我从头开始；旧文件我留着了",
                 None,
             ),
         };
         let when = when.map(|b| b.label(language)).unwrap_or_default();
-        format!("{}{when}.", language.pick(de, en))
+        let end = language.pick(".", ".", "。");
+        format!("{}{when}{end}", language.pick(de, en, zh))
     }
 }
 

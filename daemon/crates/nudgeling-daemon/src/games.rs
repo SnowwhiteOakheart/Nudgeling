@@ -3,7 +3,7 @@
 //! heard in more detail by [`crate::rps`], [`crate::guessing`] and
 //! [`crate::dice`] before.
 
-use nudgeling_protocol::{CardGame, UiLanguage};
+use nudgeling_protocol::{CardGame, PromptLanguage};
 
 /// Longer sentences are about something else.
 const MOST_WORDS: usize = 9;
@@ -132,7 +132,7 @@ const GAMES: [Known; 12] = [
 ];
 
 /// The names of all of them.
-fn list(language: UiLanguage) -> String {
+fn list(language: PromptLanguage) -> String {
     GAMES
         .iter()
         .map(|game| language.pick(game.german, game.english))
@@ -142,14 +142,14 @@ fn list(language: UiLanguage) -> String {
 
 /// For the system prompt.
 #[must_use]
-pub fn guide(language: UiLanguage) -> String {
+pub fn guide(language: PromptLanguage) -> String {
     let list = list(language);
     match language {
-        UiLanguage::De => format!(
+        PromptLanguage::De => format!(
             " Spiele, die du kennst und mit use_body startest: {list}. Außerdem wirfst du eine Münze \
              oder würfelst, wenn der Nutzer das sagt. Andere Spiele kannst du nicht, biete sie nicht an."
         ),
-        UiLanguage::En => format!(
+        PromptLanguage::En => format!(
             " Games you know and start with use_body: {list}. You also flip a coin or roll dice when \
              the user says so. You cannot play other games, do not offer them."
         ),
@@ -158,14 +158,14 @@ pub fn guide(language: UiLanguage) -> String {
 
 /// For the model, when the user asks what there is to play.
 #[must_use]
-pub fn note(language: UiLanguage) -> String {
+pub fn note(language: PromptLanguage) -> String {
     let list = list(language);
     match language {
-        UiLanguage::De => format!(
+        PromptLanguage::De => format!(
             "[Diese Spiele kannst du starten: {list}; dazu Münze werfen und Würfeln. Nenne sie kurz \
              und frag, welches es sein soll. Es läuft noch keines.]"
         ),
-        UiLanguage::En => format!(
+        PromptLanguage::En => format!(
             "[These are the games you can start: {list}; also flipping a coin and rolling dice. Name \
              them briefly and ask which one it shall be. None is running yet.]"
         ),
@@ -587,8 +587,8 @@ mod tests {
     fn tells_the_model_what_it_can_start() {
         for game in &GAMES {
             assert!(body::ability(game.ability).is_some(), "{}", game.ability);
-            assert!(body::guide(UiLanguage::De).contains(game.german));
-            assert!(note(UiLanguage::En).contains(game.english));
+            assert!(body::guide(PromptLanguage::De).contains(game.german));
+            assert!(note(PromptLanguage::En).contains(game.english));
         }
     }
 }

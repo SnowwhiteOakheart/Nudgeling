@@ -22,7 +22,7 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
     Activity, CardGame, CardPick, CharadesPick, DaemonToStage, Expression, Gesture, Language,
-    Shown, Together, UiLanguage,
+    PromptLanguage, Shown, Together,
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -303,7 +303,7 @@ impl Reflexes {
     }
 
     /// What it is doing, for the model.
-    pub(crate) fn doing_note(&self, prompts: UiLanguage) -> Option<String> {
+    pub(crate) fn doing_note(&self, prompts: PromptLanguage) -> Option<String> {
         self.body.as_ref()?.pastimes.note(prompts)
     }
 
@@ -428,11 +428,7 @@ impl Reflexes {
     /// the menus.
     fn languages(&self) -> [Language; 2] {
         let settings = self.settings.get();
-        let menus = match settings.ui_language {
-            UiLanguage::De => Language::De,
-            UiLanguage::En => Language::En,
-        };
-        [settings.figure_language, menus]
+        [settings.figure_language, settings.ui_language.spoken()]
     }
 
     fn games(&self) -> MutexGuard<'_, Games> {
@@ -625,16 +621,16 @@ impl Reflexes {
         let moves = self.games().charades.take(heard, Instant::now());
         let line = self.moved_on(moves)?;
         let note = match (heard, self.language().of_prompts()) {
-            (CharadesHeard::Stop, UiLanguage::De) => {
+            (CharadesHeard::Stop, PromptLanguage::De) => {
                 "(Ihr habt Scharade gespielt, das ist jetzt vorbei."
             }
-            (CharadesHeard::Stop, UiLanguage::En) => "(You played charades, it is over now.",
-            (_, UiLanguage::De) => "(Ihr spielt Scharade: du spielst vor, der Nutzer rät.",
-            (_, UiLanguage::En) => "(You play charades: you act, the user guesses.",
+            (CharadesHeard::Stop, PromptLanguage::En) => "(You played charades, it is over now.",
+            (_, PromptLanguage::De) => "(Ihr spielt Scharade: du spielst vor, der Nutzer rät.",
+            (_, PromptLanguage::En) => "(You play charades: you act, the user guesses.",
         };
         let said = match self.language().of_prompts() {
-            UiLanguage::De => "Das hast du gerade gesagt",
-            UiLanguage::En => "This is what you just said",
+            PromptLanguage::De => "Das hast du gerade gesagt",
+            PromptLanguage::En => "This is what you just said",
         };
         Some(Handled {
             for_model: ForModel::Note(format!("{note} {said}: \"{line}\")")),
@@ -720,10 +716,12 @@ impl Reflexes {
         let meaning = self.meaning(text)?;
         let line = self.mode(meaning)?;
         let note = match (meaning, self.language().of_prompts()) {
-            ("meeting_over", UiLanguage::De) => "(Du darfst wieder reden. Freu dich kurz.)",
-            ("meeting_over", UiLanguage::En) => "(You may talk again. Be happy about it, briefly.)",
-            (_, UiLanguage::De) => "(Das ist schon eingestellt. Bestätige es nur kurz.)",
-            (_, UiLanguage::En) => "(That is set already. Just confirm it briefly.)",
+            ("meeting_over", PromptLanguage::De) => "(Du darfst wieder reden. Freu dich kurz.)",
+            ("meeting_over", PromptLanguage::En) => {
+                "(You may talk again. Be happy about it, briefly.)"
+            }
+            (_, PromptLanguage::De) => "(Das ist schon eingestellt. Bestätige es nur kurz.)",
+            (_, PromptLanguage::En) => "(That is set already. Just confirm it briefly.)",
         };
         Some(Handled {
             for_model: ForModel::Note(note.to_owned()),
@@ -820,10 +818,10 @@ impl Reflexes {
         let name = self.identity.name();
         let language = self.language();
         let note = match language.of_prompts() {
-            UiLanguage::De => {
+            PromptLanguage::De => {
                 format!("(Du heißt jetzt {name}, das ist schon gemerkt. Freu dich kurz.)")
             }
-            UiLanguage::En => format!(
+            PromptLanguage::En => format!(
                 "(You are called {name} now, it is remembered. Be happy about it, briefly.)"
             ),
         };
@@ -914,11 +912,11 @@ impl Reflexes {
         let german = language == Language::De;
         let note = match heard {
             Heard::Learned(about, what) => {
-                let (de, en) = about.names();
+                let name = about.name(language.of_prompts().shown());
                 if german {
-                    format!("(Du hast es dir gemerkt. {de}: {what}. Geh kurz darauf ein.)")
+                    format!("(Du hast es dir gemerkt. {name}: {what}. Geh kurz darauf ein.)")
                 } else {
-                    format!("(You remember it now. {en}: {what}. Say something short about it.)")
+                    format!("(You remember it now. {name}: {what}. Say something short about it.)")
                 }
             }
             Heard::Declined(_) if german => "(Das ist in Ordnung, frag nicht nach.)".to_owned(),
@@ -2065,7 +2063,7 @@ mod tests {
     use nudgeling_brain::companion::recurrence::Weekdays;
     use nudgeling_brain::mood::Personality;
     use nudgeling_desktop::{MockDesktop, Playing};
-    use nudgeling_protocol::Hand;
+    use nudgeling_protocol::{Hand, UiLanguage};
 
     use crate::settings::Settings;
 

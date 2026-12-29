@@ -83,6 +83,7 @@ impl Ui {
             // Nobody waits for the answer any more.
             self.bubble.close_any_question();
         }
+        style::set_language(ctx, self.menu.language(input));
         // It lies above everything else, so it hears of the key first.
         self.bubble.hears_escape(ctx);
         self.ring

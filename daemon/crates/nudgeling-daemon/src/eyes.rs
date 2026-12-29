@@ -17,7 +17,7 @@ use image::imageops::{self, FilterType};
 use image::{ExtendedColorType, RgbImage};
 use nudgeling_brain::llm::{ChatMessage, ChatRequest, ContentPart, LlmChunk, LlmProvider, Role};
 use nudgeling_desktop::Picture;
-use nudgeling_protocol::{Language, UiLanguage};
+use nudgeling_protocol::{Language, PromptLanguage};
 
 use crate::notepad::writer::whole_answer;
 
@@ -60,7 +60,7 @@ pub enum View {
 }
 
 impl View {
-    const fn introduction(self, language: UiLanguage) -> &'static str {
+    const fn introduction(self, language: PromptLanguage) -> &'static str {
         match self {
             Self::Window => language.pick(
                 "Du siehst ein Bild von einem Fenster auf dem Desktop des Nutzers.",

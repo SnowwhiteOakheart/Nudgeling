@@ -186,7 +186,7 @@ fn open_log(logs: &Path) -> anyhow::Result<File> {
         .with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// What the user reads if it does not start. In both languages: the choice is
+/// What the user reads if it does not start. In every language: the choice is
 /// in the memory, which may be what does not open.
 fn explain(err: &anyhow::Error, logs: &Path) -> String {
     let runs_already = err
@@ -197,11 +197,12 @@ fn explain(err: &anyhow::Error, logs: &Path) -> String {
         "Nudgeling läuft schon. Du findest es am Symbol neben der Uhr, und Strg+Alt+N holt \
          deine Figur zurück, wenn sie ausgeblendet ist.\n\n\
          Nudgeling is already running. Look for its icon beside the clock; Ctrl+Alt+N brings \
-         your companion back if it is hidden."
+         your companion back if it is hidden.\n\n\
+         Nudgeling 已经在运行。请看时钟旁边的图标；如果角色被隐藏了，按 Ctrl+Alt+N 可以让它回来。"
             .to_owned()
     } else {
         format!(
-            "Nudgeling kann nicht laufen / Nudgeling cannot run:\n{err:#}\n\nMehr dazu / More: {}",
+            "Nudgeling kann nicht laufen / Nudgeling cannot run / Nudgeling 无法运行:\n{err:#}\n\nMehr dazu / More / 详情: {}",
             logs.display()
         )
     }

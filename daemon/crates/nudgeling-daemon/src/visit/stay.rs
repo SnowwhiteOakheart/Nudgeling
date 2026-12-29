@@ -703,7 +703,11 @@ impl Stay<'_> {
         let host = self.visits.identity.name();
         let traits = lock(self.visits.life.companion()).traits().showing();
         let prompts = self.language().of_prompts();
-        let host_is: Vec<&str> = traits.iter().take(2).map(|t| t.name(prompts)).collect();
+        let host_is: Vec<&str> = traits
+            .iter()
+            .take(2)
+            .map(|t| t.name(prompts.shown()))
+            .collect();
         if self.visits.life.body().pastimes.doing().is_none() {
             self.plays(Side::Guest, Gesture::Think);
         }
@@ -893,6 +897,7 @@ impl Stay<'_> {
         let question = match self.visits.settings.get().ui_language {
             UiLanguage::De => format!("Hat {name} schöner getanzt als {host}?"),
             UiLanguage::En => format!("Did {name} dance better than {host}?"),
+            UiLanguage::Zh => format!("{name}跳得比{host}好看吗？"),
         };
         match self.visits.confirmer.ask(&question).await {
             Decision::Accepted | Decision::AcceptedForSession => Some(true),

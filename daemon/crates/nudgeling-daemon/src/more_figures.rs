@@ -177,6 +177,7 @@ impl Offer {
             (true, UiLanguage::En) => {
                 " It is an unofficial fan figure, others hold the rights to the original."
             }
+            (true, UiLanguage::Zh) => "这是非官方的同人角色，原作的权利属于他人。",
         };
         match language {
             UiLanguage::De => format!(
@@ -186,6 +187,10 @@ impl Offer {
             UiLanguage::En => format!(
                 "Load {title}? {size} MB from GitHub (SnowwhiteOakheart/otakusoul-data). \
                  By {author}, license {license}.{fan}"
+            ),
+            UiLanguage::Zh => format!(
+                "要下载 {title} 吗？从 GitHub 下载 {size} MB（SnowwhiteOakheart/otakusoul-data）。\
+                 作者：{author}，许可：{license}。{fan}"
             ),
         }
     }

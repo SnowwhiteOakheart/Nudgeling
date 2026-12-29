@@ -49,13 +49,13 @@ pub fn weekday(name: &str) -> Option<Weekday> {
 #[must_use]
 pub const fn weekday_name(day: Weekday, language: UiLanguage) -> &'static str {
     match day {
-        Weekday::Monday => language.pick("Montag", "Monday"),
-        Weekday::Tuesday => language.pick("Dienstag", "Tuesday"),
-        Weekday::Wednesday => language.pick("Mittwoch", "Wednesday"),
-        Weekday::Thursday => language.pick("Donnerstag", "Thursday"),
-        Weekday::Friday => language.pick("Freitag", "Friday"),
-        Weekday::Saturday => language.pick("Samstag", "Saturday"),
-        Weekday::Sunday => language.pick("Sonntag", "Sunday"),
+        Weekday::Monday => language.pick("Montag", "Monday", "星期一"),
+        Weekday::Tuesday => language.pick("Dienstag", "Tuesday", "星期二"),
+        Weekday::Wednesday => language.pick("Mittwoch", "Wednesday", "星期三"),
+        Weekday::Thursday => language.pick("Donnerstag", "Thursday", "星期四"),
+        Weekday::Friday => language.pick("Freitag", "Friday", "星期五"),
+        Weekday::Saturday => language.pick("Samstag", "Saturday", "星期六"),
+        Weekday::Sunday => language.pick("Sonntag", "Sunday", "星期日"),
     }
 }
 

@@ -4,7 +4,7 @@
 //! the figure speaks German, English.
 
 use nudgeling_brain::companion::lines::{self, fill};
-use nudgeling_protocol::{Gesture, Language, UiLanguage};
+use nudgeling_protocol::{Gesture, Language, PromptLanguage};
 
 /// The highest number the user can ask for.
 const MOST: u32 = 1_000_000;
@@ -189,11 +189,11 @@ impl Picked {
     pub fn note(self, language: Language) -> String {
         let number = self.0;
         match language.of_prompts() {
-            UiLanguage::De => format!(
+            PromptLanguage::De => format!(
                 "[Du hast gerade zufällig eine Zahl gezogen: {number}. Sag genau diese Zahl in \
                  einem kurzen Satz.]"
             ),
-            UiLanguage::En => format!(
+            PromptLanguage::En => format!(
                 "[You just drew a number at random: {number}. Say exactly this number in one \
                  short sentence.]"
             ),
@@ -237,8 +237,8 @@ impl Event {
     #[must_use]
     pub fn note(self, language: Language) -> String {
         match language.of_prompts() {
-            UiLanguage::De => self.german_note(),
-            UiLanguage::En => self.english_note(language),
+            PromptLanguage::De => self.german_note(),
+            PromptLanguage::En => self.english_note(language),
         }
     }
 

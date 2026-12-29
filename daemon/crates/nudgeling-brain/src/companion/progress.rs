@@ -48,13 +48,13 @@ impl Skill {
     #[must_use]
     pub const fn name(self, language: UiLanguage) -> &'static str {
         match self {
-            Self::Fishing => language.pick("Angeln", "Fishing"),
-            Self::Dancing => language.pick("Tanzen", "Dancing"),
-            Self::Reading => language.pick("Lesen", "Reading"),
-            Self::Games => language.pick("Spiele", "Games"),
-            Self::Climbing => language.pick("Klettern", "Climbing"),
-            Self::Ball => language.pick("Ballspielen", "Ball"),
-            Self::Acrobatics => language.pick("Turnen", "Acrobatics"),
+            Self::Fishing => language.pick("Angeln", "Fishing", "钓鱼"),
+            Self::Dancing => language.pick("Tanzen", "Dancing", "跳舞"),
+            Self::Reading => language.pick("Lesen", "Reading", "阅读"),
+            Self::Games => language.pick("Spiele", "Games", "游戏"),
+            Self::Climbing => language.pick("Klettern", "Climbing", "攀爬"),
+            Self::Ball => language.pick("Ballspielen", "Ball", "玩球"),
+            Self::Acrobatics => language.pick("Turnen", "Acrobatics", "体操"),
         }
     }
 }
@@ -246,27 +246,67 @@ impl First {
     #[must_use]
     pub const fn title(self, language: UiLanguage) -> &'static str {
         match self {
-            Self::Met => language.pick("Kennengelernt", "We met"),
-            Self::Petted => language.pick("Zum ersten Mal gestreichelt", "First petting"),
-            Self::Talked => language.pick("Das erste Gespräch", "First talk"),
-            Self::Fed => language.pick("Der erste Snack", "First snack"),
-            Self::Played => language.pick("Das erste Spiel", "First game"),
-            Self::Hid => language.pick("Zum ersten Mal Verstecken", "First hide and seek"),
-            Self::Won => language.pick("Mein erster Sieg", "My first win"),
-            Self::Climbed => language.pick("Vom ersten Fenster geklettert", "Down from a window"),
-            Self::Caught => language.pick("Der erste Fang", "First catch"),
-            Self::Danced => language.pick("Zu deiner Musik getanzt", "Danced to your music"),
-            Self::Handstand => language.pick("Der erste Handstand", "First handstand"),
-            Self::Wish => language.pick("Der erste erfüllte Wunsch", "First wish granted"),
-            Self::Ball => language.pick("Zum ersten Mal Ball gespielt", "First ball game"),
-            Self::Worked => language.pick("Zusammen gearbeitet", "Worked together"),
-            Self::Task => language.pick("Die erste Aufgabe erledigt", "First task done"),
-            Self::Visit => language.pick("Der erste Besuch", "First visitor"),
-            Self::Dressed => language.pick("Zum ersten Mal schick gemacht", "Dressed up"),
-            Self::Name => language.pick("Deinen Namen gelernt", "Learned your name"),
-            Self::Birthday => language.pick("Dein Geburtstag", "Your birthday"),
-            Self::Friends => language.pick("Freunde geworden", "Became friends"),
-            Self::BestFriends => language.pick("Beste Freunde geworden", "Became best friends"),
+            Self::Met => language.pick("Kennengelernt", "We met", "相识"),
+            Self::Petted => language.pick(
+                "Zum ersten Mal gestreichelt",
+                "First petting",
+                "第一次被摸头",
+            ),
+            Self::Talked => language.pick("Das erste Gespräch", "First talk", "第一次聊天"),
+            Self::Fed => language.pick("Der erste Snack", "First snack", "第一份点心"),
+            Self::Played => language.pick("Das erste Spiel", "First game", "第一场游戏"),
+            Self::Hid => language.pick(
+                "Zum ersten Mal Verstecken",
+                "First hide and seek",
+                "第一次捉迷藏",
+            ),
+            Self::Won => language.pick("Mein erster Sieg", "My first win", "我的第一次胜利"),
+            Self::Climbed => language.pick(
+                "Vom ersten Fenster geklettert",
+                "Down from a window",
+                "第一次从窗口爬下",
+            ),
+            Self::Caught => language.pick("Der erste Fang", "First catch", "第一次钓到东西"),
+            Self::Danced => language.pick(
+                "Zu deiner Musik getanzt",
+                "Danced to your music",
+                "随着你的音乐起舞",
+            ),
+            Self::Handstand => {
+                language.pick("Der erste Handstand", "First handstand", "第一次倒立")
+            }
+            Self::Wish => language.pick(
+                "Der erste erfüllte Wunsch",
+                "First wish granted",
+                "第一个实现的愿望",
+            ),
+            Self::Ball => language.pick(
+                "Zum ersten Mal Ball gespielt",
+                "First ball game",
+                "第一次玩球",
+            ),
+            Self::Worked => language.pick("Zusammen gearbeitet", "Worked together", "一起工作"),
+            Self::Task => language.pick(
+                "Die erste Aufgabe erledigt",
+                "First task done",
+                "完成第一项任务",
+            ),
+            Self::Visit => language.pick("Der erste Besuch", "First visitor", "第一位客人"),
+            Self::Dressed => {
+                language.pick("Zum ersten Mal schick gemacht", "Dressed up", "第一次打扮")
+            }
+            Self::Name => language.pick(
+                "Deinen Namen gelernt",
+                "Learned your name",
+                "记住了你的名字",
+            ),
+            Self::Birthday => language.pick("Dein Geburtstag", "Your birthday", "你的生日"),
+            Self::Friends => language.pick("Freunde geworden", "Became friends", "成为朋友"),
+            Self::BestFriends => language.pick(
+                "Beste Freunde geworden",
+                "Became best friends",
+                "成为最好的朋友",
+            ),
         }
     }
 }

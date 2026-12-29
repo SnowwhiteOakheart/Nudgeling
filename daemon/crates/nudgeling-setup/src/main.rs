@@ -108,16 +108,11 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
     if cli.unattended {
         return without_window(cli, data_dir, installation, &hardware, &before);
     }
-    let language = if nudgeling_desktop::speaks_german() {
-        UiLanguage::De
-    } else {
-        UiLanguage::En
-    };
     window(Start {
         hardware,
         data_dir,
         before,
-        language,
+        language: nudgeling_desktop::menu_language(),
         installation,
         is_running,
         has_libraries: nudgeling_desktop::has_cpp_runtime,
@@ -159,7 +154,7 @@ fn update(cli: &Cli, me: &Path) -> anyhow::Result<()> {
         &it.payload,
         &it.folder,
         &it.places,
-        is_german(&data_dir),
+        menu_language(&data_dir),
         install::ENDS_WITHIN,
     );
     let program = it.folder.join(install::PROGRAM);
@@ -175,11 +170,11 @@ fn update(cli: &Cli, me: &Path) -> anyhow::Result<()> {
 }
 
 /// What the user chose, otherwise what the system speaks.
-fn is_german(data_dir: &Path) -> bool {
+fn menu_language(data_dir: &Path) -> UiLanguage {
     Before::read(data_dir)
         .settings
-        .map_or_else(nudgeling_desktop::speaks_german, |settings| {
-            settings.ui_language == UiLanguage::De
+        .map_or_else(nudgeling_desktop::menu_language, |settings| {
+            settings.ui_language
         })
 }
 
@@ -285,11 +280,7 @@ fn uninstall(cli: &Cli, me: &Path) -> anyhow::Result<()> {
     };
     let data_dir = cli.data_dir.clone().unwrap_or_else(default_data_dir);
     let is_inside = me.canonicalize()?.starts_with(folder.canonicalize()?);
-    let ui = if is_german(&data_dir) {
-        UiLanguage::De
-    } else {
-        UiLanguage::En
-    };
+    let ui = menu_language(&data_dir);
     let mut with_models = cli.with_models;
     if is_inside {
         if !cli.unattended {
@@ -328,8 +319,7 @@ fn uninstall(cli: &Cli, me: &Path) -> anyhow::Result<()> {
                 "{} {}",
                 ui.pick(
                     "Nudgeling wurde entfernt. Erinnerungen, Einstellungen und eigene Figuren liegen noch in",
-                    "Nudgeling was removed. Memories, settings and figures of your own are still in",
-                ),
+                    "Nudgeling was removed. Memories, settings and figures of your own are still in", "Nudgeling 已移除。记忆、设置和你自己的角色仍保存在"),
                 data_dir.display()
             ))
             .show();
@@ -350,13 +340,16 @@ fn ask(ui: UiLanguage, data_dir: &Path) -> Option<bool> {
     while is_running() {
         let words = ui.pick(
             "Nudgeling läuft noch. Bitte beende es zuerst (Rechtsklick auf die Figur, „Platz machen“, „Beenden“).",
-            "Nudgeling is still running. Please quit it first (right-click the figure, “Make room”, “Quit”).",
-        );
+            "Nudgeling is still running. Please quit it first (right-click the figure, “Make room”, “Quit”).", "Nudgeling 仍在运行。请先退出（右键点击角色，“让开”，“退出”）。");
         if question(words.into(), MessageButtons::OkCancel) != MessageDialogResult::Ok {
             return None;
         }
     }
-    let words = ui.pick("Nudgeling entfernen?", "Remove Nudgeling?");
+    let words = ui.pick(
+        "Nudgeling entfernen?",
+        "Remove Nudgeling?",
+        "要移除 Nudgeling 吗？",
+    );
     if question(words.into(), MessageButtons::YesNo) != MessageDialogResult::Yes {
         return None;
     }
@@ -368,6 +361,7 @@ fn ask(ui: UiLanguage, data_dir: &Path) -> Option<bool> {
     let words = ui.pick(
         "Auch die heruntergeladenen Modelle löschen? Größe in GB:",
         "Delete the downloaded models too? Size in GB:",
+        "也删除已下载的模型吗？大小（GB）：",
     );
     match question(format!("{words} {gigabytes}"), MessageButtons::YesNoCancel) {
         MessageDialogResult::Yes => Some(true),

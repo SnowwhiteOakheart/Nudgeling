@@ -67,6 +67,7 @@ impl Version {
         let parts: Vec<&str> = date.split('-').collect();
         Some(match (language, parts.as_slice()) {
             (UiLanguage::De, [year, month, day]) => format!("{day}.{month}.{year}"),
+            (UiLanguage::Zh, [year, month, day]) => format!("{year}年{month}月{day}日"),
             _ => date.to_owned(),
         })
     }
@@ -77,7 +78,8 @@ impl Version {
 pub fn versions(language: UiLanguage) -> Vec<Version> {
     let mut versions = read(match language {
         UiLanguage::De => GERMAN,
-        UiLanguage::En => ENGLISH,
+        // There is no Chinese one.
+        UiLanguage::En | UiLanguage::Zh => ENGLISH,
     });
     versions.retain(|version| !version.changes.is_empty());
     versions
@@ -149,5 +151,9 @@ mod tests {
         assert_eq!(version.changes, [(Sort::Fixed, "Yes.")]);
         assert_eq!(version.day(UiLanguage::De).as_deref(), Some("31.01.2027"));
         assert_eq!(version.day(UiLanguage::En).as_deref(), Some("2027-01-31"));
+        assert_eq!(
+            version.day(UiLanguage::Zh).as_deref(),
+            Some("2027年01月31日")
+        );
     }
 }

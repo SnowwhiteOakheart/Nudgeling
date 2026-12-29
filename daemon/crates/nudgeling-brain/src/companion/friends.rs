@@ -13,7 +13,7 @@ pub mod words;
 use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::civil::Date;
-use nudgeling_protocol::{CardGame, Keepsake, UiLanguage};
+use nudgeling_protocol::{CardGame, Keepsake, PromptLanguage, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::lines::fill;
@@ -160,36 +160,62 @@ impl Deed {
     /// For its diary.
     const fn in_diary(self, language: UiLanguage) -> &'static str {
         match self {
-            Self::Talk => language.pick("lange geredet", "talked for a long time"),
-            Self::Dance => language.pick("getanzt", "danced"),
-            Self::Guess => language.pick("Zahlen geraten", "guessed numbers"),
+            Self::Talk => language.pick("lange geredet", "talked for a long time", "聊了很久"),
+            Self::Dance => language.pick("getanzt", "danced", "跳了舞"),
+            Self::Guess => language.pick("Zahlen geraten", "guessed numbers", "猜了数字"),
             Self::Hands => language.pick(
                 "Schere, Stein, Papier gespielt",
                 "played rock, paper, scissors",
+                "玩了石头剪刀布",
             ),
-            Self::Tea => language.pick("Tee getrunken", "had tea"),
-            Self::Fish => language.pick("geangelt", "went fishing"),
-            Self::Sit => language.pick("auf einem Fenster gesessen", "sat on a window"),
-            Self::Handstand => language.pick("Handstand gemacht", "stood on our hands"),
-            Self::Hide => language.pick("Verstecken gespielt", "played hide and seek"),
-            Self::TicTacToe => language.pick("Tic-Tac-Toe gespielt", "played tic-tac-toe"),
-            Self::Four => language.pick("Vier gewinnt gespielt", "played four in a row"),
-            Self::Ball => language.pick("Ball gespielt", "played ball"),
-            Self::PushUps => language.pick("Liegestütze gemacht", "did push-ups"),
-            Self::Tricks => language.pick("uns Kunststücke gezeigt", "showed each other tricks"),
-            Self::Charades => language.pick("Scharade gespielt", "played charades"),
-            Self::Story => language.pick("uns Geschichten erzählt", "told each other stories"),
-            Self::Read => language.pick("zusammen gelesen", "read together"),
-            Self::Prank => language.pick("einen Streich gespielt", "played a prank"),
-            Self::Television => {
-                language.pick("zusammen ferngesehen", "watched television together")
+            Self::Tea => language.pick("Tee getrunken", "had tea", "喝了茶"),
+            Self::Fish => language.pick("geangelt", "went fishing", "钓了鱼"),
+            Self::Sit => language.pick(
+                "auf einem Fenster gesessen",
+                "sat on a window",
+                "坐在了窗口上",
+            ),
+            Self::Handstand => language.pick("Handstand gemacht", "stood on our hands", "做了倒立"),
+            Self::Hide => {
+                language.pick("Verstecken gespielt", "played hide and seek", "玩了捉迷藏")
             }
-            Self::MauMau => language.pick("Mau-Mau gespielt", "played Mau-Mau"),
+            Self::TicTacToe => {
+                language.pick("Tic-Tac-Toe gespielt", "played tic-tac-toe", "下了井字棋")
+            }
+            Self::Four => language.pick(
+                "Vier gewinnt gespielt",
+                "played four in a row",
+                "下了四子棋",
+            ),
+            Self::Ball => language.pick("Ball gespielt", "played ball", "玩了球"),
+            Self::PushUps => language.pick("Liegestütze gemacht", "did push-ups", "做了俯卧撑"),
+            Self::Tricks => language.pick(
+                "uns Kunststücke gezeigt",
+                "showed each other tricks",
+                "互相表演了绝活",
+            ),
+            Self::Charades => language.pick("Scharade gespielt", "played charades", "玩了你演我猜"),
+            Self::Story => language.pick(
+                "uns Geschichten erzählt",
+                "told each other stories",
+                "互相讲了故事",
+            ),
+            Self::Read => language.pick("zusammen gelesen", "read together", "一起看了书"),
+            Self::Prank => language.pick("einen Streich gespielt", "played a prank", "搞了恶作剧"),
+            Self::Television => language.pick(
+                "zusammen ferngesehen",
+                "watched television together",
+                "一起看了电视",
+            ),
+            Self::MauMau => language.pick("Mau-Mau gespielt", "played Mau-Mau", "打了Mau-Mau"),
             Self::Blackjack => language.pick(
                 "Blackjack um Kekse gespielt",
                 "played blackjack for cookies",
+                "玩了赌饼干的21点",
             ),
-            Self::Colors => language.pick("Last Card gespielt", "played Last Card"),
+            Self::Colors => {
+                language.pick("Last Card gespielt", "played Last Card", "玩了Last Card")
+            }
         }
     }
 }
@@ -245,7 +271,7 @@ impl Manner {
 
     /// For the language model.
     #[must_use]
-    pub const fn describe(self, language: UiLanguage) -> &'static str {
+    pub const fn describe(self, language: PromptLanguage) -> &'static str {
         match self {
             Self::Shy => language.pick("schüchtern", "shy"),
             Self::Boastful => language.pick("ein kleiner Angeber", "a bit of a show-off"),
@@ -395,7 +421,7 @@ impl Guest {
     /// In its diary.
     pub(super) fn sentence(&self, language: UiLanguage) -> String {
         let name = if self.name.is_empty() {
-            language.pick("Eine andere Figur", "Another figure")
+            language.pick("Eine andere Figur", "Another figure", "另一个角色")
         } else {
             &self.name
         };
@@ -409,25 +435,29 @@ impl Guest {
         let mut text = match language {
             UiLanguage::De => format!("{name} war zu Besuch."),
             UiLanguage::En => format!("{name} came to visit."),
+            UiLanguage::Zh => format!("{name}来做客了。"),
         };
         if let Some((last, first)) = did.split_last() {
-            let and = language.pick(" und ", " and ");
+            let and = language.pick(" und ", " and ", "，还");
             let list = if first.is_empty() {
                 (*last).to_owned()
             } else {
-                format!("{}{and}{last}", first.join(", "))
+                format!("{}{and}{last}", first.join(language.pick(", ", ", ", "，")))
             };
             text += &match language {
                 UiLanguage::De => format!(" Wir haben {list}."),
                 UiLanguage::En => format!(" We {list}."),
+                UiLanguage::Zh => format!("我们{list}。"),
             };
         }
         if let Some(guest_won) = self.guest_won {
             text += match (guest_won, language) {
                 (true, UiLanguage::De) => " Gewonnen habe ich nicht, aber fast.",
                 (true, UiLanguage::En) => " I didn't win, but almost.",
+                (true, UiLanguage::Zh) => "我没赢，不过就差一点点。",
                 (false, UiLanguage::De) => " Und ich habe gewonnen!",
                 (false, UiLanguage::En) => " And I won!",
+                (false, UiLanguage::Zh) => "而且我赢了！",
             };
         }
         text

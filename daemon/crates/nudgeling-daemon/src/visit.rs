@@ -174,6 +174,7 @@ impl Visits {
         let line = self.settings.get().ui_language.pick(
             "Schade, gerade kann niemand zu Besuch kommen.",
             "What a pity, nobody can come to visit right now.",
+            "真可惜，现在没有人能来做客。",
         );
         let reaction = nudgeling_brain::companion::Reaction {
             line: Some(line.to_owned()),
@@ -627,6 +628,7 @@ fn at_door(language: UiLanguage) -> &'static str {
          heute nicht.)",
         "Somebody rang the doorbell! Shall I open? You can also say “come in”. (No means: not \
          today.)",
+        "门铃响了！要我开门吗？你也可以说“请进”。（选“否”表示：今天不行。）",
     )
 }
 

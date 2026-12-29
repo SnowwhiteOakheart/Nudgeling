@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use nudgeling_protocol::UiLanguage;
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
@@ -145,10 +146,15 @@ pub(crate) fn free_space(folder: &Path) -> Option<u64> {
     Some(free)
 }
 
-pub(crate) fn speaks_german() -> bool {
+pub(crate) fn menu_language() -> UiLanguage {
     /// The lower ten bits of a language id.
     const PRIMARY: u16 = 0x3FF;
+    const CHINESE: u16 = 0x04;
     const GERMAN: u16 = 0x07;
     // SAFETY: no arguments, no failure.
-    unsafe { GetUserDefaultUILanguage() & PRIMARY == GERMAN }
+    match unsafe { GetUserDefaultUILanguage() } & PRIMARY {
+        GERMAN => UiLanguage::De,
+        CHINESE => UiLanguage::Zh,
+        _ => UiLanguage::En,
+    }
 }

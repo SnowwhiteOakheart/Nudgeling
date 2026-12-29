@@ -2,7 +2,7 @@
 //! run, and who keeps losing at games.
 
 use jiff::civil::Date;
-use nudgeling_protocol::{Activity, Expression, Gesture, UiLanguage};
+use nudgeling_protocol::{Activity, Expression, Gesture, PromptLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::character::words::{Moment, Thread, Words};
@@ -67,7 +67,7 @@ impl Goal {
     }
 
     /// For the language model: "it wants to ...".
-    const fn name(self, language: UiLanguage) -> &'static str {
+    const fn name(self, language: PromptLanguage) -> &'static str {
         match self {
             Self::Book => language.pick("ein dickes Buch zu Ende lesen", "finish a thick book"),
             Self::Handstand => language.pick(
@@ -383,22 +383,22 @@ impl Companion {
     }
 
     /// Its goal, for the language model.
-    pub(super) fn goal_note(&self, language: UiLanguage) -> Option<String> {
+    pub(super) fn goal_note(&self, language: PromptLanguage) -> Option<String> {
         let project = self.project()?;
         let (goal, done, needed) = (project.goal.name(language), project.done, project.needed);
         Some(match language {
-            UiLanguage::De => format!(
+            PromptLanguage::De => format!(
                 "Dein eigenes Vorhaben seit ein paar Tagen: {goal} (geschafft: {done} von \
                  {needed} Etappen)."
             ),
-            UiLanguage::En => format!(
+            PromptLanguage::En => format!(
                 "Your own goal for some days now: {goal} (done: {done} of {needed} stages)."
             ),
         })
     }
 
     /// The user's hours and their games, for the language model.
-    pub(super) fn rhythm_note(&self, now: Now, language: UiLanguage) -> Option<String> {
+    pub(super) fn rhythm_note(&self, now: Now, language: PromptLanguage) -> Option<String> {
         let mut notes = Vec::new();
         if self.is_late(now) {
             notes.push(
@@ -413,18 +413,18 @@ impl Companion {
         if let Some(usual) = self.state.habits.usual_arrival() {
             let time = format!("{:02}:{:02}", usual / 60, usual % 60);
             notes.push(match language {
-                UiLanguage::De => format!("Meist kommt der Nutzer gegen {time} Uhr."),
-                UiLanguage::En => format!("The user usually comes around {time}."),
+                PromptLanguage::De => format!("Meist kommt der Nutzer gegen {time} Uhr."),
+                PromptLanguage::En => format!("The user usually comes around {time}."),
             });
         }
         if self.state.rivalry.rankles(now.day) {
             let losses = self.state.rivalry.losses;
             notes.push(match language {
-                UiLanguage::De => format!(
+                PromptLanguage::De => format!(
                     "Du hast {losses}-mal hintereinander gegen den Nutzer verloren und willst \
                      Revanche."
                 ),
-                UiLanguage::En => {
+                PromptLanguage::En => {
                     format!("You lost {losses} games in a row to the user and want a rematch.")
                 }
             });
@@ -469,7 +469,7 @@ mod tests {
         let begun = (0..50).find_map(|_| c.sets_a_goal(at(1, 12)));
         assert!(begun.expect("a goal").line.is_some());
         assert!((0..50).all(|_| c.sets_a_goal(at(1, 13)).is_none()), "one");
-        assert!(c.goal_note(UiLanguage::De).is_some());
+        assert!(c.goal_note(PromptLanguage::De).is_some());
         let goal = c.project().expect("a goal").goal;
         let mut stuck = 0;
         let (days, done) = 'done: {
@@ -524,7 +524,7 @@ mod tests {
         assert!(c.take_rematch(at(3, 13)).is_some_and(|r| r.line.is_some()));
         assert_eq!(c.wish(at(3, 13)), Some(Wish::Play));
         assert!(c.take_rematch(at(3, 14)).is_none(), "once");
-        let note = c.rhythm_note(at(3, 14), UiLanguage::De);
+        let note = c.rhythm_note(at(3, 14), PromptLanguage::De);
         assert!(note.is_some_and(|note| note.contains("Revanche")));
         let line = c.match_over(at(3, 14), false, "won".to_owned());
         assert_ne!(line, "won", "at last");

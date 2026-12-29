@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use nudgeling_protocol::{Activity, Film, UiLanguage};
+use nudgeling_protocol::{Activity, Film, PromptLanguage};
 
 use crate::body::{Ability, Move};
 
@@ -36,7 +36,7 @@ pub(crate) struct Doing<'a> {
 }
 
 impl Doing<'_> {
-    pub(crate) fn note(self, prompts: UiLanguage) -> Option<String> {
+    pub(crate) fn note(self, prompts: PromptLanguage) -> Option<String> {
         let mut parts = Vec::new();
         match self.now {
             // The game has a note of its own.
@@ -44,23 +44,23 @@ impl Doing<'_> {
             Some(now) if now.has_begun => {
                 let what = during(now, prompts);
                 parts.push(match prompts {
-                    UiLanguage::De => format!("Das tust du gerade wirklich: Du {what}."),
-                    UiLanguage::En => format!("This is what you are really doing: you {what}."),
+                    PromptLanguage::De => format!("Das tust du gerade wirklich: Du {what}."),
+                    PromptLanguage::En => format!("This is what you are really doing: you {what}."),
                 });
                 if let Some(catch) = self.catch {
                     parts.push(match prompts {
-                        UiLanguage::De => format!("An deiner Angel hängt gerade: {catch}."),
-                        UiLanguage::En => format!("On your hook right now: {catch}."),
+                        PromptLanguage::De => format!("An deiner Angel hängt gerade: {catch}."),
+                        PromptLanguage::En => format!("On your hook right now: {catch}."),
                     });
                 }
             }
             Some(now) => {
                 let what = during(now, prompts);
                 parts.push(match prompts {
-                    UiLanguage::De => {
+                    PromptLanguage::De => {
                         format!("Du bist auf dem Weg zu deinem Platz. Dort: Du {what}.")
                     }
-                    UiLanguage::En => {
+                    PromptLanguage::En => {
                         format!("You are on the way to your place. There you {what}.")
                     }
                 });
@@ -86,10 +86,10 @@ impl Doing<'_> {
                 if let Some((ability, _)) = asked {
                     let what = ability.told(prompts);
                     parts.push(match prompts {
-                        UiLanguage::De => {
+                        PromptLanguage::De => {
                             format!("Das hast du eben getan oder tust es noch: du {what}.")
                         }
-                        UiLanguage::En => {
+                        PromptLanguage::En => {
                             format!("You did this just now or are still at it: you {what}.")
                         }
                     });
@@ -103,12 +103,14 @@ impl Doing<'_> {
             let what = during(what, prompts);
             let minutes = ago.as_secs() / 60;
             parts.push(match (prompts, minutes) {
-                (UiLanguage::De, 0) => format!("Bis eben war es so, jetzt nicht mehr: Du {what}."),
-                (UiLanguage::En, 0) => format!("Until just now, but no longer: you {what}."),
-                (UiLanguage::De, m) => {
+                (PromptLanguage::De, 0) => {
+                    format!("Bis eben war es so, jetzt nicht mehr: Du {what}.")
+                }
+                (PromptLanguage::En, 0) => format!("Until just now, but no longer: you {what}."),
+                (PromptLanguage::De, m) => {
                     format!("Bis vor {m} min war es so, jetzt nicht mehr: Du {what}.")
                 }
-                (UiLanguage::En, m) => {
+                (PromptLanguage::En, m) => {
                     format!("Until {m} min ago, but no longer: you {what}.")
                 }
             });
@@ -118,7 +120,7 @@ impl Doing<'_> {
 }
 
 /// "Du …", "you …".
-fn during(what: Occupation, prompts: UiLanguage) -> String {
+fn during(what: Occupation, prompts: PromptLanguage) -> String {
     match what.activity {
         Activity::Read => prompts.pick(
             "sitzt da und liest in einem Buch",
@@ -153,10 +155,10 @@ fn during(what: Occupation, prompts: UiLanguage) -> String {
             };
             let (kind, shown) = (kind(film, prompts), shown(film, prompts));
             return match prompts {
-                UiLanguage::De => format!(
+                PromptLanguage::De => format!(
                     "machst es dir auf dem Sofa bequem und schaust im Fernsehen {kind} mit {shown}"
                 ),
-                UiLanguage::En => format!(
+                PromptLanguage::En => format!(
                     "make yourself comfortable on the sofa and watch {kind} on television, with {shown}"
                 ),
             };
@@ -165,7 +167,7 @@ fn during(what: Occupation, prompts: UiLanguage) -> String {
     .to_owned()
 }
 
-const fn kind(film: Film, prompts: UiLanguage) -> &'static str {
+const fn kind(film: Film, prompts: PromptLanguage) -> &'static str {
     match film {
         Film::Space => prompts.pick("einen Weltraumfilm", "a space film"),
         Film::Ocean => prompts.pick("einen Unterwasserfilm", "an underwater film"),
@@ -180,7 +182,7 @@ const fn kind(film: Film, prompts: UiLanguage) -> &'static str {
 }
 
 /// What the stage shows in this film.
-pub(crate) const fn shown(film: Film, prompts: UiLanguage) -> &'static str {
+pub(crate) const fn shown(film: Film, prompts: PromptLanguage) -> &'static str {
     match film {
         Film::Space => prompts.pick(
             "einer kleinen Rakete, die an Sternen und einem Planeten mit Ringen vorbeifliegt",
@@ -235,14 +237,14 @@ mod tests {
             now: Some(FILM),
             ..Doing::default()
         };
-        let note = doing.note(UiLanguage::De).expect("a note");
+        let note = doing.note(PromptLanguage::De).expect("a note");
         assert!(
             note.contains("Sofa") && note.contains("einen Western"),
             "{note}"
         );
         assert!(
             doing
-                .note(UiLanguage::En)
+                .note(PromptLanguage::En)
                 .expect("a note")
                 .contains("a western")
         );
@@ -256,7 +258,7 @@ mod tests {
             before: Some((FILM, Duration::from_secs(190))),
             ..Doing::default()
         };
-        let note = fishes.note(UiLanguage::De).expect("a note");
+        let note = fishes.note(PromptLanguage::De).expect("a note");
         assert!(
             note.contains("angelst") && note.contains("ein alter Stiefel"),
             "{note}"
@@ -269,24 +271,24 @@ mod tests {
 
     #[test]
     fn says_nothing_it_does_not_know_and_forgets() {
-        assert_eq!(Doing::default().note(UiLanguage::De), None);
+        assert_eq!(Doing::default().note(PromptLanguage::De), None);
         let before = |s| Doing {
             before: Some((FILM, Duration::from_secs(s))),
             ..Doing::default()
         };
-        assert!(before(20).note(UiLanguage::En).is_some());
-        assert_eq!(before(3600).note(UiLanguage::En), None);
+        assert!(before(20).note(PromptLanguage::En).is_some());
+        assert_eq!(before(3600).note(PromptLanguage::En), None);
         let asked = |name, s| Doing {
             asked: ability(name).map(|a| (a, Duration::from_secs(s))),
             ..Doing::default()
         };
         let note = asked("chase_firefly", 5)
-            .note(UiLanguage::De)
+            .note(PromptLanguage::De)
             .expect("a note");
         assert!(note.contains("Glühwürmchen"), "{note}");
-        assert_eq!(asked("chase_firefly", 500).note(UiLanguage::De), None);
+        assert_eq!(asked("chase_firefly", 500).note(PromptLanguage::De), None);
         assert_eq!(
-            asked("play_charades", 5).note(UiLanguage::De),
+            asked("play_charades", 5).note(PromptLanguage::De),
             None,
             "a secret"
         );

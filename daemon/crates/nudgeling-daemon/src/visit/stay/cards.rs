@@ -87,12 +87,14 @@ impl Stay<'_> {
         let friend = self.name.as_deref().unwrap_or(match prompts {
             UiLanguage::De => "Mein Besuch",
             UiLanguage::En => "My visitor",
+            UiLanguage::Zh => "我的客人",
         });
         let question = match prompts {
             UiLanguage::De => format!("{friend} und ich spielen jetzt {game}. Spielst du mit?"),
             UiLanguage::En => {
                 format!("{friend} and I are going to play {game}. Do you want to join?")
             }
+            UiLanguage::Zh => format!("{friend}和我现在要玩{game}。你要一起玩吗？"),
         };
         let confirmer = self.visits.confirmer.clone().with_patience(WAITS_FOR_USER);
         let mut waiting = self.visits.door.waits(Asked::ToCards);
@@ -280,7 +282,11 @@ impl Stay<'_> {
         let nature = match side {
             Side::Host => {
                 let traits = lock(life.companion()).traits().showing();
-                let names: Vec<&str> = traits.iter().take(2).map(|t| t.name(prompts)).collect();
+                let names: Vec<&str> = traits
+                    .iter()
+                    .take(2)
+                    .map(|t| t.name(prompts.shown()))
+                    .collect();
                 names.join(", ")
             }
             Side::Guest => self.manner().describe(prompts).to_owned(),

@@ -4,6 +4,7 @@
 //! Only the keys the user chose are looked at. All of them are only looked at
 //! in [`pressed`], while the user is choosing one.
 
+use nudgeling_protocol::UiLanguage;
 use serde::{Deserialize, Serialize};
 
 /// A key or mouse button, maybe together with others.
@@ -68,37 +69,38 @@ impl KeyChord {
 
     /// As people write it, e.g. "Strg+Alt+U".
     #[must_use]
-    pub fn name(&self, in_german: bool) -> String {
-        let pick = |de: &str, en: &str| if in_german { de } else { en }.to_owned();
+    pub fn name(&self, language: UiLanguage) -> String {
+        let pick = |de, en, zh| language.pick(de, en, zh).to_owned();
         let mut parts = Vec::new();
         if self.ctrl {
-            parts.push(pick("Strg", "Ctrl"));
+            parts.push(pick("Strg", "Ctrl", "Ctrl"));
         }
         if self.alt {
             parts.push("Alt".to_owned());
         }
         if self.shift {
-            parts.push(pick("Umschalt", "Shift"));
+            parts.push(pick("Umschalt", "Shift", "Shift"));
         }
         if self.win {
             parts.push("Win".to_owned());
         }
         parts.push(match self.key {
-            MIDDLE => pick("Mittlere Maustaste", "Middle mouse button"),
-            BACK => pick("Maustaste 4", "Mouse button 4"),
-            FORWARD => pick("Maustaste 5", "Mouse button 5"),
-            0xA0 => pick("Umschalt links", "Left Shift"),
-            0xA1 => pick("Umschalt rechts", "Right Shift"),
-            0xA2 => pick("Strg links", "Left Ctrl"),
-            0xA3 => pick("Strg rechts", "Right Ctrl"),
-            0xA4 => pick("Alt links", "Left Alt"),
-            0xA5 => pick("Alt rechts", "Right Alt"),
+            MIDDLE => pick("Mittlere Maustaste", "Middle mouse button", "鼠标中键"),
+            BACK => pick("Maustaste 4", "Mouse button 4", "鼠标侧键 4"),
+            FORWARD => pick("Maustaste 5", "Mouse button 5", "鼠标侧键 5"),
+            0xA0 => pick("Umschalt links", "Left Shift", "左 Shift"),
+            0xA1 => pick("Umschalt rechts", "Right Shift", "右 Shift"),
+            0xA2 => pick("Strg links", "Left Ctrl", "左 Ctrl"),
+            0xA3 => pick("Strg rechts", "Right Ctrl", "右 Ctrl"),
+            0xA4 => pick("Alt links", "Left Alt", "左 Alt"),
+            0xA5 => pick("Alt rechts", "Right Alt", "右 Alt"),
             F1..=F24 => format!("F{}", self.key - F1 + 1),
             // Digits and letters have the number of their character.
             0x30..=0x39 | 0x41..=0x5A => char::from_u32(u32::from(self.key))
                 .unwrap_or_default()
                 .to_string(),
-            key => system_name(key).unwrap_or_else(|| format!("{} {key}", pick("Taste", "Key"))),
+            key => system_name(key)
+                .unwrap_or_else(|| format!("{} {key}", pick("Taste", "Key", "按键"))),
         });
         parts.join("+")
     }
@@ -191,11 +193,14 @@ mod tests {
             alt: true,
             ..KeyChord::only(0x55)
         };
-        assert_eq!(chord.name(true), "Strg+Alt+U");
-        assert_eq!(chord.name(false), "Ctrl+Alt+U");
-        assert_eq!(KeyChord::only(BACK).name(true), "Maustaste 4");
-        assert_eq!(KeyChord::only(0x7B).name(true), "F12");
-        assert!(!KeyChord::only(0x20).name(true).is_empty(), "space");
+        assert_eq!(chord.name(UiLanguage::De), "Strg+Alt+U");
+        assert_eq!(chord.name(UiLanguage::En), "Ctrl+Alt+U");
+        assert_eq!(KeyChord::only(BACK).name(UiLanguage::De), "Maustaste 4");
+        assert_eq!(KeyChord::only(0x7B).name(UiLanguage::De), "F12");
+        assert!(
+            !KeyChord::only(0x20).name(UiLanguage::De).is_empty(),
+            "space"
+        );
     }
 
     #[test]

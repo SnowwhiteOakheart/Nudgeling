@@ -7,7 +7,7 @@ use std::time::Duration;
 use futures_util::StreamExt as _;
 use nudgeling_brain::companion::friends::cards::CardMoment;
 use nudgeling_brain::llm::{ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role};
-use nudgeling_protocol::{CardGame, Language, UiLanguage};
+use nudgeling_protocol::{CardGame, Language, PromptLanguage};
 
 use crate::card_table::name_of;
 use crate::feeling::{Feeling, Part, Parts};
@@ -31,7 +31,7 @@ pub(crate) struct Moment<'a> {
 }
 
 impl Moment<'_> {
-    fn happened(&self, prompts: UiLanguage) -> String {
+    fn happened(&self, prompts: PromptLanguage) -> String {
         let (own, other) = match self.what {
             CardMoment::LastCard => (
                 prompts.pick(
@@ -82,20 +82,20 @@ impl Moment<'_> {
         let nature = match self.nature {
             "" => String::new(),
             is => match prompts {
-                UiLanguage::De => format!(" Dein Wesen: {is}."),
-                UiLanguage::En => format!(" Your nature: {is}."),
+                PromptLanguage::De => format!(" Dein Wesen: {is}."),
+                PromptLanguage::En => format!(" Your nature: {is}."),
             },
         };
         let name = language.name();
         let system = match prompts {
-            UiLanguage::De => format!(
+            PromptLanguage::De => format!(
                 "Du bist {speaker}, eine kleine Figur auf dem Bildschirm, und spielst mit Freunden \
                  Karten: {game}.{nature} Sag zu dem, was gerade passiert ist, genau einen kurzen \
                  Satz mit höchstens zwölf Wörtern, wie er zu deinem Wesen passt. Sprich {name}. \
                  Beginne mit deinem Gefühl in eckigen Klammern, einem dieser Wörter: happy, \
                  excited, teasing, surprised, sad, proud, annoyed, shy. Erfinde keine Karten."
             ),
-            UiLanguage::En => format!(
+            PromptLanguage::En => format!(
                 "You are {speaker}, a small figure on the screen, playing cards with friends: \
                  {game}.{nature} Say exactly one short sentence of at most twelve words about what \
                  just happened, the way it suits your nature. Speak {name}. Begin with your feeling \

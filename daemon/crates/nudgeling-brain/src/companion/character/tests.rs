@@ -188,7 +188,9 @@ fn tells_the_menu_and_the_model() {
             .iter()
             .any(|l| l.contains("schwächer geworden: schüchtern"))
     );
-    let note = figure(NIA).character_note(UiLanguage::En).expect("a note");
+    let note = figure(NIA)
+        .character_note(PromptLanguage::En)
+        .expect("a note");
     assert!(note.contains("very cheeky"), "{note}");
 }
 

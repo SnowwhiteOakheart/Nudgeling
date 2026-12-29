@@ -417,12 +417,17 @@ impl DesktopTools {
                      speichere es nicht.",
                     "Shall I take a quick look through your webcam?\nI take exactly one picture \
                      and do not store it.",
+                    "要我用你的摄像头看一眼吗？\n我只拍一张照片，而且不会保存。",
                 )
                 .into(),
             run: Box::new(move || {
                 hub.send(DaemonToStage::ShowBubble {
                     text: ui
-                        .pick("Kamera ist an, ich schau …", "Camera is on, looking …")
+                        .pick(
+                            "Kamera ist an, ich schau …",
+                            "Camera is on, looking …",
+                            "摄像头开了，我看看……",
+                        )
                         .into(),
                     duration_ms: 3000,
                 });
@@ -432,7 +437,11 @@ impl DesktopTools {
                 };
                 hub.send(DaemonToStage::ShowBubble {
                     text: ui
-                        .pick("Kamera ist wieder aus. Hm …", "Camera is off again. Hm …")
+                        .pick(
+                            "Kamera ist wieder aus. Hm …",
+                            "Camera is off again. Hm …",
+                            "摄像头又关了。嗯……",
+                        )
                         .into(),
                     duration_ms: 4000,
                 });
@@ -463,14 +472,19 @@ impl DesktopTools {
         let question = question_in(args, otherwise);
         let what = window.as_ref().map_or_else(
             || {
-                ui.pick("deinen ganzen Bildschirm", "your whole screen")
-                    .to_owned()
+                ui.pick(
+                    "deinen ganzen Bildschirm",
+                    "your whole screen",
+                    "你的整个屏幕",
+                )
+                .to_owned()
             },
             |window| {
                 let title: String = window.title.chars().take(80).collect();
                 match ui {
                     UiLanguage::De => format!("das Fenster „{title}“"),
                     UiLanguage::En => format!("the window “{title}”"),
+                    UiLanguage::Zh => format!("窗口“{title}”"),
                 }
             },
         );
@@ -486,10 +500,13 @@ impl DesktopTools {
                     "Shall I look at {what}?\nI take a picture of it and do not \
                      store it."
                 ),
+                UiLanguage::Zh => format!("要我看看{what}吗？\n我会拍一张图，但不会保存。"),
             },
             run: Box::new(move || {
                 hub.send(DaemonToStage::ShowBubble {
-                    text: ui.pick("Ich schau mal …", "Let me see …").into(),
+                    text: ui
+                        .pick("Ich schau mal …", "Let me see …", "让我看看……")
+                        .into(),
                     duration_ms: 4000,
                 });
                 let (view, picture) = match window {
@@ -549,10 +566,13 @@ impl DesktopTools {
                 UiLanguage::En => {
                     format!("Shall I look into this?\n{shown}\nI do not change anything.")
                 }
+                UiLanguage::Zh => format!("要我看看这里面吗？\n{shown}\n我不会改动任何东西。"),
             },
             run: Box::new(move || {
                 it.hub.send(DaemonToStage::ShowBubble {
-                    text: ui.pick("Ich lese mal …", "Let me read …").into(),
+                    text: ui
+                        .pick("Ich lese mal …", "Let me read …", "让我读读看……")
+                        .into(),
                     duration_ms: 4000,
                 });
                 let look = files::look_into(path, &question, &it.reader, &it.eyes, language);
@@ -705,6 +725,7 @@ impl DesktopTools {
             question: match self.languages().0 {
                 UiLanguage::De => format!("Soll ich das für immer vergessen?\n„{content}“"),
                 UiLanguage::En => format!("Shall I forget this for good?\n“{content}”"),
+                UiLanguage::Zh => format!("要我永远忘掉这件事吗？\n“{content}”"),
             },
             run: Box::new(move || {
                 let mut is_gone = false;
@@ -928,7 +949,7 @@ impl DesktopTools {
         let mut companion = life::lock(companion);
         let language = companion.language().of_prompts();
         match companion.add_alarm(wish, text, &now) {
-            Ok(alarm) => format!("alarm set: {}", alarm.describe(&now, language)),
+            Ok(alarm) => format!("alarm set: {}", alarm.describe(&now, language.shown())),
             Err(e) => format!("error: {e}"),
         }
     }
@@ -941,7 +962,7 @@ impl DesktopTools {
             .state()
             .alarms
             .iter()
-            .map(|a| a.describe(&now, language))
+            .map(|a| a.describe(&now, language.shown()))
             .collect();
         if list.is_empty() {
             "no alarms set".into()

@@ -14,7 +14,7 @@ use anyhow::Context as _;
 use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_desktop::Picture;
-use nudgeling_protocol::{DaemonToStage, Language, UiLanguage, base64};
+use nudgeling_protocol::{DaemonToStage, Language, PromptLanguage, base64};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{oneshot, watch};
@@ -356,7 +356,7 @@ impl Identity {
 
     /// For the prompt: who is there, or was a while ago.
     #[must_use]
-    pub fn visit_note(&self, prompts: UiLanguage) -> Option<String> {
+    pub fn visit_note(&self, prompts: PromptLanguage) -> Option<String> {
         let state = self.state();
         let visitor = state.visitor.as_ref()?;
         let who = visitor.name.as_deref();
@@ -367,18 +367,18 @@ impl Identity {
             }
             let minutes = ago.as_secs() / 60;
             return Some(match prompts {
-                UiLanguage::De => format!(
+                PromptLanguage::De => format!(
                     "Vor {minutes} Minuten ist dein Besuch gegangen: {}. Jetzt ist niemand mehr da.",
                     who.unwrap_or("eine andere Figur")
                 ),
-                UiLanguage::En => format!(
+                PromptLanguage::En => format!(
                     "Your visitor left {minutes} minutes ago: {}. Nobody is there any more.",
                     who.unwrap_or("another figure")
                 ),
             });
         }
         let mut note = match prompts {
-            UiLanguage::De => format!(
+            PromptLanguage::De => format!(
                 "Du hast gerade Besuch auf dem Bildschirm: {}. Ihr seid befreundet, und der Nutzer \
                  sieht euch beide.",
                 who.map_or_else(
@@ -386,7 +386,7 @@ impl Identity {
                     |name| format!("die Figur {name}")
                 )
             ),
-            UiLanguage::En => format!(
+            PromptLanguage::En => format!(
                 "You have a visitor on the screen right now: {}. You are friends, and the user \
                  sees both of you.",
                 who.map_or_else(
@@ -397,10 +397,10 @@ impl Identity {
         };
         if let Some((says, answer)) = &visitor.talk {
             note.push_str(&match prompts {
-                UiLanguage::De => {
+                PromptLanguage::De => {
                     format!(" Dein Besuch sagte eben: „{says}“ Du hast geantwortet: „{answer}“")
                 }
-                UiLanguage::En => {
+                PromptLanguage::En => {
                     format!(" Your visitor just said: “{says}” You answered: “{answer}”")
                 }
             });
@@ -417,13 +417,13 @@ impl Identity {
         let mut prompt = persona.prompt_in(language).replace(DEFAULT_NAME, name);
         if let Some(given) = state.given() {
             prompt.push_str(&match prompts {
-                UiLanguage::De => format!(" Der Nutzer hat dir den Namen {given} gegeben."),
-                UiLanguage::En => format!(" The user gave you the name {given}."),
+                PromptLanguage::De => format!(" Der Nutzer hat dir den Namen {given} gegeben."),
+                PromptLanguage::En => format!(" The user gave you the name {given}."),
             });
             if let Some(own) = state.own_name.as_deref().filter(|own| *own != given) {
                 prompt.push_str(&match prompts {
-                    UiLanguage::De => format!(" Eigentlich heißt deine Figur {own}."),
-                    UiLanguage::En => format!(" Originally your figure is called {own}."),
+                    PromptLanguage::De => format!(" Eigentlich heißt deine Figur {own}."),
+                    PromptLanguage::En => format!(" Originally your figure is called {own}."),
                 });
             }
         }
@@ -524,7 +524,7 @@ fn decode(png: &str) -> anyhow::Result<Picture> {
 
 /// What it asks itself in front of the mirror.
 #[must_use]
-pub const fn question(language: UiLanguage) -> &'static str {
+pub const fn question(language: PromptLanguage) -> &'static str {
     language.pick(
         "Beschreibe dich in höchstens fünf kurzen Sätzen: Haare (Farbe, Länge, Frisur), \
          Augenfarbe und was im Gesicht auffällt, dann Kleidung und Schmuck mit Farben. Flügel, \
@@ -681,28 +681,28 @@ mod tests {
         who.shown("kai.glb", Some("Kai"), 1);
         who.give("Lumi");
         who.shown("mira.vrm", Some("Mira"), 1);
-        assert_eq!(who.visit_note(UiLanguage::De), None);
+        assert_eq!(who.visit_note(PromptLanguage::De), None);
         who.visitor_talked("Hallo", "Hallo");
-        assert_eq!(who.visit_note(UiLanguage::De), None, "nobody is there");
+        assert_eq!(who.visit_note(PromptLanguage::De), None, "nobody is there");
 
         who.is_visited();
         let note = |language| who.visit_note(language).expect("a note");
-        assert!(note(UiLanguage::De).contains("Namen du nicht weißt"));
+        assert!(note(PromptLanguage::De).contains("Namen du nicht weißt"));
         who.visitor_shown("rin.vrm", Some("Rin \"Falk\""));
-        assert!(note(UiLanguage::De).contains("die Figur Rin Falk."));
+        assert!(note(PromptLanguage::De).contains("die Figur Rin Falk."));
         who.visitor_shown("kai.glb", Some("Kai"));
         assert!(
-            note(UiLanguage::En).contains("the figure Lumi."),
+            note(PromptLanguage::En).contains("the figure Lumi."),
             "as given"
         );
         assert_eq!(who.name(), "Mira", "it stays itself");
         who.visitor_talked("Hunger?", "Immer!");
-        assert!(note(UiLanguage::De).contains("„Hunger?“ Du hast geantwortet: „Immer!“"));
+        assert!(note(PromptLanguage::De).contains("„Hunger?“ Du hast geantwortet: „Immer!“"));
         who.visitor_left();
-        assert!(note(UiLanguage::De).contains("gegangen: Lumi. Jetzt ist niemand"));
+        assert!(note(PromptLanguage::De).contains("gegangen: Lumi. Jetzt ist niemand"));
         who.visitor_shown("rin.vrm", Some("Rin"));
         assert!(
-            note(UiLanguage::De).contains("gegangen: Lumi."),
+            note(PromptLanguage::De).contains("gegangen: Lumi."),
             "Rin only rang"
         );
     }

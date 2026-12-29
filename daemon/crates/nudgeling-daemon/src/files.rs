@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::{Context as _, bail, ensure};
 use nudgeling_brain::llm::{ChatMessage, ChatRequest, Role};
 use nudgeling_desktop::Picture;
-use nudgeling_protocol::{Language, UiLanguage};
+use nudgeling_protocol::{Language, PromptLanguage};
 
 use crate::drops;
 use crate::eyes::{self, Eyes, View};
@@ -600,7 +600,7 @@ fn task(language: Language, is_all: bool) -> String {
             " You only see the beginning of the file; say so if that matters for the answer.",
         ));
     }
-    if prompts == UiLanguage::En && language != Language::En {
+    if prompts == PromptLanguage::En && language != Language::En {
         task.push_str(&format!(" Answer in {}.", language.name()));
     }
     task

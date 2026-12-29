@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, ensure};
 use nudgeling_desktop::Autostart;
+use nudgeling_protocol::UiLanguage;
 use tokio_util::sync::CancellationToken;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -205,7 +206,7 @@ pub fn install(
     folder: &Path,
     places: &Places,
     on_desktop: bool,
-    is_german: bool,
+    language: UiLanguage,
     cancel: &CancellationToken,
 ) -> anyhow::Result<bool> {
     std::fs::create_dir_all(folder)
@@ -235,7 +236,7 @@ pub fn install(
         let _ = std::fs::remove_file(folder.join(name));
     }
     write_list(folder, &names.iter().collect::<Vec<_>>())?;
-    make_known(folder, places, on_desktop, is_german)?;
+    make_known(folder, places, on_desktop, language)?;
     Ok(true)
 }
 
@@ -255,7 +256,7 @@ pub fn update(
     payload: &Payload,
     folder: &Path,
     places: &Places,
-    is_german: bool,
+    language: UiLanguage,
     within: Duration,
 ) -> anyhow::Result<()> {
     ensure!(
@@ -275,7 +276,7 @@ pub fn update(
     let done = move_all(&names, folder, &aside).and_then(|()| {
         let on_desktop = is_on_desktop(places);
         let cancel = CancellationToken::new();
-        install(payload, folder, places, on_desktop, is_german, &cancel).map(drop)
+        install(payload, folder, places, on_desktop, language, &cancel).map(drop)
     });
     if let Err(err) = done {
         // What only the new version has.
@@ -368,12 +369,12 @@ pub fn is_installed(folder: &Path) -> bool {
 }
 
 #[cfg(windows)]
-fn links(places: &Places, is_german: bool) -> [(PathBuf, &'static str, &'static str); 2] {
-    let assistant = if is_german {
-        "Nudgeling einrichten.lnk"
-    } else {
-        "Set up Nudgeling.lnk"
-    };
+fn links(places: &Places, language: UiLanguage) -> [(PathBuf, &'static str, &'static str); 2] {
+    let assistant = language.pick(
+        "Nudgeling einrichten.lnk",
+        "Set up Nudgeling.lnk",
+        "设置 Nudgeling.lnk",
+    );
     [
         (
             places.start_menu.join("Nudgeling.lnk"),
@@ -393,15 +394,17 @@ fn make_known(
     folder: &Path,
     places: &Places,
     on_desktop: bool,
-    is_german: bool,
+    language: UiLanguage,
 ) -> anyhow::Result<()> {
     use nudgeling_desktop::windows::installed::{ListedProgram, create_shortcut, list_program};
 
-    // It may have been installed in the other language before.
-    for (link, ..) in links(places, !is_german) {
-        let _ = std::fs::remove_file(link);
+    // It may have been installed in another language before.
+    for other in UiLanguage::ALL.into_iter().filter(|l| *l != language) {
+        for (link, ..) in links(places, other) {
+            let _ = std::fs::remove_file(link);
+        }
     }
-    let mut wanted = links(places, is_german).to_vec();
+    let mut wanted = links(places, language).to_vec();
     let desktop = places.desktop.join("Nudgeling.lnk");
     if on_desktop {
         wanted.push((desktop, PROGRAM, "Nudgeling"));
@@ -472,8 +475,8 @@ pub fn uninstall(folder: &Path, places: &Places) -> anyhow::Result<()> {
     }
     #[cfg(windows)]
     {
-        for is_german in [true, false] {
-            for (link, ..) in links(places, is_german) {
+        for language in UiLanguage::ALL {
+            for (link, ..) in links(places, language) {
                 let _ = std::fs::remove_file(link);
             }
         }
@@ -613,7 +616,9 @@ mod tests {
         let key = format!("Nudgeling-install-test-{}", std::process::id());
         let places = Places::inside(&base, &key);
         let cancel = CancellationToken::new();
-        assert!(install(&archive, &folder, &places, true, true, &cancel).expect("installed"));
+        assert!(
+            install(&archive, &folder, &places, true, UiLanguage::De, &cancel).expect("installed")
+        );
         assert!(is_installed(&folder));
         assert!(base.join("start-menu/Nudgeling einrichten.lnk").is_file());
         assert!(base.join("desktop/Nudgeling.lnk").is_file());
@@ -623,7 +628,9 @@ mod tests {
         write(&dist, &[(PROGRAM, "newer")]);
         pack(&tool, &dist, &setup).expect("packed");
         let archive = payload(&setup).expect("read").expect("installer");
-        assert!(install(&archive, &folder, &places, false, false, &cancel).expect("updated"));
+        assert!(
+            install(&archive, &folder, &places, false, UiLanguage::En, &cancel).expect("updated")
+        );
         assert!(!folder.join("old.dll").exists());
         assert_eq!(std::fs::read(folder.join(PROGRAM)).expect("file"), b"newer");
         assert!(!base.join("start-menu/Nudgeling einrichten.lnk").exists());
@@ -638,7 +645,9 @@ mod tests {
         let zip = zip::ZipArchive::new(Cursor::new(&archive.archive)).expect("zip");
         assert!(zip.index_for_name(ASSISTANT).is_none());
         assert!(zip.index_for_name(PROGRAM).is_some());
-        assert!(install(&archive, &folder, &places, true, false, &cancel).expect("updated"));
+        assert!(
+            install(&archive, &folder, &places, true, UiLanguage::En, &cancel).expect("updated")
+        );
         assert_eq!(assistant(), b"tool");
         assert!(listed(&folder).contains(&PathBuf::from(ASSISTANT)));
 
@@ -673,7 +682,7 @@ mod tests {
         std::fs::create_dir_all(folder.join("b.dll")).expect("folder");
         let places = Places::inside(&base, "Nudgeling-failed-test");
         let cancel = CancellationToken::new();
-        assert!(install(&archive, &folder, &places, false, false, &cancel).is_err());
+        assert!(install(&archive, &folder, &places, false, UiLanguage::En, &cancel).is_err());
         assert!(folder.join("a.dll").is_file());
         assert!(listed(&folder).contains(&PathBuf::from("a.dll")));
         std::fs::remove_dir_all(base).expect("cleaned");
@@ -699,10 +708,12 @@ mod tests {
         let soon = Duration::from_millis(300);
         write(&dist, &[("old.dll", "old")]);
         let first = version("1");
-        assert!(update(&first, &folder, &places, true, soon).is_err());
+        assert!(update(&first, &folder, &places, UiLanguage::De, soon).is_err());
         assert!(!folder.exists(), "nothing was installed");
         let cancel = CancellationToken::new();
-        assert!(install(&first, &folder, &places, false, true, &cancel).expect("installed"));
+        assert!(
+            install(&first, &folder, &places, false, UiLanguage::De, &cancel).expect("installed")
+        );
         write(&folder, &[("avatars/mine.vrm", "mine")]);
         std::fs::remove_file(dist.join("old.dll")).expect("removed");
         write(&dist, &[("a new.dll", "new")]);
@@ -713,7 +724,7 @@ mod tests {
             .read(true)
             .share_mode(1)
             .open(folder.join(PROGRAM));
-        assert!(update(&second, &folder, &places, true, soon).is_err());
+        assert!(update(&second, &folder, &places, UiLanguage::De, soon).is_err());
         assert!(is_running(&folder));
         drop(runs.expect("open"));
         assert!(!is_running(&folder));
@@ -734,7 +745,7 @@ mod tests {
 
         let whole = second.archive.clone();
         second.archive.truncate(whole.len() / 2);
-        assert!(update(&second, &folder, &places, true, soon).is_err());
+        assert!(update(&second, &folder, &places, UiLanguage::De, soon).is_err());
         assert_eq!(program(), "1");
         assert!(folder.join("old.dll").is_file() && is_installed(&folder));
         assert!(
@@ -745,7 +756,7 @@ mod tests {
         assert!(!folder.join(ASIDE).exists());
 
         second.archive = whole;
-        update(&second, &folder, &places, true, soon).expect("updated");
+        update(&second, &folder, &places, UiLanguage::De, soon).expect("updated");
         assert_eq!(program(), "2");
         assert!(!folder.join("old.dll").exists() && !folder.join(ASIDE).exists());
         assert!(folder.join("avatars/mine.vrm").is_file(), "the user's own");

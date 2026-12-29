@@ -6,7 +6,7 @@ use std::time::Duration;
 use anyhow::{Context as _, ensure};
 use futures_util::StreamExt as _;
 use nudgeling_brain::llm::{ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role};
-use nudgeling_protocol::{Language, SheetWish, UiLanguage};
+use nudgeling_protocol::{Language, PromptLanguage, SheetWish};
 
 /// Longest text the model gets, together with its answer in its context.
 pub const MOST_READ: usize = 12_000;
@@ -95,7 +95,7 @@ impl Job {
                  new wording of this part follows, nothing else. There is no APPEND here.",
             ));
         }
-        if prompts == UiLanguage::En && self.language != Language::En {
+        if prompts == PromptLanguage::En && self.language != Language::En {
             task.push_str(&format!("\nAfter SAY answer in {}.", self.language.name()));
         }
         task

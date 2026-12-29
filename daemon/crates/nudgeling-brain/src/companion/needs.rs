@@ -3,7 +3,7 @@
 
 use jiff::civil::Date;
 pub use nudgeling_protocol::Temperament;
-use nudgeling_protocol::{Activity, Descent, Food, Gesture, NeedBars, UiLanguage};
+use nudgeling_protocol::{Activity, Descent, Food, Gesture, NeedBars, PromptLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::Now;
@@ -91,8 +91,8 @@ pub struct Snack {
 }
 
 /// What the user gave it today, for the language model.
-pub(super) fn snacks_note(snacks: &[Snack], now: Now, language: UiLanguage) -> Option<String> {
-    let german = language == UiLanguage::De;
+pub(super) fn snacks_note(snacks: &[Snack], now: Now, language: PromptLanguage) -> Option<String> {
+    let german = language == PromptLanguage::De;
     let told: Vec<String> = (snacks.iter().filter(|snack| snack.day == now.day))
         .map(|snack| {
             let minutes = (now.ms - snack.at_ms).max(0) / 60_000;
@@ -106,7 +106,7 @@ pub(super) fn snacks_note(snacks: &[Snack], now: Now, language: UiLanguage) -> O
                 (_, true) => format!("vor {} Stunden", (minutes + 30) / 60),
                 (_, false) => format!("{} hours ago", (minutes + 30) / 60),
             };
-            let what = Wish::Snack(snack.food).name(language);
+            let what = Wish::Snack(snack.food).name(language.shown());
             let taste = match snack.taste {
                 Taste::Favorite => language.pick(" (liebst du)", " (you love it)"),
                 Taste::Fine => "",
@@ -720,8 +720,8 @@ impl Needs {
     }
 
     /// The strongest need and today's events, for the language model.
-    pub(super) fn prompt_note(&self, now: Now, language: UiLanguage) -> Option<String> {
-        let german = language == UiLanguage::De;
+    pub(super) fn prompt_note(&self, now: Now, language: PromptLanguage) -> Option<String> {
+        let german = language == PromptLanguage::De;
         let l = self.levels;
         let (level, felt) = [
             (l.rest, ("müde", "tired")),
@@ -780,7 +780,7 @@ impl Needs {
 /// What its needs are and what helps, for the language model. It never changes.
 /// What is named here must ease the need, see [`Needs::happened`] and [`PASTIMES`].
 #[must_use]
-pub const fn guide(language: UiLanguage) -> &'static str {
+pub const fn guide(language: PromptLanguage) -> &'static str {
     language.pick(
         "\n\nDu hast fünf Bedürfnisse, wie es darum steht, sagt der Kontext. Energie: Schlaf, eine \
          Tasse Tee oder Fernsehen auf dem Sofa. Hunger: Der Nutzer gibt dir über das Menü einen \

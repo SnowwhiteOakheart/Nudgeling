@@ -10,8 +10,8 @@ use egui::{Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use nudgeling_protocol::{
     Accessory, AudioDevice, Card, CardGame, CardHand, CardPlayer, CardSeat, CardTable, CardWish,
-    FigureVoice, FirstItem, FirstPhoto, HandCard, Language, MakesRoom, OpenSheet, Paint, Rank,
-    SheetItem, Suit, TalkItem, UiLanguage, VoiceState,
+    FigureVoice, FirstItem, FirstPhoto, HandCard, MakesRoom, OpenSheet, Paint, Rank, SheetItem,
+    Suit, TalkItem, UiLanguage, VoiceState,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, DropView, FigureEntry, Hours, InspectTarget, Inspected, NotepadView,
@@ -44,10 +44,7 @@ fn input(language: UiLanguage) -> UiInput {
             },
             barge_in: true,
             ui_language: language,
-            figure_language: match language {
-                UiLanguage::De => Language::De,
-                UiLanguage::En => Language::En,
-            },
+            figure_language: language.spoken(),
             reads_titles: true,
             notices_typing: true,
             dances_along: true,
@@ -76,29 +73,53 @@ fn input(language: UiLanguage) -> UiInput {
             outputs: vec![
                 device(
                     "a",
-                    language.pick("Lautsprecher (Realtek)", "Speakers (Realtek)"),
+                    language.pick(
+                        "Lautsprecher (Realtek)",
+                        "Speakers (Realtek)",
+                        "扬声器 (Realtek)",
+                    ),
                 ),
                 device(
                     "b",
-                    language.pick("Kopfhörer (Headset)", "Headphones (Headset)"),
+                    language.pick(
+                        "Kopfhörer (Headset)",
+                        "Headphones (Headset)",
+                        "耳机 (Headset)",
+                    ),
                 ),
             ],
             inputs: vec![
                 device(
                     "c",
-                    language.pick("Mikrofon (Realtek)", "Microphone (Realtek)"),
+                    language.pick(
+                        "Mikrofon (Realtek)",
+                        "Microphone (Realtek)",
+                        "麦克风 (Realtek)",
+                    ),
                 ),
                 device(
                     "d",
-                    language.pick("Mikrofon (Headset)", "Microphone (Headset)"),
+                    language.pick(
+                        "Mikrofon (Headset)",
+                        "Microphone (Headset)",
+                        "麦克风 (Headset)",
+                    ),
                 ),
             ],
             output: None,
             input: None,
         }),
         shortcuts: Some(Shortcuts {
-            layer: Some(language.pick("Strg+Alt+U", "Ctrl+Alt+U").into()),
-            hide: Some(language.pick("Strg+Alt+N", "Ctrl+Alt+N").into()),
+            layer: Some(
+                language
+                    .pick("Strg+Alt+U", "Ctrl+Alt+U", "Ctrl+Alt+U")
+                    .into(),
+            ),
+            hide: Some(
+                language
+                    .pick("Strg+Alt+N", "Ctrl+Alt+N", "Ctrl+Alt+N")
+                    .into(),
+            ),
             ..Shortcuts::default()
         }),
         figures: vec![FigureEntry {
@@ -111,18 +132,24 @@ fn input(language: UiLanguage) -> UiInput {
         talks: vec![TalkItem {
             id: 1,
             when: language
-                .pick("27.12.2026, 18:04", "2026-12-27, 18:04")
+                .pick(
+                    "27.12.2026, 18:04",
+                    "2026-12-27, 18:04",
+                    "2026年12月27日 18:04",
+                )
                 .into(),
             user: language
                 .pick(
                     "Meine Schwester hat bald Geburtstag.",
                     "My sister's birthday is coming up.",
+                    "我姐姐快过生日了。",
                 )
                 .into(),
             buddy: language
                 .pick(
                     "Oh, wie schön! Was schenkst du ihr denn?",
                     "Oh, how nice! What will you give her?",
+                    "哇，真好！你要送她什么呀？",
                 )
                 .into(),
         }],
@@ -135,7 +162,7 @@ fn input(language: UiLanguage) -> UiInput {
 fn input_writing(language: UiLanguage, is_new: bool) -> UiInput {
     let title = |id, title: (&str, &str)| SheetItem {
         id,
-        title: language.pick(title.0, title.1).to_owned(),
+        title: language.pick(title.0, title.1, title.1).to_owned(),
     };
     let text = language.pick(
         "Rede zum Sommerfest\n\nLiebe Nachbarn,\n\nschön, dass ihr alle da seid! Seit zehn Jahren \
@@ -143,8 +170,7 @@ fn input_writing(language: UiLanguage, is_new: bool) -> UiInput {
          - Das Programm\n- Um acht spielt die Band",
         "Speech for the summer party\n\nDear neighbours,\n\nhow nice that you are all here! We have \
          been celebrating together for ten years, and every time the cake is gone too soon.\n\n\
-         - Thanks to all helpers\n- The programme\n- The band plays at eight",
-    );
+         - Thanks to all helpers\n- The programme\n- The band plays at eight", "夏日聚会致辞\n\n亲爱的邻居们：\n\n很高兴大家都来了！我们一起庆祝已经十年了，每次蛋糕都吃得太快。\n\n- 感谢所有帮忙的人\n- 节目安排\n- 乐队八点开始演奏");
     let mut sheets = vec![
         title(1, ("Rede zum Sommerfest", "Speech for the summer party")),
         title(2, ("Einkauf", "Shopping")),
@@ -215,7 +241,7 @@ fn input_looking(language: UiLanguage, broken: bool) -> UiInput {
 /// With this picture in the album.
 fn input_with(language: UiLanguage, photo: Option<&str>) -> UiInput {
     let first = |title: (&str, &str), day: Option<&str>| FirstItem {
-        title: language.pick(title.0, title.1).to_owned(),
+        title: language.pick(title.0, title.1, title.1).to_owned(),
         day: day.map(Into::into),
         photo: photo.filter(|_| day.is_some()).map(|path| FirstPhoto {
             id: title.1.to_owned(),
@@ -367,7 +393,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if photo.is_some() {
         pages = vec![(Page::Album, "album")];
     }
-    for (language, short) in [(UiLanguage::De, "de"), (UiLanguage::En, "en")] {
+    for (language, short) in [
+        (UiLanguage::De, "de"),
+        (UiLanguage::En, "en"),
+        (UiLanguage::Zh, "zh"),
+    ] {
         for &(page, name) in &pages {
             let mut ui = Ui::new();
             ui.show_whole_pages();

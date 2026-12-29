@@ -2469,3 +2469,12 @@ fn the_user_plays_a_card() {
         );
     }
 }
+
+#[test]
+fn every_language_of_the_menu_has_its_name() {
+    for (language, name) in UiLanguage::ALL.into_iter().zip(["de", "en", "zh"]) {
+        assert_eq!(serde_json::to_value(language).expect("json"), json!(name));
+        let spoken = serde_json::to_value(language.spoken()).expect("json");
+        assert_eq!(spoken, json!(name), "and the figure can speak it");
+    }
+}

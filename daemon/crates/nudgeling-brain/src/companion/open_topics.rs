@@ -5,7 +5,7 @@
 
 use jiff::ToSpan as _;
 use jiff::civil::Date;
-use nudgeling_protocol::{Expression, Gesture, Language, UiLanguage};
+use nudgeling_protocol::{Expression, Gesture, Language, PromptLanguage, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::{Companion, Now, Reaction};
@@ -86,11 +86,21 @@ impl OpenTopic {
     pub fn describe(&self, language: UiLanguage) -> String {
         let (text, question) = (&self.text, &self.question);
         if self.is_done {
-            let label = language.pick("Fragt nicht mehr nach", "Will not ask again about");
+            let label = language.pick(
+                "Fragt nicht mehr nach",
+                "Will not ask again about",
+                "不会再问起",
+            );
             return format!("{label}: {text}");
         }
-        let day = self.day.strftime(language.pick("%d.%m.%Y", "%Y-%m-%d"));
-        let label = language.pick("Will dich fragen, ab", "Wants to ask you, from");
+        let day = self
+            .day
+            .strftime(language.pick("%d.%m.%Y", "%Y-%m-%d", "%Y年%-m月%-d日"));
+        let label = language.pick(
+            "Will dich fragen, ab",
+            "Wants to ask you, from",
+            "想问你，时间从这天起：",
+        );
         format!("{label} {day}: {text} – {question}")
     }
 }
@@ -444,7 +454,7 @@ impl Companion {
     }
 
     /// For the language model: what is open and what it asked today.
-    pub(super) fn topics_note(&self, now: Now, language: UiLanguage) -> Option<String> {
+    pub(super) fn topics_note(&self, now: Now, language: PromptLanguage) -> Option<String> {
         if !self.asks_back {
             return None;
         }

@@ -19,8 +19,8 @@ use std::time::Duration;
 
 use nudgeling_desktop::{DesktopAdapter, DesktopError, WindowInfo};
 use nudgeling_protocol::{
-    DaemonToStage, Descent, FloorPose, HorizontalDirection, LadderPlace, ScreenPoint, ScreenRect,
-    UiLanguage, WindowId,
+    DaemonToStage, Descent, FloorPose, HorizontalDirection, LadderPlace, PromptLanguage,
+    ScreenPoint, ScreenRect, WindowId,
 };
 use tokio::time::Instant;
 
@@ -686,7 +686,7 @@ impl Percher {
     }
 
     /// How it sits, lies or leans, for the model.
-    pub(crate) fn posture(&self, prompts: UiLanguage) -> Option<&'static str> {
+    pub(crate) fn posture(&self, prompts: PromptLanguage) -> Option<&'static str> {
         let sitting = self.lock().sitting.filter(|s| s.arrived)?;
         Some(match sitting.how {
             How::Sits => prompts.pick(

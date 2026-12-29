@@ -315,7 +315,7 @@ fn menu_rect(h: &Harness<'static, State>) -> Rect {
 #[test]
 fn every_page_in_every_language_stays_on_the_screen() {
     let bodies = [(0.0, 0.0), (1160.0, 0.0), (0.0, 420.0), (1160.0, 420.0)];
-    for language in [UiLanguage::De, UiLanguage::En] {
+    for language in UiLanguage::ALL {
         for (x, y) in bodies {
             let mut input = input();
             input.settings.ui_language = language;

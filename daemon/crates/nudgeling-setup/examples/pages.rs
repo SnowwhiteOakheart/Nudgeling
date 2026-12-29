@@ -27,7 +27,11 @@ fn main() -> anyhow::Result<()> {
         Page::Summary,
         Page::Done,
     ];
-    for (language, name) in [(UiLanguage::De, "de"), (UiLanguage::En, "en")] {
+    for (language, name) in [
+        (UiLanguage::De, "de"),
+        (UiLanguage::En, "en"),
+        (UiLanguage::Zh, "zh"),
+    ] {
         for (number, page) in pages.into_iter().enumerate() {
             let mut assistant = Assistant::new(Start {
                 hardware: Hardware {

@@ -2979,15 +2979,67 @@ pub enum UiLanguage {
     De,
     /// English.
     En,
+    /// Simplified Chinese.
+    Zh,
 }
 
 impl UiLanguage {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 3] = [Self::De, Self::En, Self::Zh];
+
+    /// The text in this language.
+    #[must_use]
+    pub const fn pick<'a>(self, german: &'a str, english: &'a str, chinese: &'a str) -> &'a str {
+        match self {
+            Self::De => german,
+            Self::En => english,
+            Self::Zh => chinese,
+        }
+    }
+
+    /// The same language, spoken by the figure.
+    #[must_use]
+    pub const fn spoken(self) -> Language {
+        match self {
+            Self::De => Language::De,
+            Self::En => Language::En,
+            Self::Zh => Language::Zh,
+        }
+    }
+
+    /// What its speakers call it.
+    #[must_use]
+    pub const fn own_name(self) -> &'static str {
+        self.pick("Deutsch", "English", "中文")
+    }
+}
+
+/// Language of the instructions for the language model, which the user does not
+/// see. See [`Language::of_prompts`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PromptLanguage {
+    /// German.
+    De,
+    /// English.
+    En,
+}
+
+impl PromptLanguage {
     /// The text in this language.
     #[must_use]
     pub const fn pick<'a>(self, german: &'a str, english: &'a str) -> &'a str {
         match self {
             Self::De => german,
             Self::En => english,
+        }
+    }
+
+    /// The same language in the menus, for texts that stand in both.
+    #[must_use]
+    pub const fn shown(self) -> UiLanguage {
+        match self {
+            Self::De => UiLanguage::De,
+            Self::En => UiLanguage::En,
         }
     }
 }
@@ -3143,10 +3195,10 @@ impl Language {
     /// Language of the instructions for the language model: German for a
     /// German figure, English for all others.
     #[must_use]
-    pub const fn of_prompts(self) -> UiLanguage {
+    pub const fn of_prompts(self) -> PromptLanguage {
         match self {
-            Self::De => UiLanguage::De,
-            _ => UiLanguage::En,
+            Self::De => PromptLanguage::De,
+            _ => PromptLanguage::En,
         }
     }
 }

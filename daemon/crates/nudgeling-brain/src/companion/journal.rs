@@ -216,11 +216,16 @@ impl Notes {
         let lines = moments.iter().map(|(what, count, is_first)| {
             let mut line = format!("- {}", sentence(*what, language));
             if *is_first {
-                line += language.pick(" (zum ersten Mal!)", " (for the first time!)");
+                line += language.pick(
+                    " (zum ersten Mal!)",
+                    " (for the first time!)",
+                    "（第一次！）",
+                );
             } else if *count > 1 {
                 line += &match language {
                     UiLanguage::De => format!(" ({count}-mal)"),
                     UiLanguage::En => format!(" ({count} times)"),
+                    UiLanguage::Zh => format!("（{count}次）"),
                 };
             }
             line
@@ -244,12 +249,16 @@ impl Notes {
         let mut sentences: Vec<String> = all.take(SENTENCES).collect();
         let is_full = self.guests.len() + moments.len() > SENTENCES;
         let last = if is_full {
-            language.pick("Was für ein voller Tag!", "What a full day!")
+            language.pick(
+                "Was für ein voller Tag!",
+                "What a full day!",
+                "今天过得真充实！",
+            )
         } else {
-            language.pick("Ein schöner Tag.", "A nice day.")
+            language.pick("Ein schöner Tag.", "A nice day.", "真是美好的一天。")
         };
         sentences.push(last.to_owned());
-        sentences.join(" ")
+        sentences.join(language.pick(" ", " ", ""))
     }
 }
 
@@ -266,49 +275,96 @@ const fn rarity(what: First) -> u8 {
 
 const fn sentence(what: First, language: UiLanguage) -> &'static str {
     match what {
-        First::Met => language.pick("Wir haben uns kennengelernt!", "We met!"),
-        First::Petted => language.pick("Ich wurde gestreichelt.", "I was petted."),
+        First::Met => language.pick("Wir haben uns kennengelernt!", "We met!", "我们认识了！"),
+        First::Petted => {
+            language.pick("Ich wurde gestreichelt.", "I was petted.", "我被摸了摸头。")
+        }
         First::Talked => language.pick(
             "Wir haben miteinander geredet.",
             "We talked with each other.",
+            "我们一起聊了天。",
         ),
-        First::Fed => language.pick("Es gab etwas zu essen.", "There was something to eat."),
+        First::Fed => language.pick(
+            "Es gab etwas zu essen.",
+            "There was something to eat.",
+            "我吃到了好吃的。",
+        ),
         First::Played => language.pick(
             "Wir haben etwas zusammen gespielt.",
             "We played something together.",
+            "我们一起玩了游戏。",
         ),
-        First::Hid => language.pick("Wir haben Verstecken gespielt.", "We played hide and seek."),
-        First::Won => language.pick("Ich habe gewonnen!", "I won!"),
+        First::Hid => language.pick(
+            "Wir haben Verstecken gespielt.",
+            "We played hide and seek.",
+            "我们玩了捉迷藏。",
+        ),
+        First::Won => language.pick("Ich habe gewonnen!", "I won!", "我赢了！"),
         First::Climbed => language.pick(
             "Ich bin von einem Fenster geklettert.",
             "I climbed down from a window.",
+            "我从一个窗口上爬了下来。",
         ),
         First::Caught => language.pick(
             "Beim Angeln habe ich etwas gefangen.",
             "I caught something while fishing.",
+            "我钓鱼时有收获。",
         ),
-        First::Danced => language.pick("Ich habe zu Musik getanzt.", "I danced to music."),
-        First::Handstand => {
-            language.pick("Ich habe einen Handstand gemacht.", "I did a handstand.")
-        }
+        First::Danced => language.pick(
+            "Ich habe zu Musik getanzt.",
+            "I danced to music.",
+            "我跟着音乐跳了舞。",
+        ),
+        First::Handstand => language.pick(
+            "Ich habe einen Handstand gemacht.",
+            "I did a handstand.",
+            "我做了倒立。",
+        ),
         First::Wish => language.pick(
             "Einer meiner Wünsche ging in Erfüllung.",
             "One of my wishes came true.",
+            "我的一个愿望实现了。",
         ),
-        First::Ball => language.pick("Wir haben Ball gespielt.", "We played ball."),
+        First::Ball => language.pick(
+            "Wir haben Ball gespielt.",
+            "We played ball.",
+            "我们一起玩了球。",
+        ),
         First::Worked => language.pick(
             "Wir haben zusammen konzentriert gearbeitet.",
             "We worked together, fully focused.",
+            "我们一起专心工作了。",
         ),
-        First::Task => language.pick("Eine Aufgabe ist geschafft.", "A task is done."),
-        First::Visit => language.pick("Ich hatte Besuch.", "I had a visitor."),
-        First::Dressed => language.pick("Ich habe mich schick gemacht.", "I dressed up."),
-        First::Name => language.pick("Ich kenne jetzt deinen Namen.", "I know your name now."),
-        First::Birthday => language.pick("Du hattest Geburtstag!", "It was your birthday!"),
-        First::Friends => language.pick("Wir sind Freunde geworden.", "We became friends."),
+        First::Task => language.pick(
+            "Eine Aufgabe ist geschafft.",
+            "A task is done.",
+            "完成了一项任务。",
+        ),
+        First::Visit => language.pick("Ich hatte Besuch.", "I had a visitor.", "有客人来看我。"),
+        First::Dressed => language.pick(
+            "Ich habe mich schick gemacht.",
+            "I dressed up.",
+            "我打扮了一番。",
+        ),
+        First::Name => language.pick(
+            "Ich kenne jetzt deinen Namen.",
+            "I know your name now.",
+            "我现在知道你的名字了。",
+        ),
+        First::Birthday => language.pick(
+            "Du hattest Geburtstag!",
+            "It was your birthday!",
+            "今天是你的生日！",
+        ),
+        First::Friends => language.pick(
+            "Wir sind Freunde geworden.",
+            "We became friends.",
+            "我们成为朋友了。",
+        ),
         First::BestFriends => language.pick(
             "Wir sind beste Freunde geworden.",
             "We became best friends.",
+            "我们成为最好的朋友了。",
         ),
     }
 }

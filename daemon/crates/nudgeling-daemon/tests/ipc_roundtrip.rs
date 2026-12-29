@@ -22,8 +22,8 @@ use nudgeling_daemon::weather::Weather;
 use nudgeling_desktop::{DesktopAdapter, MockDesktop, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, Activity, DaemonToStage, HorizontalDirection, InterruptReason, Language,
-    MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, Together, UiLanguage,
-    WindowId,
+    MouseButton, PROTOCOL_VERSION, PromptLanguage, ScreenPoint, ScreenRect, StageToDaemon,
+    Together, WindowId,
 };
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -538,7 +538,7 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
     send(&mut guest, &click).await;
     while recv(&mut guest).await != DaemonToStage::Leave {}
     let note = identity
-        .visit_note(UiLanguage::En)
+        .visit_note(PromptLanguage::En)
         .expect("it had a visitor");
     assert!(note.contains("left 0 minutes ago: Rin."), "{note}");
     shutdown.cancel();

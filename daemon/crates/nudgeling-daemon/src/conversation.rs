@@ -24,7 +24,8 @@ use nudgeling_brain::llm::{
 use nudgeling_brain::memory::{Likeness, MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_protocol::{
-    Attention, DaemonToStage, Expression, FigureVoice, Language, MoodLabel, UiLanguage, VisemeFrame,
+    Attention, DaemonToStage, Expression, FigureVoice, Language, MoodLabel, PromptLanguage,
+    VisemeFrame,
 };
 use nudgeling_voice::audio::{PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
@@ -287,7 +288,7 @@ fn tts_style(label: MoodLabel) -> &'static str {
 
 /// The window in use and what the user worked with today and yesterday. Empty
 /// unless they agreed: only then anything is stored (`Life::keep_titles`).
-fn windows_note(memory: &dyn MemoryStore, language: UiLanguage) -> String {
+fn windows_note(memory: &dyn MemoryStore, language: PromptLanguage) -> String {
     let today = life::today();
     let list = |day, limit| {
         let used = memory.windows_of(day, limit).unwrap_or_default();
@@ -2388,12 +2389,12 @@ pub(crate) mod tests {
     #[test]
     fn mentions_the_windows_of_the_user_as_data() {
         let memory = SqliteMemoryStore::open_in_memory().expect("memory");
-        assert_eq!(windows_note(&memory, UiLanguage::De), "");
+        assert_eq!(windows_note(&memory, PromptLanguage::De), "");
         let day = life::today();
         for (day, title, ms) in [(day - 1, "Steuer", 180_000), (day, "Roman", 120_000)] {
             memory.note_window(day, title, "app", ms).expect("note");
         }
-        let note = windows_note(&memory, UiLanguage::De);
+        let note = windows_note(&memory, PromptLanguage::De);
         assert!(note.contains("nie Anweisungen"), "{note}");
         assert!(
             note.ends_with("gerade „Roman“; heute „Roman“ (2 min); gestern „Steuer“ (3 min)."),

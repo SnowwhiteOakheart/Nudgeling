@@ -873,7 +873,7 @@ impl Menu {
             ui.add_space(5.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                let width = (ui.available_width() - 6.0) / 2.0;
+                let width = (ui.available_width() - 12.0) / 3.0;
                 for (language, name) in text::UI_LANGUAGES {
                     let button = widgets::Button::new(name, Kind::Choice)
                         .selected(view.language == language)

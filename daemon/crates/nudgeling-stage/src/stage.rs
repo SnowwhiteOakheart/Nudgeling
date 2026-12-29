@@ -815,6 +815,7 @@ impl Stage {
                 .pick(
                     "Ich soll gehen?\nMeinst du das wirklich so?",
                     "You want me to go?\nDo you really mean it?",
+                    "你要我走吗？\n你是认真的吗？",
                 )
                 .to_owned(),
             timeout_ms: QUIT_QUESTION_MS,

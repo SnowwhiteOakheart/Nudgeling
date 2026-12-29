@@ -12,7 +12,7 @@ use nudgeling_brain::companion::lines::{self, Topic, fill};
 use nudgeling_brain::companion::routine::DayAhead;
 use nudgeling_brain::dates;
 use nudgeling_brain::memory::MemoryStore;
-use nudgeling_protocol::{AppointmentItem, DaemonToStage, Language, UiLanguage};
+use nudgeling_protocol::{AppointmentItem, DaemonToStage, Language};
 
 use crate::backup::Backups;
 use crate::discretion::Discretion;
@@ -161,7 +161,7 @@ impl Everyday {
     /// Those that are not over, for the language model.
     #[must_use]
     pub fn described(&self, now: &ZonedDateTime) -> Vec<String> {
-        let language = lines_for(self.language().of_prompts());
+        let language = self.language().of_prompts().shown().spoken();
         self.lock()
             .ahead(now.timestamp().as_millisecond())
             .map(|a| {
@@ -285,7 +285,7 @@ impl Everyday {
     #[must_use]
     pub fn for_stage(&self, now: &ZonedDateTime) -> DaemonToStage {
         let settings = self.settings.get();
-        let language = lines_for(settings.ui_language);
+        let language = settings.ui_language.spoken();
         let now_ms = now.timestamp().as_millisecond();
         let list = self.lock();
         DaemonToStage::Everyday {
@@ -337,14 +337,6 @@ impl Everyday {
         if let Some(memory) = self.memory.clone() {
             self.write(memory).await;
         }
-    }
-}
-
-/// The lines in a language of the menu.
-const fn lines_for(language: UiLanguage) -> Language {
-    match language {
-        UiLanguage::De => Language::De,
-        UiLanguage::En => Language::En,
     }
 }
 

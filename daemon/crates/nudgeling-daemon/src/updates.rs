@@ -261,6 +261,10 @@ pub fn question(updates: &[Update], language: UiLanguage) -> String {
              ({megabytes} MB from GitHub)",
             titles.join(" and ")
         ),
+        UiLanguage::Zh => format!(
+            "我的模型有新东西了：{}。要我下载并安装吗？（从 GitHub 下载 {megabytes} MB）",
+            titles.join("、")
+        ),
     }
 }
 

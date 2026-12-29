@@ -346,10 +346,7 @@ impl Game {
         let words = words_of(language);
         let mut running = Running {
             language,
-            shown: match shown {
-                UiLanguage::De => Language::De,
-                UiLanguage::En => Language::En,
-            },
+            shown: shown.spoken(),
             left: (0..ACTS.len()).collect(),
             round: 0,
             score: 0,

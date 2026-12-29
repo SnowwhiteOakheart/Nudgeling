@@ -2,10 +2,12 @@
 //! points; [`set_scale`] enlarges them as the monitor does with other programs.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use egui::epaint::text::{FallbackRequest, FontInsert, FontPriority, InsertFontFamily};
 use egui::{Color32, Context, CornerRadius, FontData, FontFamily, FontId, Stroke, vec2};
+use nudgeling_protocol::UiLanguage;
 
 /// Panel of the menu; nearly opaque, any desktop may lie behind.
 pub const BACK: Color32 = Color32::from_rgba_premultiplied(26, 24, 35, 247);
@@ -80,6 +82,17 @@ pub fn set_scale(ctx: &Context, scale: f32) {
     ctx.set_pixels_per_point(snap_scale(scale));
 }
 
+/// The menus are in `language`: Chinese ones want their own font first.
+pub fn set_language(ctx: &Context, language: UiLanguage) {
+    let is_chinese = language == UiLanguage::Zh;
+    let id = egui::Id::unique("nudgeling-chinese");
+    let wants = ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<AtomicBool>>(id).clone());
+    if wants.swap(is_chinese, Ordering::Relaxed) != is_chinese {
+        // Without those that were loaded for the language before.
+        ctx.set_fonts(definitions());
+    }
+}
+
 /// Sets look and fonts. Call once before the first frame; more calls do
 /// nothing to the fonts.
 pub fn apply(ctx: &Context) {
@@ -133,6 +146,9 @@ const SEMIBOLD: &[&str] = &[
     "/usr/share/fonts/truetype/noto/NotoSans-SemiBold.ttf",
     "/usr/share/fonts/noto/NotoSans-SemiBold.ttf",
 ];
+/// Those that draw simplified Chinese as it is written in China. Behind the
+/// Japanese font a sentence would come out of two fonts, letter by letter.
+const CHINESE: &[&str] = &["C:/Windows/Fonts/msyh.ttc"];
 /// Chinese, Japanese and Korean, loaded only when such a letter appears.
 const ASIAN: &[&str] = &[
     "C:/Windows/Fonts/YuGothM.ttc",
@@ -151,7 +167,7 @@ fn read(path: &str) -> Option<FontData> {
         .map(FontData::from_owned)
 }
 
-fn install_fonts(ctx: &Context) {
+fn definitions() -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
     let fallback = fonts
         .families
@@ -172,12 +188,24 @@ fn install_fonts(ctx: &Context) {
             .families
             .insert(FontFamily::Name(STRONG.into()), family);
     }
-    ctx.set_fonts(fonts);
-    for path in ASIAN {
+    fonts
+}
+
+fn install_fonts(ctx: &Context) {
+    ctx.set_fonts(definitions());
+    let id = egui::Id::unique("nudgeling-chinese");
+    let is_chinese =
+        ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<AtomicBool>>(id).clone());
+    let first = CHINESE.iter().map(|path| (path, true));
+    for (path, only_chinese) in first.chain(ASIAN.iter().map(|path| (path, false))) {
+        let is_chinese = Arc::clone(&is_chinese);
         let loaded: OnceLock<Option<FontData>> = OnceLock::new();
         ctx.add_font_provider(Arc::new(move |request: &FallbackRequest<'_>| {
             let first = request.cluster.chars().next()?;
-            if first < '\u{1100}' || !Path::new(path).exists() {
+            if first < '\u{1100}'
+                || (only_chinese && !is_chinese.load(Ordering::Relaxed))
+                || !Path::new(path).exists()
+            {
                 return None;
             }
             let data = loaded.get_or_init(|| read(path)).clone()?;

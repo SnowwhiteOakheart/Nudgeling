@@ -42,8 +42,8 @@ use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardMoment, BoardResult, CardGame, CardPlayer,
     CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture,
     Greeting, HandstandState, HideState, HorizontalDirection, Language, Locomotion, LookTarget,
-    MoodLabel, OneLeg, ScreenPoint, ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind,
-    TouchZone, UiLanguage, WindowId,
+    MoodLabel, OneLeg, PromptLanguage, ScreenPoint, ScreenRect, Shown, SkillItem, TaskItem,
+    Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
 use tokio::sync::{Notify, oneshot, watch};
@@ -204,7 +204,7 @@ fn glimpse(
     Ok(is_same.then_some((glance, picture)))
 }
 
-fn question_about_work(language: UiLanguage, glance: Glance, said: &[String]) -> String {
+fn question_about_work(language: PromptLanguage, glance: Glance, said: &[String]) -> String {
     let shown = match glance {
         Glance::Window(_) => language.pick(
             "Das Bild zeigt das Fenster, das der Nutzer gerade benutzt. ",
@@ -227,7 +227,7 @@ fn note_said(said: &mut Vec<String>, line: &str) {
     }
 }
 
-fn question_about_game(language: UiLanguage, said: &[String]) -> String {
+fn question_about_game(language: PromptLanguage, said: &[String]) -> String {
     let mut question = language
         .pick("Was sagst du dazu?", "What do you say to that?")
         .to_owned();
@@ -484,11 +484,7 @@ impl Bell {
 
 /// What it learned, caught and saw for the first time.
 fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
-    let names = &lines::of(match language {
-        UiLanguage::De => Language::De,
-        UiLanguage::En => Language::En,
-    })
-    .catches;
+    let names = &lines::of(language.spoken()).catches;
     DaemonToStage::Album {
         skills: Skill::ALL
             .into_iter()
@@ -518,7 +514,7 @@ fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
             .map(|first| FirstItem {
                 title: first.title(language).to_owned(),
                 day: state.album.day(first).map(|day| {
-                    day.strftime(language.pick("%d.%m.%Y", "%Y-%m-%d"))
+                    day.strftime(language.pick("%d.%m.%Y", "%Y-%m-%d", "%Y年%-m月%-d日"))
                         .to_string()
                 }),
                 photo: None,
@@ -531,7 +527,7 @@ fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
                 id: page.day.to_string(),
                 day: page
                     .day
-                    .strftime(language.pick("%d.%m.%Y", "%Y-%m-%d"))
+                    .strftime(language.pick("%d.%m.%Y", "%Y-%m-%d", "%Y年%-m月%-d日"))
                     .to_string(),
                 text: page.text.clone(),
             })
@@ -1525,11 +1521,12 @@ impl Life {
                     .collect(),
                 pomodoro: state.pomodoro.as_ref().map(|p| {
                     let phase = match p.phase {
-                        Phase::Work => language.pick("Arbeit", "Work"),
-                        Phase::Break => language.pick("Pause", "Break"),
+                        Phase::Work => language.pick("Arbeit", "Work", "工作"),
+                        Phase::Break => language.pick("Pause", "Break", "休息"),
                     };
-                    let left = language.pick("noch", "left:");
-                    format!("{phase}, {left} {} min", p.minutes_left(now.ms))
+                    let left = language.pick("noch", "left:", "还剩");
+                    let minutes = language.pick("min", "min", "分钟");
+                    format!("{phase}, {left} {} {minutes}", p.minutes_left(now.ms))
                 }),
             };
             let tasks = DaemonToStage::Tasks {
@@ -2381,7 +2378,11 @@ impl Life {
         let language = conversation.language();
         let prompts = language.of_prompts();
         let traits = lock(&self.companion).traits().showing();
-        let nature: Vec<&str> = traits.iter().take(2).map(|t| t.name(prompts)).collect();
+        let nature: Vec<&str> = traits
+            .iter()
+            .take(2)
+            .map(|t| t.name(prompts.shown()))
+            .collect();
         let moment = card_talk::Moment {
             speaker: &conversation.figure_name(),
             nature: &nature.join(", "),
@@ -4450,7 +4451,7 @@ mod tests {
                 && comment(&"lang ".repeat(60)).is_none()
         );
         assert!(comment("Nichts geht über so eine Burg!").is_some());
-        let asked = question_about_game(UiLanguage::De, &["Schicke Burg!".into()]);
+        let asked = question_about_game(PromptLanguage::De, &["Schicke Burg!".into()]);
         assert!(asked.contains("Schicke Burg!"));
         assert!(is_dark(&[3; 900]) && !is_dark(&[90; 900]));
     }

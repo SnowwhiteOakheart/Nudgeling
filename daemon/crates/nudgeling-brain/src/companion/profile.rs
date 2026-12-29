@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use nudgeling_protocol::Language;
+use nudgeling_protocol::{Language, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::lines::Topic;
@@ -74,17 +74,17 @@ impl About {
         }
     }
 
-    /// German and English, for the menu and the language model.
+    /// For the menu and the language model.
     #[must_use]
-    pub const fn names(self) -> (&'static str, &'static str) {
+    pub const fn name(self, language: UiLanguage) -> &'static str {
         match self {
-            Self::Name => ("Dein Name", "Your name"),
-            Self::Birthday => ("Dein Geburtstag", "Your birthday"),
-            Self::Food => ("Lieblingsessen", "Favourite food"),
-            Self::Color => ("Lieblingsfarbe", "Favourite colour"),
-            Self::Music => ("Lieblingsmusik", "Favourite music"),
-            Self::Animal => ("Lieblingstier", "Favourite animal"),
-            Self::Hobby => ("Hobby", "Hobby"),
+            Self::Name => language.pick("Dein Name", "Your name", "你的名字"),
+            Self::Birthday => language.pick("Dein Geburtstag", "Your birthday", "你的生日"),
+            Self::Food => language.pick("Lieblingsessen", "Favourite food", "最喜欢的食物"),
+            Self::Color => language.pick("Lieblingsfarbe", "Favourite colour", "最喜欢的颜色"),
+            Self::Music => language.pick("Lieblingsmusik", "Favourite music", "最喜欢的音乐"),
+            Self::Animal => language.pick("Lieblingstier", "Favourite animal", "最喜欢的动物"),
+            Self::Hobby => language.pick("Hobby", "Hobby", "爱好"),
         }
     }
 }

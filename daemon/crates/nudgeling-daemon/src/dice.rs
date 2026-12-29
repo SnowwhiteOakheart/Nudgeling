@@ -3,7 +3,7 @@
 //! German and, unless the figure speaks German, English.
 
 use nudgeling_brain::companion::lines::{self, Topic, fill};
-use nudgeling_protocol::{DaemonToStage, Gesture, Language, Shown, UiLanguage};
+use nudgeling_protocol::{DaemonToStage, Gesture, Language, PromptLanguage, Shown};
 
 const MAX_DICE: usize = 6;
 const NUMBERS: [&str; MAX_DICE] = ["ein", "zwei", "drei", "vier", "fünf", "sechs"];
@@ -159,11 +159,11 @@ impl Throw {
         };
         let result = self.result(language);
         match prompts {
-            UiLanguage::De => format!(
+            PromptLanguage::De => format!(
                 "[Du hast gerade {what}. Ergebnis: {result}. Sag genau dieses Ergebnis in \
                  einem kurzen Satz.]"
             ),
-            UiLanguage::En => {
+            PromptLanguage::En => {
                 format!(
                     "[You just {what}. Result: {result}. Say exactly this result in one short sentence.]"
                 )

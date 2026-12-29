@@ -79,28 +79,28 @@ impl View {
     /// The lines of the menu.
     #[must_use]
     pub fn entries(&self) -> Vec<TrayEntry> {
-        let t = |de, en| self.language.pick(de, en).to_owned();
+        let t = |de, en, zh| self.language.pick(de, en, zh).to_owned();
         let choice = |id, text, checked, enabled| TrayEntry::Choice {
             id,
             text,
             checked,
             enabled,
         };
-        let name = |key: KeyChord| key.name(self.language == UiLanguage::De);
+        let name = |key: KeyChord| key.name(self.language);
         let mut hide = if self.hidden {
-            t("Zeigen", "Show")
+            t("Zeigen", "Show", "显示")
         } else {
-            t("Verstecken", "Hide")
+            t("Verstecken", "Hide", "隐藏")
         };
         if let Some(key) = self.hide_key.filter(|_| self.shortcut) {
             // Stands at the right edge of the menu.
             hide = format!("{hide}\t{}", name(key));
         }
-        let mut behind = t("Hinter den Fenstern", "Behind the windows");
+        let mut behind = t("Hinter den Fenstern", "Behind the windows", "放到窗口后面");
         if let Some(key) = self.layer_key {
             behind = format!("{behind}\t{}", name(key));
         }
-        let mut shortcut = t("Tastenkürzel", "Shortcut");
+        let mut shortcut = t("Tastenkürzel", "Shortcut", "快捷键");
         if let Some(key) = self.hide_key {
             shortcut = format!("{shortcut} {}", name(key));
         }
@@ -109,9 +109,14 @@ impl View {
             t(
                 "Stream und Präsentation: nichts Privates",
                 "Stream and presentation: nothing private",
+                "直播和演示：不提隐私",
             )
         } else {
-            t("Stream und Präsentation", "Stream and presentation")
+            t(
+                "Stream und Präsentation",
+                "Stream and presentation",
+                "直播和演示",
+            )
         };
         vec![
             choice(HIDE, hide, false, true),
@@ -121,35 +126,44 @@ impl View {
                 self.behind == Some(true),
                 self.behind.is_some(),
             ),
-            choice(MUTE, t("Stumm", "Mute"), self.muted, true),
+            choice(MUTE, t("Stumm", "Mute", "静音"), self.muted, true),
             choice(
                 MICROPHONE,
-                t("Mikrofon", "Microphone"),
+                t("Mikrofon", "Microphone", "麦克风"),
                 self.microphone && self.can_listen,
                 self.can_listen,
             ),
             choice(PUBLIC, public, self.public, true),
             choice(
                 END_MEETING,
-                t("Besprechung beenden", "End the meeting"),
+                t("Besprechung beenden", "End the meeting", "结束会议"),
                 false,
                 self.meeting,
             ),
             TrayEntry::Line,
             choice(
                 BACK_UP,
-                t("Erinnerungen jetzt sichern", "Back up memories now"),
+                t(
+                    "Erinnerungen jetzt sichern",
+                    "Back up memories now",
+                    "立即备份记忆",
+                ),
                 false,
                 true,
             ),
             TrayEntry::More {
-                text: t("Sicherung zurückholen", "Restore a backup"),
+                text: t("Sicherung zurückholen", "Restore a backup", "恢复备份"),
                 entries: copies
                     .map(|(id, backup)| choice(id, backup.label(self.language), false, true))
                     .collect(),
             },
             TrayEntry::Line,
-            choice(LOGS, t("Protokolle öffnen", "Open logs"), false, true),
+            choice(
+                LOGS,
+                t("Protokolle öffnen", "Open logs", "打开日志"),
+                false,
+                true,
+            ),
             choice(
                 SHORTCUT,
                 shortcut,
@@ -157,7 +171,7 @@ impl View {
                 self.hide_key.is_some(),
             ),
             TrayEntry::Line,
-            choice(QUIT, t("Beenden", "Quit"), false, true),
+            choice(QUIT, t("Beenden", "Quit", "退出"), false, true),
         ]
     }
 

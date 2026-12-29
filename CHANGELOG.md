@@ -8,6 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Added
 
+- The program and its setup now also speak Chinese. Choose 中文 on the first page of the setup, or later under Settings → System → Language of the menu. On a Chinese Windows the setup starts in Chinese, and your companion then talks Chinese from the start. What is new in each version stays in English.
 - Your companion can raise a leg and one or both arms at the same time. Say “Raise your left leg and both arms”, or ask for the arms while it already stands on one leg.
 - Your companion can also lie flat on its belly or on its side, facing you or with its back to you. On its side it props its head on its hand and curls up to doze after a while. Say “Lie on your side”, “Lie on your side facing away from me” or “Lie flat on your stomach”.
 - Your companion can lie flat on its back on the taskbar, meditate and do yoga on a small mat. It does so by itself now and then, or when you say “Lie on your back”, “Meditate” or “Do some yoga”.

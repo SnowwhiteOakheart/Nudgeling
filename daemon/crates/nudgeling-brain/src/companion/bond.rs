@@ -16,13 +16,13 @@ const BLOSSOM_LEVEL: usize = 2;
 /// Level that brings its colors.
 const COLORS_LEVEL: usize = 3;
 /// German and English.
-const TITLES: [(&str, &str); 6] = [
-    ("neu miteinander", "new to each other"),
-    ("Bekannte", "acquaintances"),
-    ("Freunde", "friends"),
-    ("gute Freunde", "good friends"),
-    ("beste Freunde", "best friends"),
-    ("unzertrennlich", "inseparable"),
+const TITLES: [(&str, &str, &str); 6] = [
+    ("neu miteinander", "new to each other", "初次相识"),
+    ("Bekannte", "acquaintances", "熟人"),
+    ("Freunde", "friends", "朋友"),
+    ("gute Freunde", "good friends", "好朋友"),
+    ("beste Freunde", "best friends", "最好的朋友"),
+    ("unzertrennlich", "inseparable", "形影不离"),
 ];
 
 /// Something nice done with or for the buddy.
@@ -151,8 +151,8 @@ impl Bond {
     /// Name of the level.
     #[must_use]
     pub fn title(&self, language: UiLanguage) -> &'static str {
-        let (german, english) = TITLES[self.level()];
-        language.pick(german, english)
+        let (german, english, chinese) = TITLES[self.level()];
+        language.pick(german, english, chinese)
     }
 
     /// Points at which the next level starts; `None` at the top.

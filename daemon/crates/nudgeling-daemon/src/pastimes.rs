@@ -8,7 +8,7 @@ use std::time::Duration;
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::progress::First;
 use nudgeling_brain::companion::{Now, Reaction};
-use nudgeling_protocol::{Activity, Catch, DaemonToStage, Film, ScreenPoint, Show, UiLanguage};
+use nudgeling_protocol::{Activity, Catch, DaemonToStage, Film, PromptLanguage, ScreenPoint, Show};
 use tokio::time::Instant;
 
 use crate::body::Ability;
@@ -119,7 +119,7 @@ impl Pastimes {
     }
 
     /// What it does and did, for the model.
-    pub(crate) fn note(&self, prompts: UiLanguage) -> Option<String> {
+    pub(crate) fn note(&self, prompts: PromptLanguage) -> Option<String> {
         let current = *self.lock();
         let past = *self.past();
         let catch = current.and_then(|c| c.hooked);
@@ -496,7 +496,7 @@ mod tests {
         let pastimes = pastimes();
         let mut stage = pastimes.hub.subscribe_commands();
         let minute = Duration::from_secs(60);
-        assert_eq!(pastimes.note(UiLanguage::En), None);
+        assert_eq!(pastimes.note(PromptLanguage::En), None);
         pastimes
             .start(Activity::Television, minute)
             .expect("starts");
@@ -507,14 +507,14 @@ mod tests {
         else {
             panic!("the stage is told the film");
         };
-        let note = pastimes.note(UiLanguage::En).expect("a note");
+        let note = pastimes.note(PromptLanguage::En).expect("a note");
         assert!(
             note.contains("sofa") && note.contains("on television, with"),
             "{note}"
         );
         pastimes.stop();
         tokio::time::advance(minute * 2).await;
-        let note = pastimes.note(UiLanguage::En).expect("a note");
+        let note = pastimes.note(PromptLanguage::En).expect("a note");
         assert!(note.starts_with("Until 2 min ago"), "{note}");
         assert!(
             (0..9_u8).all(|i| any_film((f32::from(i) + 0.5) / 9.0) == Film::ALL[usize::from(i)])

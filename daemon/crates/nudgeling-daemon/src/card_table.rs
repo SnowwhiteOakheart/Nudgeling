@@ -17,8 +17,8 @@ use nudgeling_games::cards::blackjack::{self, Blackjack, Dealer};
 use nudgeling_games::cards::shed::{Choice, End, Shed};
 use nudgeling_protocol::{
     Activity, BoardResult, Card, CardAct, CardGame, CardHand, CardMove, CardPick, CardPlayer,
-    CardSeat, CardTable, CardWish, DaemonToStage, Gesture, HandCard, Language, Rank, StageToDaemon,
-    UiLanguage,
+    CardSeat, CardTable, CardWish, DaemonToStage, Gesture, HandCard, Language, PromptLanguage,
+    Rank, StageToDaemon,
 };
 use tokio::sync::Notify;
 use tokio::sync::broadcast::Receiver;
@@ -139,33 +139,33 @@ impl Cards {
             let count = seat.cards;
             seats.push(match (seat.total, seat.cookies) {
                 (Some(total), Some(cookies)) => match prompts {
-                    UiLanguage::De => format!("{who}: {total} Punkte, {cookies} Kekse"),
-                    UiLanguage::En => format!("{who}: {total} points, {cookies} cookies"),
+                    PromptLanguage::De => format!("{who}: {total} Punkte, {cookies} Kekse"),
+                    PromptLanguage::En => format!("{who}: {total} points, {cookies} cookies"),
                 },
                 _ => match prompts {
-                    UiLanguage::De => format!("{who}: noch {count} Karten"),
-                    UiLanguage::En => format!("{who}: {count} cards left"),
+                    PromptLanguage::De => format!("{who}: noch {count} Karten"),
+                    PromptLanguage::En => format!("{who}: {count} cards left"),
                 },
             });
         }
         let seats = seats.join("; ");
         let how = match (table.game, prompts) {
-            (CardGame::Blackjack, UiLanguage::De) => {
+            (CardGame::Blackjack, PromptLanguage::De) => {
                 "Der Nutzer sagt oder klickt, ob er noch eine Karte will. Ausgeteilt wird von \
                  selbst; behaupte nicht, eine Karte zu geben."
             }
-            (CardGame::Blackjack, UiLanguage::En) => {
+            (CardGame::Blackjack, PromptLanguage::En) => {
                 "The user says or clicks whether to get another card. Cards are dealt by \
                  themselves; do not claim to deal one."
             }
-            (_, UiLanguage::De) => "Gezogen und gelegt wird mit der Maus, nicht im Gespräch.",
-            (_, UiLanguage::En) => "Cards are drawn and played with the mouse, not by talking.",
+            (_, PromptLanguage::De) => "Gezogen und gelegt wird mit der Maus, nicht im Gespräch.",
+            (_, PromptLanguage::En) => "Cards are drawn and played with the mouse, not by talking.",
         };
         Some(match prompts {
-            UiLanguage::De => {
+            PromptLanguage::De => {
                 format!("Du sitzt auf dem Sofa und spielst gerade Karten: {game}. {seats}. {how}")
             }
-            UiLanguage::En => {
+            PromptLanguage::En => {
                 format!("You are sitting on the sofa playing cards: {game}. {seats}. {how}")
             }
         })
@@ -178,7 +178,7 @@ pub(crate) fn name_of(game: CardGame, language: Language) -> &'static str {
 }
 
 /// Somebody at the table, for the model.
-pub(crate) fn called(who: CardPlayer, name: Option<&str>, prompts: UiLanguage) -> &str {
+pub(crate) fn called(who: CardPlayer, name: Option<&str>, prompts: PromptLanguage) -> &str {
     match who {
         CardPlayer::Host => prompts.pick("du", "you"),
         CardPlayer::User => prompts.pick("der Nutzer", "the user"),

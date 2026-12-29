@@ -11,7 +11,7 @@ use anyhow::{Context as _, bail};
 use futures_util::StreamExt as _;
 use nudgeling_brain::companion::friends::{Deed, Manner};
 use nudgeling_brain::llm::{ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role};
-use nudgeling_protocol::{Film, Language, UiLanguage};
+use nudgeling_protocol::{Film, Language, PromptLanguage};
 
 use crate::doing::shown;
 
@@ -75,10 +75,10 @@ pub(super) enum Subject {
 impl Subject {
     /// What to search the internet for. Nothing of the user or of the figures is
     /// in it. `roll`: 0..1.
-    pub(super) fn question(self, prompts: UiLanguage, year: i16, roll: f32) -> Option<String> {
+    pub(super) fn question(self, prompts: PromptLanguage, year: i16, roll: f32) -> Option<String> {
         let one = |of: [&'static str; 4]| of[super::games::part(roll, 4) as usize];
         Some(match (self, prompts) {
-            (Self::Film, UiLanguage::De) => {
+            (Self::Film, PromptLanguage::De) => {
                 let kind = one([
                     "Kinofilme",
                     "Animationsfilme",
@@ -87,7 +87,7 @@ impl Subject {
                 ]);
                 format!("beliebte {kind} {year} Handlung")
             }
-            (Self::Film, UiLanguage::En) => {
+            (Self::Film, PromptLanguage::En) => {
                 let kind = one([
                     "films",
                     "animated films",
@@ -96,7 +96,7 @@ impl Subject {
                 ]);
                 format!("popular {kind} {year} plot")
             }
-            (Self::Book, UiLanguage::De) => {
+            (Self::Book, PromptLanguage::De) => {
                 let kind = one([
                     "Jugendbücher",
                     "Abenteuerromane",
@@ -105,7 +105,7 @@ impl Subject {
                 ]);
                 format!("beliebte {kind} {year} Handlung")
             }
-            (Self::Book, UiLanguage::En) => {
+            (Self::Book, PromptLanguage::En) => {
                 let kind = one([
                     "youth novels",
                     "adventure novels",
@@ -131,19 +131,19 @@ impl Subject {
         }
     }
 
-    fn describe(self, prompts: UiLanguage) -> String {
+    fn describe(self, prompts: PromptLanguage) -> String {
         let game = |deed| match (deed, prompts) {
             (Deed::TicTacToe, _) => "Tic-Tac-Toe",
-            (Deed::Four, UiLanguage::De) => "Vier gewinnt",
-            (Deed::Four, UiLanguage::En) => "four in a row",
+            (Deed::Four, PromptLanguage::De) => "Vier gewinnt",
+            (Deed::Four, PromptLanguage::En) => "four in a row",
             (Deed::MauMau, _) => "Mau-Mau",
             (Deed::Blackjack, _) => "Blackjack",
             (Deed::Colors, _) => "Last Card",
-            (_, UiLanguage::De) => "Ball",
-            (_, UiLanguage::En) => "ball",
+            (_, PromptLanguage::De) => "Ball",
+            (_, PromptLanguage::En) => "ball",
         };
         match prompts {
-            UiLanguage::De => match self {
+            PromptLanguage::De => match self {
                 Self::Day => "Sie reden darüber, was A eben erzählt hat.".into(),
                 Self::Film => "Sie reden über einen Film, den es wirklich gibt: worum es geht, was \
                                ihnen gefällt und was sie selbst darin tun würden. Das Ende verraten \
@@ -173,7 +173,7 @@ impl Subject {
                     game(deed)
                 ),
             },
-            UiLanguage::En => match self {
+            PromptLanguage::En => match self {
                 Self::Day => "They talk about what A just said.".into(),
                 Self::Film => "They talk about a film that really exists: what it is about, what \
                                they like and what they would do in it. They do not give away the \
@@ -227,11 +227,13 @@ impl Scene<'_> {
         let subject = self.subject.describe(prompts);
         let title = match (self.subject.has_title(), prompts) {
             (false, _) => "",
-            (true, UiLanguage::De) => " Davor eine Zeile \"T:\" nur mit dem Titel.",
-            (true, UiLanguage::En) => " Before that one line \"T:\" with nothing but the title.",
+            (true, PromptLanguage::De) => " Davor eine Zeile \"T:\" nur mit dem Titel.",
+            (true, PromptLanguage::En) => {
+                " Before that one line \"T:\" with nothing but the title."
+            }
         };
         let task = match prompts {
-            UiLanguage::De => format!(
+            PromptLanguage::De => format!(
                 "Du schreibst einen winzigen Dialog zwischen zwei kleinen Figuren, die auf einem \
                  Computerbildschirm wohnen. A ist {host} und wohnt hier. B ist {guest}, zu Besuch \
                  und {manner}.{host_is} {subject} Schreib auf {name} genau {count} Zeilen, \
@@ -241,7 +243,7 @@ impl Scene<'_> {
                  geeignet. Keine Regieanweisungen, keine Emojis, nichts über Menschen, die \
                  zuschauen."
             ),
-            UiLanguage::En => format!(
+            PromptLanguage::En => format!(
                 "You write a tiny dialogue between two little figures who live on a computer \
                  screen. A is {host} and lives here. B is {guest}, visiting and {manner}.{host_is} \
                  {subject} Write exactly {count} lines in {name}, taking turns, B begins, each line \
@@ -252,12 +254,16 @@ impl Scene<'_> {
             ),
         };
         let mut scene = match (prompts, self.are_friends) {
-            (UiLanguage::De, true) => format!("Es ist {} Uhr. Die beiden sind Freunde.", self.hour),
-            (UiLanguage::De, false) => format!("Es ist {} Uhr. Sie kennen sich kaum.", self.hour),
-            (UiLanguage::En, true) => {
+            (PromptLanguage::De, true) => {
+                format!("Es ist {} Uhr. Die beiden sind Freunde.", self.hour)
+            }
+            (PromptLanguage::De, false) => {
+                format!("Es ist {} Uhr. Sie kennen sich kaum.", self.hour)
+            }
+            (PromptLanguage::En, true) => {
                 format!("The hour is {} (of 24). The two are friends.", self.hour)
             }
-            (UiLanguage::En, false) => format!(
+            (PromptLanguage::En, false) => format!(
                 "The hour is {} (of 24). They hardly know each other.",
                 self.hour
             ),
@@ -493,7 +499,7 @@ mod tests {
     fn asks_the_internet_only_about_films_and_books() {
         let known = ["Der Goldfisch".to_owned()];
         let facts = ["Ein Film über einen Bären".to_owned()];
-        for prompts in [UiLanguage::De, UiLanguage::En] {
+        for prompts in [PromptLanguage::De, PromptLanguage::En] {
             for roll in [0.0, 0.3, 0.6, 0.99] {
                 for subject in [Subject::Film, Subject::Book] {
                     let question = subject.question(prompts, 2026, roll).expect("a question");

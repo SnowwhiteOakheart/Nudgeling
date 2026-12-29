@@ -52,14 +52,16 @@ impl Wish {
     #[must_use]
     pub const fn name(self, language: UiLanguage) -> &'static str {
         match self {
-            Self::Petting => language.pick("gestreichelt werden", "to be petted"),
-            Self::Talk => language.pick("mit dir reden", "to talk with you"),
-            Self::Play => language.pick("mit dir spielen", "to play with you"),
-            Self::Hide => language.pick("Verstecken spielen", "to play hide and seek"),
-            Self::Snack(Food::Apple) => language.pick("einen Apfel", "an apple"),
-            Self::Snack(Food::Cake) => language.pick("ein Stück Kuchen", "a piece of cake"),
-            Self::Snack(Food::Onigiri) => language.pick("ein Onigiri", "a rice ball"),
-            Self::Snack(Food::Tea) => language.pick("eine Tasse Tee", "a cup of tea"),
+            Self::Petting => language.pick("gestreichelt werden", "to be petted", "被摸摸头"),
+            Self::Talk => language.pick("mit dir reden", "to talk with you", "和你聊天"),
+            Self::Play => language.pick("mit dir spielen", "to play with you", "和你一起玩"),
+            Self::Hide => language.pick("Verstecken spielen", "to play hide and seek", "玩捉迷藏"),
+            Self::Snack(Food::Apple) => language.pick("einen Apfel", "an apple", "一个苹果"),
+            Self::Snack(Food::Cake) => {
+                language.pick("ein Stück Kuchen", "a piece of cake", "一块蛋糕")
+            }
+            Self::Snack(Food::Onigiri) => language.pick("ein Onigiri", "a rice ball", "一个饭团"),
+            Self::Snack(Food::Tea) => language.pick("eine Tasse Tee", "a cup of tea", "一杯茶"),
         }
     }
 

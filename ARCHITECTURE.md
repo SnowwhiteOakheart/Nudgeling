@@ -659,7 +659,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   the vision model tells it: the stage draws a portrait off screen, `eyes.rs` describes it, and the words go into the
   system prompt. They are kept per file, clothes and language, so a change of clothes costs one look and changing back none.
   `look_in_mirror` takes a new look for a question about itself. Without an `mmproj` it only knows its name and clothes.
-* **Languages:** two settings. `ui_language` (German, English) is for the menu (`text.rs` in `nudgeling-stage-ui`), the questions and the
+* **Languages:** two settings. `ui_language` (German, English, Chinese) is for the menu (`text.rs` in `nudgeling-stage-ui`), the questions and the
   daemon's messages, so that the user understands what they agree to. `figure_language` (ten: those that both Qwen3-TTS
   and whisper know) is for everything the figure says and hears. Voice and transcription get it with every request, so
   a change needs no restart. Its fixed lines are in `companion/lines/<code>.json`, all with the same fields and
@@ -668,6 +668,9 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   Qwen3-VL-30B in one conversation going from German to English, French, Japanese and back. What the daemon
   recognizes itself (dance, dice, guess my number, "remember that") it understands in German and English only; in
   other languages the model decides.
+  `UiLanguage` and `PromptLanguage` are types of their own, so a new language of the menu does not ask for new prompts.
+  With Chinese menus YaHei comes before the Japanese font (`style::set_language`); otherwise a sentence would be drawn
+  from two fonts. The setup starts in the language of Windows. The changelog has no Chinese version, so it shows the English one.
 * **Waking the GPU:** it clocks down between turns, so the first sound of the user already sends the model a tiny
   request. After 6 s of silence the first token then came after 0.42–0.62 s instead of 0.97–1.29 s (few samples,
   typed text with a simulated 1.2 s of speech; not yet measured with a microphone).

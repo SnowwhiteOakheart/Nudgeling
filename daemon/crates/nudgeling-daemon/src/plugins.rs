@@ -225,6 +225,7 @@ impl Plugin {
         let mut question = match language {
             UiLanguage::De => format!("Soll ich das Plugin „{title}“ benutzen?"),
             UiLanguage::En => format!("Shall I use the plugin “{title}”?"),
+            UiLanguage::Zh => format!("要我使用插件“{title}”吗？"),
         };
         for (name, parameter) in parameters {
             let Some(value) = given.get(name) else {

@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use nudgeling_protocol::UiLanguage;
+
 /// A graphics card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GraphicsCard {
@@ -77,13 +79,18 @@ pub fn free_space(folder: &Path) -> Option<u64> {
     }
 }
 
-/// Whether the user reads German menus.
+/// The language in which the user reads the menus of the system. English where
+/// there is no translation.
 #[must_use]
-pub fn speaks_german() -> bool {
+pub fn menu_language() -> UiLanguage {
     #[cfg(windows)]
-    return crate::windows::computer::speaks_german();
+    return crate::windows::computer::menu_language();
     #[cfg(not(windows))]
-    std::env::var("LANG").is_ok_and(|lang| lang.starts_with("de"))
+    match std::env::var("LANG") {
+        Ok(lang) if lang.starts_with("de") => UiLanguage::De,
+        Ok(lang) if lang.starts_with("zh") => UiLanguage::Zh,
+        _ => UiLanguage::En,
+    }
 }
 
 /// Whether the libraries are installed that programs built with Visual C++

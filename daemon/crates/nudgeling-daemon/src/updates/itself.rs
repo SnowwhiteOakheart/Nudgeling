@@ -96,6 +96,7 @@ impl NewVersion {
         language.pick(
             "Hey, schau mal! Es gibt eine neue Version von mir!",
             "Hey, look! There is a new version of me!",
+            "嘿，快看！我有新版本了！",
         )
     }
 
@@ -122,6 +123,13 @@ impl NewVersion {
                 "There is a new version of me: {number}!\nShall I open the page where you can \
                  download it?"
             ),
+            (Way::Installs, UiLanguage::Zh) => format!(
+                "我有新版本了：{number}！\n要我更新吗？（从 GitHub 下载 {megabytes} MB，\
+                 然后我会重新启动）"
+            ),
+            (Way::ShowsPage, UiLanguage::Zh) => {
+                format!("我有新版本了：{number}！\n要我打开下载页面吗？")
+            }
         }
     }
 
