@@ -2,7 +2,7 @@
 
 There are two ways to a film. **The studio** plays everything on a virtual screen: no second monitor, nothing on the desktop, the mouse stays
 free. It makes the long film in which Snowwhite explains everything, and shorts in portrait format for TikTok, YouTube and Instagram. New films
-are made this way. [The recording on a real desktop](#recording-on-a-real-desktop) is the way of the first demo video.
+are made this way. [The recording on a real desktop](#recording-on-a-real-desktop) is the way of the first demo video and of the older clips.
 
 ## The studio
 
@@ -134,6 +134,11 @@ the screen. It needs `ffmpeg`, Edge and PowerShell 7.
 Each clip becomes `docs/videos/<name>.mp4` for the website, `docs/videos/<name>.gif` for Markdown, and a still. For a new one, add a function to
 `daemon/crates/nudgeling-stage/examples/clips.rs`, and its title, still and part of the picture to `clips.ps1`. Show jumps and falls with a figure in trousers.
 
+### Clips out of the long film
+
+`film\film-clips.ps1` cuts `feed`, `fish` and `cards` out of the parts of the long film (`studio.ps1 film tour` first), as `docs/videos/<name>.webp`
+and a still. The old scenes `feed` and `fish` of the recording would overwrite them. For another clip, add its parts and seconds at the top of the script.
+
 ### Where to change what
 
 | File | Holds |
@@ -160,5 +165,6 @@ For a new function: add a scene, `record` it, add a part to the story, then run 
 
 ### Afterwards
 
-Copy the film and the subtitles to `docs/videos/`, and check the length named in `README.md`, `docs/FEATURES.md` and both `index.html`.
+Copy the film as `nudgeling-demo.mp4` and the subtitles as `demo.de.vtt` and `demo.en.vtt` to `docs/videos/`. The studio's film is large, so make it
+smaller first (`-c:v libx264 -preset slower -crf 26 -c:a aac -b:a 128k -movflags +faststart`). The poster is `docs/site/demo-poster.webp`. Check the length named in `README.md`, `docs/FEATURES.md` and both `index.html`.
 On YouTube the subtitles are added under Subtitles → Upload file → With timing. The chapters are the start times of the parts.

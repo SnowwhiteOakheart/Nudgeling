@@ -2,7 +2,7 @@
 
 [Back to Nudgeling](../README.md) · [On your windows](#on-your-windows) · [Together](#together) · [Talking](#talking) · [Everyday help](#everyday-help) · [A character of its own](#a-character-of-its-own) · [Looks](#looks) · [What it needs](#what-it-needs) · [User guide](GUIDE.md)
 
-**[Watch the three-minute demo](videos/nudgeling-demo.mp4)** (1080p, with sound). Snowwhite explains it herself, in one of the voices that come with the local speech model.
+**[Watch the seven-minute demo](videos/nudgeling-demo.mp4)** (1080p, with sound). Snowwhite explains it herself, in one of the voices that come with the local speech model.
 
 <sub>Most clips were recorded in the running program on a real desktop. Waiting times are cut out, some actions were started with a
 command instead of waiting for them, the taskbar is blurred, and the background is a picture of our own. The figure is Snowwhite, the visitor is Finn.
@@ -36,9 +36,9 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | --- | --- |
 | ![Snowwhite enjoys a pat on the head.](videos/pet.webp) | **Pet it** by clicking its head or wiggling the pointer over it, and carry it around by a hand or foot. |
 | ![Snowwhite reaches for the mouse pointer.](videos/wave.webp) | **Catches the pointer.** Wiggle the mouse in front of its face and it tries to grab it. |
-| ![Cake from the menu is fed to Snowwhite.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
+| ![Snowwhite eats a snack out of her hand.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
 | ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch, or guessing a number. It also flips coins and rolls dice. Just say "Let's play hide and seek". |
-| ![Snowwhite and a visitor hold cards on the sofa, beside them the cards of the user.](images/cards.webp) | **Play cards** on the sofa: Mau-Mau, Blackjack for cookies, or Last Card with its four colors. A visitor may ask you to join in. |
+| ![Snowwhite plays cards on the sofa with the user, then with Leo as well.](videos/cards.webp) | **Play cards** on the sofa: Mau-Mau, Blackjack for cookies, or Last Card with its four colors. A visitor may ask you to join in. |
 | ![Snowwhite acts something out, with four answers to choose from.](videos/charades.webp) | **Guess what it acts out** in a round of charades. |
 | ![Snowwhite runs after a firefly.](videos/firefly.webp) | **Chases fireflies** that fly by now and then. |
 | ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. When something bites, it winds it in and shows it to you. With practice rarer things bite. |
