@@ -11,7 +11,6 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur kann sich flach auf den Rücken auf die Taskleiste legen, meditieren und auf einer kleinen Matte Yoga machen. Das tut sie ab und zu von selbst oder wenn du „Leg dich auf den Rücken“, „Meditier“ oder „Mach Yoga“ sagst.
 - Deine Figur lehnt manchmal eine Leiter an ein hohes Fenster und klettert hinauf. Schiebst du das Fenster weg, während sie auf der Leiter steht, fällt sie mitsamt der Leiter um. Du kannst auch „Kletter mit der Leiter auf ein Fenster“ sagen.
 - Deine Figur hüpft jetzt auch auf niedrige Fenster, die sie bisher nicht beachtet hat. Ist dort kein Platz für ihre Beine, setzt sie sich in den Schneidersitz.
-- Experimentell: Solange deine Figur Deutsch spricht, kann eine andere Stimme mit weniger Akzent sprechen, Kartoffel-Orpheus. Du lädst sie selbst herunter und schaltest sie in der Datei voice.toml ein; wie das geht, steht in der Anleitung.
 
 ### Fixed
 

@@ -27,7 +27,7 @@ use nudgeling_brain::openai::OpenAiCompatibleProvider;
 use nudgeling_protocol::{Attention, AudioUse, Language};
 use nudgeling_voice::audio::{MicCapture, Speaker};
 use nudgeling_voice::devices::{AudioChoices, DeviceChoice};
-use nudgeling_voice::speech::{SpeechError, SttClient, TtsClient};
+use nudgeling_voice::speech::{SttClient, TtsClient};
 use nudgeling_voice::vad::{VAD_SAMPLE_RATE, Vad, VadConfig, VadEvent};
 use nudgeling_voice::wav::resample;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -40,7 +40,6 @@ use crate::conversation::{Conversation, ConversationParts, Rest, Voice};
 use crate::eyes::Eyes;
 use crate::hearing;
 use crate::ipc::StageHub;
-use crate::kartoffel;
 use crate::life::SharedCompanion;
 use crate::recollection;
 use crate::reflexes::Reflexes;
@@ -48,7 +47,7 @@ use crate::servers::{self, ManagedServer, ModelProcess};
 use crate::settings::SharedSettings;
 use crate::talk_over::{Heard, Looks, TalkOver};
 use crate::tools::VoiceTools;
-use crate::voice_config::{RemoteApi, RemoteModel, SpeechServerConfig, VoiceConfig};
+use crate::voice_config::{RemoteApi, RemoteModel, VoiceConfig};
 use crate::wake_word::WakeWord;
 
 /// Running voice stack. Dropping it stops servers and audio.
@@ -295,17 +294,6 @@ fn is_ready(part: &str, lacks: Option<&str>) -> bool {
     lacks.is_none()
 }
 
-/// Speaks with the server of `config` at `url`, in the way its model wants.
-///
-/// # Errors
-/// If the HTTP client cannot be built.
-pub fn tts_client(config: &SpeechServerConfig, url: &str) -> Result<TtsClient, SpeechError> {
-    let voice = Some(config.voice.clone()).filter(|v| !v.is_empty());
-    Ok(TtsClient::new(url, voice)?
-        .in_pieces(config.backend.starts_with("qwen3-tts"))
-        .with_emotions(kartoffel::takes_emotions(&config.backend)))
-}
-
 /// Starts servers (in parallel), the speaker and the conversation. What cannot
 /// be started is left out.
 ///
@@ -409,10 +397,12 @@ pub async fn start(
         // The password store may ask the user to unlock it.
         tokio::task::spawn_blocking(move || route(&config, local)).await?
     };
+    let voice = Some(config.tts.voice.clone()).filter(|v| !v.is_empty());
     let tts_client = tts
         .as_ref()
-        .map(|server| tts_client(&config.tts, &server.url))
-        .transpose()?;
+        .map(|server| TtsClient::new(&server.url, voice))
+        .transpose()?
+        .map(|client| client.in_pieces(config.tts.backend.starts_with("qwen3-tts")));
     let voice = tts_client.clone().zip(speaker).map(|(tts, speaker)| Voice {
         tts,
         speaker: Arc::new(speaker),

@@ -14,8 +14,6 @@ use nudgeling_brain::{anthropic, gemini};
 use nudgeling_protocol::{FigureVoice, Language};
 use serde::{Deserialize, Serialize};
 
-use crate::kartoffel;
-
 /// Complete voice configuration.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -43,10 +41,6 @@ pub struct VoiceConfig {
     pub embedding: EmbeddingConfig,
     /// Text-to-speech server.
     pub tts: SpeechServerConfig,
-    /// Another voice instead of the one in `tts` as long as the figure speaks
-    /// German.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub german_voice: Option<GermanVoiceConfig>,
     /// Speech-to-text server.
     pub stt: SpeechServerConfig,
     /// Character.
@@ -278,67 +272,6 @@ impl SpeechServerConfig {
     }
 }
 
-/// A German voice that runs in the program, on the port and on the card of
-/// `tts`, so that only one of the two takes graphics memory.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default)]
-pub struct GermanVoiceConfig {
-    /// `false` = back to the voice in `tts`.
-    pub enabled: bool,
-    /// `--backend`: [`kartoffel::SYNTHETIC`] or [`kartoffel::NATURAL`].
-    pub backend: String,
-    /// Main model (`-m`).
-    pub model: String,
-    /// Codec model (`--codec-model`, SNAC).
-    pub codec_model: String,
-    /// One of [`kartoffel::speakers`]; empty = the first of them.
-    pub voice: String,
-}
-
-impl Default for GermanVoiceConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            backend: kartoffel::SYNTHETIC.into(),
-            model: String::new(),
-            codec_model: String::new(),
-            voice: String::new(),
-        }
-    }
-}
-
-impl GermanVoiceConfig {
-    /// The file that is not there, if any.
-    #[must_use]
-    pub fn lacks(&self) -> Option<&'static str> {
-        if !Path::new(&self.model).is_file() {
-            return Some("german_voice.model");
-        }
-        (!Path::new(&self.codec_model).is_file()).then_some("german_voice.codec_model")
-    }
-
-    /// The settings of `tts` with this voice. The server would refuse every
-    /// sentence of a speaker it does not know.
-    #[must_use]
-    pub fn instead_of(&self, tts: &SpeechServerConfig) -> SpeechServerConfig {
-        let speakers = kartoffel::speakers(&self.backend);
-        let known = speakers
-            .iter()
-            .find(|name| name.eq_ignore_ascii_case(self.voice.trim()));
-        if known.is_none() && !self.voice.is_empty() && !speakers.is_empty() {
-            tracing::warn!(voice = %self.voice, ?speakers, "unknown speaker, using the first one");
-        }
-        let voice = known.or(speakers.first());
-        SpeechServerConfig {
-            backend: self.backend.clone(),
-            model: self.model.clone(),
-            codec_model: self.codec_model.clone(),
-            voice: voice.map_or_else(|| self.voice.clone(), |&name| name.to_owned()),
-            ..tts.clone()
-        }
-    }
-}
-
 /// Who it is unless `voice.toml` says otherwise.
 const GERMAN_PERSONA: &str = "Du bist Nudgeling, ein kleiner, verspielter 3D-Begleiter, der auf \
     dem Desktop des Nutzers lebt. Du kannst Fenster schieben, schaust dem Mauszeiger nach und hast \
@@ -383,7 +316,6 @@ impl Default for VoiceConfig {
                 port: 47_831,
                 ..SpeechServerConfig::default()
             },
-            german_voice: None,
             stt: SpeechServerConfig {
                 port: 47_832,
                 ..SpeechServerConfig::default()
@@ -464,25 +396,6 @@ impl VoiceConfig {
             tracing::warn!(language = %self.language, "unknown language, using English");
             Language::En
         })
-    }
-
-    /// These settings for a figure that speaks `language`: with
-    /// [`Self::german_voice`] in the place of `tts` if that is wanted and
-    /// there. Looks for its files.
-    #[must_use]
-    pub fn speaking(mut self, language: Language) -> Self {
-        let Some(german) = self.german_voice.as_ref().filter(|voice| voice.enabled) else {
-            return self;
-        };
-        if language != Language::De {
-            return self;
-        }
-        if let Some(what) = german.lacks() {
-            tracing::warn!("{what} is no file, using the voice in [tts]");
-            return self;
-        }
-        self.tts = german.instead_of(&self.tts);
-        self
     }
 
     /// Loads the config, writing a template (with detected runtimes) if missing.
@@ -647,46 +560,6 @@ mod tests {
             config.remote_lacks(),
             Some("url and model of every remote.more")
         );
-    }
-
-    #[test]
-    fn german_has_a_voice_of_its_own_if_wanted() {
-        let file = std::env::current_exe().expect("a file");
-        let file = file.to_string_lossy();
-        let text = format!(
-            "[tts]\nserver = 'crispasr'\nmodel = 'qwen.gguf'\n\
-             [german_voice]\nmodel = '{file}'\ncodec_model = '{file}'\nvoice = 'emma'\n"
-        );
-        let config: VoiceConfig = toml::from_str(&text).expect("parse");
-        for language in Language::ALL.into_iter().filter(|l| *l != Language::De) {
-            assert_eq!(config.clone().speaking(language), config);
-        }
-        let german = config.clone().speaking(Language::De);
-        assert_eq!(german.tts.backend, kartoffel::SYNTHETIC);
-        assert_eq!(
-            (german.tts.voice.as_str(), &*german.tts.model),
-            ("Emma", &*file)
-        );
-        // The same program at the same place, so that updates reach it.
-        assert_eq!(german.tts.server, config.tts.server);
-        assert_eq!(german.tts.port, config.tts.port);
-        assert_eq!(german.tts.figure_voice(), None, "not one of the menu");
-
-        let change = |change: fn(&mut GermanVoiceConfig)| {
-            let mut config = config.clone();
-            change(config.german_voice.as_mut().expect("voice"));
-            config
-        };
-        let off = change(|voice| voice.enabled = false);
-        assert_eq!(off.clone().speaking(Language::De), off);
-        let missing = change(|voice| voice.codec_model = "nowhere.gguf".into());
-        assert_eq!(missing.clone().speaking(Language::De), missing);
-        let natural = change(|voice| {
-            voice.backend = kartoffel::NATURAL.into();
-            voice.voice = "Anne".into();
-        });
-        let speaks = natural.speaking(Language::De).tts.voice;
-        assert_eq!(speaks, "Sophie", "Anne is not in that model");
     }
 
     #[test]

@@ -162,39 +162,6 @@ optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model). If OtakuSoul is 
 automatically. With a Vulkan build, `card = 1` in `[llm]`, `[tts]` and `[stt]` picks the graphics card
 (`llama-server --list-devices` and `crispasr --diagnostics` count them, each in its own order); without it the build decides.
 
-**Another German voice (experimental).** Qwen3-TTS has an accent in German. Kartoffel-Orpheus DE can speak instead of it while the
-figure speaks German; it runs in the same CrispASR. The setup assistant does not load it. Put these files into
-`%LOCALAPPDATA%\Nudgeling\models\tts` (any other folder works too):
-
-| File | Size | From |
-|---|---|---|
-| `kartoffel-orpheus-de-synthetic-q8_0.gguf`: 4 speakers, with emotions | 3.5 GB | [cstr/kartoffel-orpheus-3b-german-synthetic-GGUF](https://huggingface.co/cstr/kartoffel-orpheus-3b-german-synthetic-GGUF) |
-| `kartoffel-orpheus-de-natural-q8_0.gguf`: 19 speakers, no emotions | 3.5 GB | [cstr/kartoffel-orpheus-3b-german-natural-GGUF](https://huggingface.co/cstr/kartoffel-orpheus-3b-german-natural-GGUF) |
-| `snac-24khz.gguf`: needed by both | 26 MB | [cstr/snac-24khz-GGUF](https://huggingface.co/cstr/snac-24khz-GGUF) |
-
-One of the first two is enough. They are under the Llama 3.2 Community License, SNAC is under MIT. Then add this to `voice.toml` and leave `[tts]` as it is:
-
-```toml
-[german_voice]
-enabled = true                               # false = back to the voice in [tts]
-backend = "kartoffel-orpheus-de-synthetic"   # or "kartoffel-orpheus-de-natural"
-model = 'C:\Users\<you>\AppData\Local\Nudgeling\models\tts\kartoffel-orpheus-de-synthetic-q8_0.gguf'
-codec_model = 'C:\Users\<you>\AppData\Local\Nudgeling\models\tts\snac-24khz.gguf'
-voice = "Anne"
-```
-
-* Speakers of `synthetic`: Anne, Emma, Luca, Martin. Of `natural`: Sophie, Marie, Mia, Maria, Sophia, Lina, Lea, Jakob, Anton, Julian, Jan,
-  Alexander, Emil, Ben, Elias, Felix, Jonas, Noah, Maximilian.
-* It counts from the next start on, also after you changed the language of the figure in the menu. If a file is missing, the voice in `[tts]` speaks.
-* CrispASR keeps one speaker until it ends, so the menu offers no voices meanwhile, and visitors speak with the same one.
-* It makes a whole sentence before you hear it, while Qwen3-TTS begins earlier.
-
-To compare both, quit Nudgeling and run this; it writes three German sentences of each voice as WAV files and plays nothing:
-
-```powershell
-cargo run --release -p nudgeling-daemon --example german_voices -- C:/some/folder
-```
-
 **New versions** of both programs: once a week Nudgeling looks on GitHub, tells you what there is and how large it is, and only loads it
 after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Check" in the area System
 looks right away; the switch above it turns the look off. Programs you put somewhere else yourself are left alone.
