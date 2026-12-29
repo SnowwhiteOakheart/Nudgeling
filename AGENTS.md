@@ -66,6 +66,12 @@ from there (`Get-Process Nudgeling, nudgeling-stage`). If it is, you may end it 
 again after the build, also if the build failed. If it was not running, do not start it. This is the user's standing permission; it
 covers only Nudgeling itself, no other program.
 
+**Keep `daemon/target` from growing unbounded.** Cargo never deletes stale build hashes or old incremental sessions on its own, and
+Windows `.pdb` files add up quickly across many commits. Do not leave temporary logs or review folders in `daemon/target`, and run
+`cargo clean` in `daemon/` regularly (for example whenever `daemon/target` grows past ~30 GB, or after a longer series of
+`Cargo.toml`/`Cargo.lock` changes). If release/package caches should stay warm during active work, `cargo clean --profile dev` clears
+the largest part without touching `release` or `package`.
+
 Report honestly which of these you could not run.
 
 ## Rust conventions
