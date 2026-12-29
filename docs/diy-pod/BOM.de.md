@@ -1,90 +1,52 @@
-# Nudgeling Holo-Pod V1 (Raspberry Pi 5 Edition) — Stückliste & Druckanleitung
+# Nudgeling DIY Holo-Pod – Stückliste und Prüfplan
 
-Standalone-Hologrammzylinder im „AVA-Style“ (rundes Ø 160 mm Acrylrohr, 45°-Pepper’s-Ghost-Optik, Waveshare 5.5" AMOLED, Raspberry Pi 5 im Sockel). Kein Zweitmonitor am PC nötig — nur **ein USB-C-Stromkabel** nach außen (später problemlos per 27W-PD-Powerbank mobil nutzbar).
+[Konzept, Zeichnung und Druckdateien](README.md) · [Blender-Datei](Nudgeling-Pod.blend) · [Blickwinkel vergleichen](cad/previews/viewing_angles.jpg) · [English](BOM.md)
 
-**Außenmaße CAD-Prototyp V1:** Ø **186 mm** × **304 mm** Höhe (Acrylrohr sichtbar: 200 mm).
+**Blickwinkel am Schreibtisch.** In der Blender-Szene 01 ist Snowwhite bei 15° von rechts noch ganz zu sehen. Bei 25° verdeckt der Rahmen bereits einen Teil der Figur. Direkt von der Seite ist keine klare Figur erkennbar. Die Kamera steht 79 cm von der Mittelachse entfernt und 11,2 cm über der Tischplatte. Prüfe die Sicht von deinem Sitzplatz mit dem Smartphone. Szene 02 zeigt das Titelbild mit ausgebreiteten Flügeln. Bei dieser Größe wären die Flügel breiter als das Display.
 
----
+**Vor dem Kauf** zuerst die Spiegelung mit einem Smartphone ausprobieren. Der Pod ist ein ungebauter Entwurf. Für den Betrieb mit Nudgeling fehlt noch die Netzwerkverbindung zum PC. Die [digitalen Passproben](README.md#digital-fit-checks) verwenden vereinfachte Prüfkörper. Vor dem vollständigen Druck die tatsächlichen Teile vermessen.
 
-## 1. Stückliste (BOM)
+## Teile und Kosten
 
-| Bereich | Komponente | Spezifikation / Worauf achten | Ca.-Preis | Bezug (DE) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Display** | **Waveshare 5.5inch HDMI AMOLED** | **SKU `16103` (ohne Case!)**, 1080×1920, 140,4 × 74,8 mm, aktive Fläche 68,7 × 121,8 mm *(BerryBase Art.-Nr. 125186)* | ~120 € | BerryBase |
-| **Rechner** | **Raspberry Pi 5 (2 GB)** *(opt. 4 GB)* | **2 GB RAM** (~84 €) reicht für `nudgeling-stage` (Vulkan/V3DV); **4 GB** (~118–128 €) nur nötig, wenn direkt auf dem Pi kompiliert wird | ~84 € | BerryBase / Welectron |
-| **Kühlung** | **Raspberry Pi 5 Active Cooler** | Offizieller flacher PWM-Kühler (~17 mm Bauhöhe inkl. Pi) | ~6 € | BerryBase |
-| **Netzteil** | **Raspberry Pi 27W USB-C (5V/5A)** | **Wichtig:** Schaltet beim Pi 5 automatisch 1,6 A USB-Strombudget frei (statt 600 mA bei 3A-Netzteilen) | ~13 € | BerryBase |
-| **Speicher** | **microSD-Karte (32–64 GB, A2)** | z. B. SanDisk Extreme / Samsung PRO Plus | ~8–10 € | Amazon / lokal |
-| **Zylinder** | **Acrylglas-Rohr (PMMA XT, klar)** | **Ø 160 mm außen, 3 mm Wandstärke (ID 154 mm), Länge 220 mm** (je 10 mm in Sockel/Deckel versenkt) | ~18–25 € | Plattenzuschnitt24 / Acrylglas-Shop / Hbholzmaus |
-| **45°-Folie** | **Glasklare PETG-/Vivak-Folie** | **0,3–0,5 mm stark**, mind. A4-Bogen (Zuschnitt mit `09_foil_template.stl`, 151 × 213,5 mm) | ~3–5 € | Baumarkt / Modellbau / Amazon |
-| **Optik-Upgrade** *(empfohlen)* | **Einweg-Spiegelfolie (50/50 oder 70/30, neutral silber)** | Nass auf die **Display-zugewandte Seite** der PETG-Folie aufziehen → deutlich heller bei Raumlicht, kaum Doppelbild | ~10–15 € | Amazon |
-| **HDMI intern** | **FPC-Flachbandkabel Micro-HDMI → HDMI (90°)** | **15–20 cm** (z. B. BerryBase DIY-HDMI-System: 20 cm Flachband + 1× Micro-HDMI 90° + 1× Standard-HDMI 90°) | ~10–14 € | BerryBase / Amazon |
-| **Strom intern** | **90° USB-A auf Micro-USB-Kabel** | **15–20 cm**, abgewinkelt für den AMOLED-Power-Port *(Touch-Port bleibt frei)* | ~5 € | Amazon |
-| **Lautsprecher** | **Mini-USB-Lautsprecher (USB-A)** | Kompakte USB-Kapsel oder Mini-Soundbar (Plug-and-Play unter Linux, kein 5V-Brummen) | ~10–15 € | Amazon |
-| **Mikrofon** | **Mini-USB-Mikrofon (USB-A)** | Kompakte Kapsel + dünnes ~35–40 cm USB-Verlängerungskabel (für den Deckel) | ~8–10 € | Amazon |
-| **Kamera** | **Mini-USB-UVC-Kameramodul** | **OV2710** (stark bei wenig Licht) oder **OV5640**; bevorzugt schmale **Strip-Platine (~60×9 mm)** oder **32×32 mm**, ≥40 cm Kabel | ~15–22 € | Amazon / AliExpress |
-| **WLED-Licht** | **ESP32-C3 SuperMini + WS2812B 5V Streifen** | 1× ESP32-C3 SuperMini + **50 cm WS2812B (60 LED/m, 5V, IP30)** + 330 Ω Widerstand + 2× DuPont-Buchse-Kabel | ~10–12 € | BerryBase / Amazon |
-| **Mechanik** | **Schrauben, Einsätze & Füße** | **4× M2.5×4 mm** (AMOLED), **4× M2.5×6 mm** (Pi 5), **6× M2.5×8 mm + Muttern** (45°-Klemmrahmen), **14× M3×8 mm + M3-Schmelzmuttern** (Gehäuse), **4× Silikon-Füße (Ø 11–12 mm)** | ~8 € | Baumarkt / Bestand |
+Die Beträge sind Planwerte in Euro, keine aktuellen Händlerangebote. Für den ersten Optiktest genügen das Smartphone, eine klare Folie und eine dunkle Rückwand.
 
-**Gesamtbudget V1 (mit Pi 5 2 GB):** ca. **320–355 €**.
+| Teil | Auswahl für den Versuch | € |
+| --- | --- | ---: |
+| AMOLED | Waveshare 5,5 Zoll HDMI, SKU 16103 ohne Gehäuse, 1080 × 1920 im Hochformat | 120 |
+| Raspberry Pi 5 | 2 GB als Kalkulationsbasis. RAM-Bedarf und Bildrate sind offen. | 84 |
+| Kühlung | Raspberry Pi Active Cooler für Pi 5 | 6 |
+| Netzteil | Offizielles Raspberry Pi 27 W USB-C | 13 |
+| microSD | 32–64 GB, A2 | 8–10 |
+| Acrylrohr | PMMA XT klar, außen Ø 160 mm, innen Ø 154 mm, Länge 220 mm | 18–25 |
+| Reflektor | Klares PETG, A4, 0,3–0,5 mm | 3–5 |
+| Spiegelfolie | Optional, teilreflektierend und für PETG geeignet | 10–15 |
+| HDMI | Micro-HDMI auf HDMI, ca. 15–20 cm, Winkel und Biegeradius prüfen | 10–14 |
+| Displaystrom | USB-A auf Micro-USB, ca. 15–20 cm, Anschluss am Modul prüfen | 5 |
+| Lautsprecher | USB-Audio, Platz zwischen den Schienen ca. 65 × 36 mm | 10–15 |
+| Mikrofon | USB, Kabellänge am Weg bis zur Kappe messen | 8–10 |
+| Kamera | USB UVC, flache Platine, Objektiv hinter Ø 11 mm | 15–22 |
+| Licht | ESP32-C3 SuperMini und 50 cm WS2812B, 5 V, 60 LEDs/m | 10–12 |
+| Mechanik | Richtwert für Schrauben, Muttern und vier Füße Ø 11–12 mm | 8 |
 
----
+**Summe aller Zeilen 328–364 €**, ohne Spiegelfolie **318–349 €**. Filament, Versand, zusätzliche Stromversorgung, Schutzbeschaltung und Anpassungen kommen je nach Aufbau hinzu.
 
-## 2. Interne Verkabelung
+## Erst auf dem Tisch testen
 
-```text
-Außen (Sockel-Rückwand):
-  └─ 1× USB-C (5V/5A) direkt in Pi 5 (+ Pi-5-Power-Button durch Neben-Aussparung erreichbar)
+1. **Bild.** Micro-HDMI 0 mit dem HDMI-Eingang verbinden. Für den ersten Test das Display gemäß [Waveshare](https://www.waveshare.com/wiki/5.5inch_HDMI_AMOLED) über den Power-Eingang mit einem eigenen 5-V-/2-A-Netzteil versorgen. Touch bleibt frei. Die vier mittleren Befestigungen des offenen Moduls dürfen höchstens **M2,5 × 4 mm** aufnehmen. Längere Gewinde können das Panel beschädigen.
+2. **Last.** Den Pi über USB-C versorgen und den Kühler an FAN anschließen. Lautsprecher, Mikrofon und Kamera einzeln per USB ergänzen. Bei erkanntem 5-V-/5-A-Netzteil teilen sich laut [Raspberry Pi](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html) alle USB-Ports und der Lüfter **1,6 A**. Bei 5 V und 3 A sind es standardmäßig 600 mA. Waveshare nennt bei 5 V rund 250 mA für Schwarz und 650 mA für Weiß. Am Pi blieben bei Weiß rechnerisch 950 mA für Lüfter und übrige Geräte. Vor einer gemeinsamen Versorgung auch einzelne Portgrenzen, Anlaufströme und Lastspitzen prüfen.
+3. **Licht separat erproben.** Für Controller und Streifen eine passend abgesicherte 5-V-Versorgung mit geeigneten Leitungen verwenden. Masse von Controller und Streifen verbinden, das Datensignal über einen geeigneten 3,3-V-auf-5-V-Pegelwandler an DIN führen. Keine 5-V-Rückspeisung zum Pi. Die [WLED-Helligkeitsbegrenzung](https://kno.wled.ge/basics/faq/) von beispielsweise 500 mA ersetzt keine Sicherung. 30 LEDs ergeben 50 cm. Bei 87 mm Radius misst ein Vollkreis etwa 54,7 cm. Die Unterbrechung hinten und die 11 mm hohe Nut beim Zuschnitt berücksichtigen.
+4. **Dauerlauf.** Weißbild, Kamera, Audio und Lüfter gemeinsam testen. Strom, Temperatur, Unterspannungswarnungen und USB-Aussetzer prüfen. Nach dem Einbau mit geschlossenem Gehäuse wiederholen. Bei fehlender Reserve das Display separat versorgen.
 
-Raspberry Pi 5 (untere Sockel-Etage, 85 × 56 mm, Bohrraster 58 × 49 mm):
-  ├─ Micro-HDMI 0 ──[90° FPC 20 cm]──▶ Waveshare 5.5" AMOLED (obere Etage, 75,6 × 141,2 mm Tasche)
-  ├─ USB-A #1     ──[90° Micro-USB]──▶ Waveshare AMOLED Power (Touch bleibt offen)
-  ├─ USB-A #2     ───────────────────▶ Mini-USB-Lautsprecher (vordere Cradle, Schallschlitze -Y)
-  ├─ USB-A #3     ──[Kabelkanal 18×10]▶ Mini-USB-Mikrofon (Deckel, 3× Ø 2,6 mm Öffnungen vorn rechts)
-  ├─ USB-A #4     ──[Kabelkanal 18×10]▶ Mini-USB-UVC-Kamera (Deckel, Ø 11 mm Öffnung + Privacy-Shutter)
-  └─ GPIO Pin 4 (5V) & Pin 6 (GND) ──▶ ESP32-C3 SuperMini + WS2812B-Streifen (Sockel-LED-Nut)
-```
+## Passproben und Montage
 
-> **Hinweis zum WLED-Strom:** Der 50 cm Streifen (30 LEDs) wird direkt über GPIO Pin 4/6 (5V) gespeist. In der WLED-Weboberfläche den **Automatic Brightness Limiter auf 500 mA** setzen — dann bleibt das Netzteil/USB-System kühl und stabil.
+1. **Sockel.** Den Pi mit Bauteilen nach oben, USB-A nach links und USB-C nach hinten einsetzen. [Bohrbild](https://pip-assets.raspberrypi.com/categories/892-raspberry-pi-5/documents/RP-008347-DS-1-raspberry-pi-5-mechanical-drawing.pdf) 58 × 49 mm. Das Stromkabel beim Zusammenbau durch die 23 × 18 mm große Öffnung führen. Die Buchse liegt im Sockel, der Taster ist nur innen zugänglich. Stecker am 16 × 11 mm großen Prüfquerschnitt messen.
+2. **Display.** Das Deckglas misst laut [Maßzeichnung](https://files.waveshare.com/wiki/5.5inch%20HDMI%20AMOLED/5_5inch-hdmi-amoled.pdf) 140,40 × 74,76 mm. In der 141,2 × 75,6 mm großen Tasche bleiben seitlich je rund 0,4 mm. Platine, Stecker und Blende trocken einpassen. Das Glas darf nicht unter Druck stehen.
+3. **Spiegelung.** Nur die Außenellipse der Schablone (151 × 213,5 mm) und sechs Löcher (Ø 2,8 mm) übertragen. Die Mitte bleibt geschlossen. Zuerst klares PETG testen, hohe Kante nach vorn. Optional eine Folienprobe auf der Displayseite nach Herstellerangabe anbringen. Mit Schrift auf Schwarz Ausrichtung und Doppelkonturen prüfen. Der nominelle Spalt von 0,59 mm kann Spiel lassen. Sechs M2,5 × 8 mit flachen Muttern zunächst lose ansetzen. Die geprüfte Hüllform für Kopf und Mutter hat Ø 5,8 mm und je 2,7 mm Höhe. Die Gewindelänge an der realen Folienstärke und Mutter prüfen, bei Bedarf anpassen.
+4. **Rückwand und Kappe.** Das Rohr steckt oben und unten je 10 mm tief. Vor der Montage beide Kabel samt Steckern durch den 18 × 10 mm großen Kanal führen. Den Schieber vor dem Aufsetzen des Deckels von oben einschieben. Den gesamten Weg von 16 mm testen, das kleinste modellierte Spiel zur Kappe beträgt 0,2 mm. Mikrofonöffnungen, Kamerabild und vollständige Abdeckung durch den Schieber prüfen. Der Innenraum über dem Kappenboden ist nur 17 mm hoch.
+5. **Befestigung.** Die Kernlöcher auf Ø 2,5 mm nacharbeiten und M3 schneiden. Sechs M3 × 8 für den Boden, vier M3 × 14 durch die 8 mm starken Rückwandlaschen und vier M3 × 10 für den Deckel vorsehen. Flache Köpfe für die zylindrischen Senkungen wählen. Die vier Pi-Stützen auf Ø 2,05 mm nacharbeiten, M2,5 schneiden und M2,5 × 6 probieren. An einem Probedruck Gewindehalt und Einschraubtiefe prüfen. Keine Schmelzeinsätze in diese Kernlöcher drücken.
 
----
+## Druckversuch
 
-## 3. CAD-Dateien & Druckeinstellungen (Bambu Lab H2C)
+Die [3MF](cad/pod_v1_assembly.3mf) enthält zehn Teile in Montageposition. Im Slicer trennen, ausrichten und auf mehrere Platten verteilen. Die [Schablone](cad/stl/09_foil_template.stl) separat bei 100 % drucken. Zuerst kurze Probestücke für Rohrnut, Displaytasche, Schieber und Schraubaufnahmen drucken.
 
-Die Dateien liegen unter [`cad/`](cad/):
-
-* [`cad/pod_v1.sculta`](cad/pod_v1.sculta) — parametrische Quelle (Sculta-Pipe, in mm)
-* [`cad/pod_v1_assembly.3mf`](cad/pod_v1_assembly.3mf) — komplettes 10-teiliges Druck-Assembly (Bambu Studio)
-* [`cad/pod_v1_assembly.step`](cad/pod_v1_assembly.step) — STEP-Austauschdatei
-* [`cad/previews/`](cad/previews/) — Vorschau-Renderings & [`blueprint.svg`](cad/previews/blueprint.svg)
-
-| Datei (`cad/stl/`) | Material (Empfehlung) | Schichthöhe | Infill | Stützen | Hinweise |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `01_base_bottom.stl` | PLA Matte Schwarz/Anthrazit | 0,20 mm | 20 % Gyroid | Nein | Flach mit Senkungen auf dem Bett |
-| `02_base_shell.stl` | PLA Matte Schwarz | 0,20 mm | 15 % Gyroid | Ja (nur Überhänge der Port-Aussparung prüfen) | 3 Wandlinien; enthält 6× M3-Bosses unten + 2× M3 oben |
-| `03_led_diffuser.stl` | PLA Weiß / Transluzent | 0,16 mm | 100 % | Nein | Dünnwandiger Ring (1,8 mm) für weiches LED-Licht |
-| `04_display_mask.stl` | PLA Matte Schwarz | 0,16 mm | 20 % | Nein | Reduziert Streulicht auf den Display-Rändern |
-| `05_rear_spine.stl` | PLA Matte Schwarz | 0,20 mm | 20 % | Nein | Stehend drucken (200 mm hoch, passt locker auf H2C), 18×10 mm Kabelkanal fasst USB-A-Stecker |
-| `06_mirror_frame_lower.stl` | PLA Matte Schwarz | 0,16 mm | 25 % | Ja (Tree) | Display-seitiger Klemmring **mit 2 Stützfüßen** |
-| `07_mirror_frame_upper.stl` | PLA Matte Schwarz | 0,16 mm | 25 % | Ja (Tree) | Rückseitiger Klemmring (ohne Füße) |
-| `08_top_cap.stl` | PLA Matte Schwarz | 0,20 mm | 15 % | Ja (minimal für Shutter-Nut) | Enthält Lichtfalle, Kamera- & Mikrofonfach |
-| `08b_privacy_shutter.stl` | PLA Akzentfarbe (z. B. Orange/Coral) | 0,16 mm | 100 % | Nein | Schieber vor dem Einsetzen kurz auf Leichtgängigkeit testen |
-| `08c_top_lid.stl` | PLA Matte Schwarz/Anthrazit | 0,20 mm | 20 % | Nein | Mit Oberseite nach unten oder normal drucken |
-| `09_foil_template.stl` | Rest-PLA (beliebig) | 0,20 mm | 100 % | Nein | 1:1 Schnittschablone (151 × 213,5 mm) inkl. 6× M2.5-Ankörnung |
-
----
-
-## 4. Kritische Aufbau-Warnungen
-
-1. **Waveshare-Schrauben max. M2.5 × 4 mm!**
-   Längere Schrauben drücken von hinten gegen das Panel und **zerstören das AMOLED-Glas**. Das Display liegt im Prototyp V1 spannungsfrei in seiner `75,6 × 141,2 mm` Tasche und wird von oben sanft durch `04_display_mask` eingerahmt.
-2. **Reihenfolge der 45°-Folie & Spiegelfolie:**
-   * Folie mit `09_foil_template.stl` zuschneiden und die 6× Ø 2,6 mm Löcher markieren/stechen.
-   * Falls eine **Einweg-Spiegelfolie** genutzt wird: glatt und blasenfrei (Nassverklebung mit Spüliwasser + Rakel) auf die **untere / Display-zugewandte Seite** aufziehen — so entsteht kein Doppelbild.
-   * Zwischen `06_mirror_frame_lower` und `07_mirror_frame_upper` (0,59 mm Klemmschlitz) klemmen und mit M2.5×8 mm + Muttern leicht anziehen.
-3. **Kabel zuerst durch `05_rear_spine`:**
-   Kamera- und Mikrofon-USB-Stecker **vor** dem Verschrauben von `08_top_cap` durch den 18×10 mm Kanal in der Rückwand ziehen.
-4. **Pi 5 Stromversorgung:**
-   Nur ein echtes **5V/5A (27W) USB-C-PD-Netzteil** (oder entsprechende Powerbank) garantiert stabilen Betrieb aller 4 USB-Ports plus Display.
-5. **Optik-Trockentest vor dem Software-Port:**
-   Nach dem Zusammenbau zuerst auf dem Pi ein rein schwarzes (`#000000`) Testbild/Video mit vertikal gespiegeltem Motiv (`flip_y`) anzeigen und Helligkeit, Blickwinkel sowie Reflexion prüfen — danach geht es an den Remote-Stage-Modus in Nudgeling.
+Als Ausgangspunkt für FDM eignen sich drei Wandlinien, 0,20 mm Schichthöhe und 15–20 % Füllung für die Gehäuseteile. Für Blende, Rahmen, Schieber und Diffusor 0,16 mm versuchen. Den Diffusor transluzent, die optischen Flächen mattschwarz drucken. Stützen besonders an Rahmenfüßen, Sockeldecke und Kappe in der Schichtvorschau prüfen. Für die stehende Rückwand 200 mm Bauhöhe einplanen. Das endgültige Material nach dem Wärmetest wählen.
