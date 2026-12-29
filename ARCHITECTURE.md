@@ -859,7 +859,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   hour, so `take_late` speaks up once a night only if that is unusual (silent in quiet hours). `Rivalry` counts lost games in a row; from
   three on it wants a rematch on a later day. All of it stands in the context of the model; without the words of a language it stays silent.
 * **Pastimes** (`pastimes.rs`): reads, drinks tea, watches television, fishes from the edge of a window, for minutes. One table says which need each one
-  is for, how long it takes and what it says. Anything else it is asked for ends them.
+  is for, how long it takes and what it says. Tea, television and cards need the floor: it leaves
+  its window for them. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.
   The stage plays it (`bedtime.rs`): walks off the nearer edge, comes back pushing a bed into the lower corner there, hops in,
   pulls the blanket up, z Z z. Below the blanket the figure is not drawn, so clothes cannot stick out. After 20 s the picture fades within a minute to a tenth; the pointer on the bed brings it back.

@@ -199,8 +199,11 @@ impl Pastimes {
                 side: None,
             })
         });
-        if matches!(activity, Activity::Television | Activity::Cards) {
-            // The sofa stands on the floor.
+        if matches!(
+            activity,
+            Activity::Television | Activity::Cards | Activity::Tea
+        ) {
+            // The sofa and the tea table stand on the floor.
             self.percher.leave();
         }
         let mut begun = Some(Instant::now());
@@ -348,7 +351,9 @@ impl Pastimes {
             }
             return None;
         };
-        if pastime.needs_window && !self.percher.is_sitting() {
+        // The user may have put it onto a window with its tea.
+        let has_wrong_seat = current.activity == Activity::Tea && self.percher.is_sitting();
+        if has_wrong_seat || pastime.needs_window && !self.percher.is_sitting() {
             self.stop();
             return None;
         }
@@ -561,6 +566,60 @@ mod tests {
         assert_eq!(fish(&pastimes), None);
         assert_eq!(pastimes.doing(), None);
         assert_eq!(count(kind.expect("a kind")), 1, "not twice");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn has_its_tea_only_on_the_floor() {
+        let desktop = Arc::new(MockDesktop::new());
+        let screen = nudgeling_protocol::ScreenRect::new(0, 0, 1920, 1080);
+        let window = nudgeling_protocol::WindowId(1);
+        desktop.insert_window(nudgeling_desktop::WindowInfo {
+            id: window,
+            title: "w".into(),
+            app_id: "test".into(),
+            process_id: 1,
+            rect: nudgeling_protocol::ScreenRect::new(300, 500, 1000, 500),
+            is_maximized: false,
+            is_foreground: true,
+        });
+        let hub = StageHub::new();
+        hub.has_stage_for_test();
+        let companion = life::load_companion(None, Temperament::Curious, 1);
+        let percher = Percher::new(desktop, hub.clone());
+        percher.stage_connected(screen, vec![screen]);
+        let pastimes = Pastimes::new(hub, companion, percher.clone());
+        let minute = Duration::from_secs(60);
+        let sits = || {
+            percher.sit(Some(window), 0.5, minute * 9).expect("sits");
+            percher.stage_seated(Some(window));
+            assert!(percher.has_arrived());
+        };
+        sits();
+        let mut stage = pastimes.hub.subscribe_commands();
+        pastimes.start(Activity::Read, minute).expect("starts");
+        assert!(percher.has_arrived(), "a book needs no table");
+        pastimes.start(Activity::Tea, minute).expect("starts");
+        assert!(!percher.is_sitting());
+        let sent: Vec<_> = std::iter::from_fn(|| stage.try_recv().ok()).collect();
+        let gets_down = sent
+            .iter()
+            .position(|m| matches!(m, DaemonToStage::LeaveSeat { .. }));
+        let drinks = sent.iter().position(|m| {
+            matches!(
+                m,
+                DaemonToStage::StartActivity {
+                    activity: Activity::Tea,
+                    ..
+                }
+            )
+        });
+        assert!(gets_down.is_some() && gets_down < drinks, "{sent:?}");
+        assert_eq!(pastimes.tick(), None);
+        assert_eq!(pastimes.doing(), Some(Activity::Tea));
+        // Put onto the window meanwhile.
+        sits();
+        assert_eq!(pastimes.tick(), None);
+        assert_eq!(pastimes.doing(), None);
     }
 
     #[tokio::test]

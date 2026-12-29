@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Fixed
 
 - Your companion now also takes PDF, Word, PowerPoint and OpenDocument files that you drop onto it: it tells you what they are about, puts the text onto the notepad or makes tasks of it. If there is no text in it, as in a scan, it says so.
+- Your companion no longer drinks its tea at a table that hangs in front of a window. It gets down to the taskbar for it, and puts the tea away if you set it onto a window.
 
 ## [0.11.1] - 2026-12-29
 

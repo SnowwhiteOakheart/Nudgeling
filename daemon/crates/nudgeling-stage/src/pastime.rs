@@ -332,7 +332,13 @@ impl Pastime {
             }
         }
         let on_window = c.seated_on().is_some() && !c.is_walking() && c.is_at_rest();
-        let has_time = c.visible && !is_blocked && (on_window || c.is_free() && !c.is_walking());
+        // There is no floor for the table up there.
+        let has_place = if on_window {
+            self.doing != Some(Activity::Tea)
+        } else {
+            c.is_free() && !c.is_walking()
+        };
+        let has_time = c.visible && !is_blocked && has_place;
         let active = self.doing.filter(|_| has_time);
         if active.is_some() && !on_window {
             if !self.is_sitting {
@@ -1737,6 +1743,29 @@ mod tests {
         c.let_go();
         play(&mut p, &mut c, 6.0);
         assert_eq!(seen.borrow().state, BodyState::Sit);
+        assert!(p.props().len() > armchair(Vec3::ZERO, 1., &c).len());
+    }
+
+    #[test]
+    fn sets_no_table_on_a_window() {
+        let (mut c, _) = controller_and_rig();
+        let mut p = Pastime::default();
+        c.sit_on(
+            nudgeling_protocol::WindowId(7),
+            c.anchor - Vec2::Y * 300.0,
+            false,
+        );
+        run(&mut c, 12.0);
+        assert!(c.is_at_rest());
+        p.start(Activity::Read, None, &mut c);
+        play(&mut p, &mut c, 2.0);
+        assert!(!p.props().is_empty(), "a book is fine");
+        p.start(Activity::Tea, None, &mut c);
+        play(&mut p, &mut c, 3.0);
+        assert!(c.is_at_rest() && p.props().is_empty());
+        // Down on the floor it goes on.
+        c.leave_seat();
+        play(&mut p, &mut c, 8.0);
         assert!(p.props().len() > armchair(Vec3::ZERO, 1., &c).len());
     }
 
