@@ -813,6 +813,37 @@ fn loses_its_balance_on_one_leg() {
 }
 
 #[test]
+fn raises_its_arms_while_it_stands_on_one_leg() {
+    use nudgeling_protocol::OneLeg::{Down, Stands};
+    let (mut c, seen) = controller_and_rig();
+    // As the daemon says it: one right after the other.
+    c.play(Gesture::RaiseLeftLeg);
+    c.play(Gesture::RaiseRightArm);
+    run(&mut c, 2.0);
+    assert_eq!(seen.borrow().gesture, Gesture::RaiseLeftLegRightArm.name());
+    // Asked for the other one later, the leg stays up.
+    c.play(Gesture::RaiseLeftArm);
+    run(&mut c, 1.0);
+    assert_eq!(seen.borrow().gesture, Gesture::RaiseLeftLegArms.name());
+    assert!(c.gesture_time() > 2.9);
+    assert_eq!(c.take_events(), [Event::OneLeg(Stands)]);
+    c.lower_leg();
+    run(&mut c, 1.5);
+    assert_eq!(c.take_events(), [Event::OneLeg(Down)]);
+    assert!(!c.is_gesturing());
+    // The arms first.
+    c.play(Gesture::RaiseArms);
+    run(&mut c, 1.0);
+    c.play(Gesture::RaiseRightLeg);
+    run(&mut c, 1.0);
+    assert_eq!(seen.borrow().gesture, Gesture::RaiseRightLegArms.name());
+    // Anything else ends it.
+    c.play(Gesture::Wave);
+    run(&mut c, 0.5);
+    assert_eq!(seen.borrow().gesture, Gesture::Wave.name());
+}
+
+#[test]
 fn moves_its_lips() {
     let (mut c, seen) = controller_and_rig();
     let frame = |start_ms, viseme| VisemeFrame {

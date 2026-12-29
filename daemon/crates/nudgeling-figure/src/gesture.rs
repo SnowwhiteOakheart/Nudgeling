@@ -83,6 +83,12 @@ gestures! {
     Shelter "shelter" 5.4,
     RaiseRightLeg "raise_right_leg" 24.0,
     RaiseLeftLeg "raise_left_leg" 24.0,
+    RaiseRightLegRightArm "raise_right_leg_right_arm" 24.0,
+    RaiseRightLegLeftArm "raise_right_leg_left_arm" 24.0,
+    RaiseRightLegArms "raise_right_leg_arms" 24.0,
+    RaiseLeftLegRightArm "raise_left_leg_right_arm" 24.0,
+    RaiseLeftLegLeftArm "raise_left_leg_left_arm" 24.0,
+    RaiseLeftLegArms "raise_left_leg_arms" 24.0,
     PushUps "push_ups" 7.6,
     ShowBack "show_back" 30.0,
     FaceUser "face_user" 1.2,
@@ -211,8 +217,6 @@ impl Gesture {
                 | Self::Jump
                 | Self::JumpUp
                 | Self::TurnAround
-                | Self::RaiseRightLeg
-                | Self::RaiseLeftLeg
                 | Self::PushUps
                 | Self::ShowBack
                 | Self::TurnLeft
@@ -233,7 +237,7 @@ impl Gesture {
                 | Self::TouchKnees
                 | Self::CatchBreath
                 | Self::Shoes
-        )
+        ) || self.is_on_one_leg()
     }
 
     /// How much of its breath a second of it takes from an untrained figure.
@@ -307,8 +311,6 @@ impl Gesture {
                 | Self::Shiver
                 | Self::Fan
                 | Self::Shelter
-                | Self::RaiseRightLeg
-                | Self::RaiseLeftLeg
                 | Self::ShowBack
                 | Self::FaceUser
                 | Self::TiltHeadLeft
@@ -334,6 +336,7 @@ impl Gesture {
                 | Self::ThumbsUp
                 | Self::Victory
         ) || self.touches_itself()
+            || self.is_on_one_leg()
     }
 
     /// Meant for whoever it is with: the user, or a friend it looks at.
@@ -369,11 +372,67 @@ impl Gesture {
         )
     }
 
+    /// Holds this arm up, maybe with a leg.
+    #[must_use]
+    pub const fn raises_arm(self, is_left: bool) -> bool {
+        match self {
+            Self::RaiseArms | Self::RaiseRightLegArms | Self::RaiseLeftLegArms => true,
+            Self::RaiseLeftArm | Self::RaiseRightLegLeftArm | Self::RaiseLeftLegLeftArm => is_left,
+            Self::RaiseRightArm | Self::RaiseRightLegRightArm | Self::RaiseLeftLegRightArm => {
+                !is_left
+            }
+            _ => false,
+        }
+    }
+
     const fn raises_arms(self) -> bool {
-        matches!(
-            self,
-            Self::RaiseRightArm | Self::RaiseLeftArm | Self::RaiseArms
-        )
+        self.raises_arm(true) || self.raises_arm(false)
+    }
+
+    /// The leg it holds up: `true` the left one.
+    #[must_use]
+    pub const fn raised_leg(self) -> Option<bool> {
+        match self {
+            Self::RaiseRightLeg
+            | Self::RaiseRightLegRightArm
+            | Self::RaiseRightLegLeftArm
+            | Self::RaiseRightLegArms => Some(false),
+            Self::RaiseLeftLeg
+            | Self::RaiseLeftLegRightArm
+            | Self::RaiseLeftLegLeftArm
+            | Self::RaiseLeftLegArms => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Both at once, if one of them raises a leg and the other one arms.
+    /// `next` comes later: its leg counts.
+    #[must_use]
+    pub const fn together_with(self, next: Self) -> Option<Self> {
+        let leg = match (self.raised_leg(), next.raised_leg()) {
+            (_, Some(leg)) if self.raises_arms() => leg,
+            (Some(leg), None) if next.raises_arms() => leg,
+            _ => return None,
+        };
+        let left = self.raises_arm(true) || next.raises_arm(true);
+        let right = self.raises_arm(false) || next.raises_arm(false);
+        Some(match (leg, left, right) {
+            (false, true, true) => Self::RaiseRightLegArms,
+            (false, true, false) => Self::RaiseRightLegLeftArm,
+            (false, false, _) => Self::RaiseRightLegRightArm,
+            (true, true, true) => Self::RaiseLeftLegArms,
+            (true, true, false) => Self::RaiseLeftLegLeftArm,
+            (true, false, _) => Self::RaiseLeftLegRightArm,
+        })
+    }
+
+    /// This shoulder goes up as well, see [`Self::shoulder_lift`].
+    pub(crate) const fn lifts_shoulder(self, is_left: bool) -> bool {
+        if self.raises_arms() {
+            self.raises_arm(is_left)
+        } else {
+            self.uses_hand(is_left)
+        }
     }
 
     /// Poses with the elbows out to the sides instead of down and back.
@@ -524,7 +583,7 @@ impl Gesture {
     /// Stands on one leg until it may put the other one down.
     #[must_use]
     pub const fn is_on_one_leg(self) -> bool {
-        matches!(self, Self::RaiseRightLeg | Self::RaiseLeftLeg)
+        self.raised_leg().is_some()
     }
 
     /// How hard it is to keep the balance, 0..1.
@@ -548,12 +607,7 @@ impl Gesture {
     /// How far a leg is raised to the side, radians.
     #[must_use]
     pub fn leg_lift(self, is_left: bool, t: f32) -> f32 {
-        let lifts = match self {
-            Self::RaiseLeftLeg => is_left,
-            Self::RaiseRightLeg => !is_left,
-            _ => false,
-        };
-        if lifts {
+        if self.raised_leg() == Some(is_left) {
             let sinks = 1.0 - self.struggle(t) * (0.2 + 0.12 * (t * 4.1).sin());
             LEG_UP * sinks * smoothstep(0.1, 1.0, t) * smoothstep(0.1, 1.0, self.duration() - t)
         } else {
@@ -629,18 +683,24 @@ impl Gesture {
         smoothstep(0.0, ARM_SWING_S, t) * smoothstep(0.0, ARM_SWING_S, self.duration() - t)
     }
 
+    /// How high it holds a raised arm; on one leg it wavers when that gets hard.
+    fn raised_angle(self, t: f32) -> f32 {
+        let wavers = 0.22 * self.struggle(t) * (t * 6.4).sin();
+        lerp(ARM_DOWN, ARM_UP - wavers.abs(), self.arm_swing(t))
+    }
+
     /// Where the fingers and the palm point; `None` = the hand stays as the arm holds it.
     #[must_use]
     pub fn hand_aim(self, is_left: bool, t: f32) -> Option<(Vec3, Vec3)> {
         let out = side(is_left);
+        if self.raises_arm(is_left) {
+            let angle = self.raised_angle(t);
+            return Some((
+                Vec3::new(out * angle.cos(), angle.sin(), 0.0),
+                Vec3::new(-out * 0.2, -0.2, 1.0),
+            ));
+        }
         match self {
-            Self::RaiseRightArm | Self::RaiseLeftArm | Self::RaiseArms => {
-                let angle = lerp(ARM_DOWN, ARM_UP, self.arm_swing(t));
-                Some((
-                    Vec3::new(out * angle.cos(), angle.sin(), 0.0),
-                    Vec3::new(-out * 0.2, -0.2, 1.0),
-                ))
-            }
             Self::JumpUp => {
                 let angle = lerp(ARM_DOWN, ARM_REACHES, Self::reaches_up(t));
                 Some((
@@ -739,6 +799,9 @@ impl Gesture {
         if let Some(held) = self.holds(t) {
             return head + (LIPS + held.wrist()) * height;
         }
+        if self.raises_arm(is_left) {
+            return swung(out, self.raised_angle(t), head, height);
+        }
         match self {
             Self::Wave => from_head(out * (0.2 + 0.04 * (t * TAU * 2.2).sin()), 0.09, 0.06),
             Self::Stretch => from_head(out * 0.06, 0.24, 0.0),
@@ -767,9 +830,6 @@ impl Gesture {
             Self::Bow => {
                 let bent = bow_bend(t);
                 from_hips(-0.025, 0.21 - 0.05 * bent, 0.09 + 0.08 * bent)
-            }
-            Self::RaiseRightArm | Self::RaiseLeftArm | Self::RaiseArms => {
-                swung(out, lerp(ARM_DOWN, ARM_UP, self.arm_swing(t)), head, height)
             }
             Self::PointLeft | Self::PointRight => {
                 swung(out, lerp(ARM_DOWN, 0.02, self.arm_swing(t)), head, height)
@@ -815,7 +875,7 @@ impl Gesture {
                 from_head(out * 0.07, 0.15, 0.03).lerp(then, self.umbrella(t))
             }
             // For balance; they row when it gets hard.
-            Self::RaiseRightLeg | Self::RaiseLeftLeg => {
+            _ if self.is_on_one_leg() => {
                 let rows = self.struggle(t) * (t * 6.4 + out).sin();
                 from_hips(out * 0.26, 0.14 + 0.09 * rows, 0.04 + 0.05 * rows)
             }
@@ -1186,6 +1246,39 @@ mod tests {
         }
         assert!(G::Shelter.umbrella(0.8) == 0.0 && G::Shelter.umbrella(3.0) > 0.99);
         assert!(G::Shelter.umbrella(5.35) == 0.0 && G::Fan.umbrella(2.0) == 0.0);
+    }
+
+    #[test]
+    fn raises_a_leg_and_arms_at_once() {
+        for (leg, is_left) in [(G::RaiseRightLeg, false), (G::RaiseLeftLeg, true)] {
+            for arms in [G::RaiseRightArm, G::RaiseLeftArm, G::RaiseArms] {
+                let both = leg.together_with(arms).expect("goes together");
+                assert_eq!(arms.together_with(leg), Some(both));
+                assert_eq!(both.raised_leg(), Some(is_left));
+                assert!(both.is_on_one_leg() && both.is_standing_only() && both.faces_user());
+                assert_eq!(both.duration(), leg.duration());
+                assert!(both.leg_lift(is_left, 1.9) > 0.8 && both.leg_lift(!is_left, 1.9) == 0.0);
+                for hand in [true, false] {
+                    assert_eq!(both.raises_arm(hand), arms.raises_arm(hand));
+                    let at = both.hand_target(hand, 1.9, HEAD, HIPS, 1.6);
+                    // The other one keeps the balance.
+                    assert_eq!(at.y > HEAD.y + 0.3, arms.raises_arm(hand), "{both:?}: {at}");
+                    assert!(both.uses_hand(hand));
+                }
+            }
+        }
+        let one = G::RaiseLeftLegLeftArm;
+        assert_eq!(
+            one.together_with(G::RaiseRightArm),
+            Some(G::RaiseLeftLegArms)
+        );
+        assert_eq!(
+            one.together_with(G::RaiseRightLeg),
+            Some(G::RaiseRightLegLeftArm)
+        );
+        assert_eq!(G::RaiseLeftLeg.together_with(G::RaiseRightLeg), None);
+        assert_eq!(G::RaiseLeftLeg.together_with(G::Wave), None);
+        assert_eq!(G::RaiseLeftArm.together_with(G::RaiseRightArm), None);
     }
 
     #[test]

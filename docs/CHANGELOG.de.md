@@ -5,6 +5,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Added
+
+- Deine Figur kann ein Bein und einen oder beide Arme gleichzeitig heben. Sag „Heb das linke Bein und beide Arme“ oder bitte sie um die Arme, während sie schon auf einem Bein steht.
+
 ### Fixed
 
 - Deine Figur nimmt jetzt auch PDF-, Word-, PowerPoint- und OpenDocument-Dateien an, die du auf sie ziehst: Sie sagt dir, worum es darin geht, schreibt den Text auf den Notizblock oder macht Aufgaben daraus. Steht kein Text darin, wie bei einem Scan, sagt sie dir das.

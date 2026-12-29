@@ -301,7 +301,7 @@ impl Ik {
         let lift = gesture.shoulder_lift(self.gesture_time);
         let (up, ahead) = gesture.shoulder_round(self.gesture_time);
         for (is_left, bone) in [(true, B::LeftShoulder), (false, B::RightShoulder)] {
-            if lift >= 0.001 && gesture.uses_hand(is_left) {
+            if lift >= 0.001 && gesture.lifts_shoulder(is_left) {
                 skeleton.rotate_bone(bone, ROLL, lift * side(is_left));
             }
             skeleton.rotate_bone(bone, ROLL, up * side(is_left));

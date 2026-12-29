@@ -256,6 +256,23 @@ impl Controller {
             self.gesture.time = self.gesture.time.max(turns_back);
             return;
         }
+        let both = (self.gesture.motion).and_then(|now| now.together_with(motion));
+        if let Some(both) = both.filter(|_| self.perch.state == Perch::None) {
+            let stands = self.gesture.motion.is_some_and(Gesture::is_on_one_leg);
+            let puts_down = self.gesture.time >= self.gesture.length - LEG_DOWN_S;
+            if stands && !puts_down {
+                // It goes on standing there and only moves its arms, or the
+                // other leg comes up after a moment.
+                let is_same_leg =
+                    self.gesture.motion.and_then(Gesture::raised_leg) == both.raised_leg();
+                self.gesture.motion = Some(both);
+                if !is_same_leg {
+                    self.gesture.time = 0.0;
+                }
+                return;
+            }
+            motion = both;
+        }
         self.stop_gesture();
         if self.perch.state == Perch::None {
             let before = self.gesture.stance;
@@ -596,7 +613,7 @@ impl Controller {
             }
             if passes(FALLS_S) && time < self.gesture.length - LEG_DOWN_S {
                 // To the side of the leg in the air.
-                let side = if motion == Gesture::RaiseLeftLeg {
+                let side = if motion.raised_leg() == Some(true) {
                     1.0
                 } else {
                     -1.0

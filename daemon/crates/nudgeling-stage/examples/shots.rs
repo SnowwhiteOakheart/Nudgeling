@@ -188,11 +188,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             None => (false, name),
         };
         println!("{name}");
-        let monitor = Monitor {
-            rect: ScreenRect::new(0, 0, 1920, 1080),
-            floor: 1040.0,
-            scale: 1.0,
-            is_primary: true,
+        // "ring_low", "ring_small": the screen of a small notebook with large and with small texts.
+        let monitor = if name.contains("_low") || name.contains("_small") {
+            Monitor {
+                rect: ScreenRect::new(0, 0, 1366, 768),
+                floor: 720.0,
+                scale: if name.contains("_low") { 1.5 } else { 1.0 },
+                is_primary: true,
+            }
+        } else {
+            Monitor {
+                rect: ScreenRect::new(0, 0, 1920, 1080),
+                floor: 1040.0,
+                scale: 1.0,
+                is_primary: true,
+            }
         };
         let mut scene_options = options.clone();
         if name.contains("_guest") || name.starts_with("door") {
@@ -368,6 +378,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "charades", "choices": choices, "wrong": [2], "round": 2, "rounds": 5, "score": 1}))?;
                 s.play(1.0);
             }
+            // A leg and an arm at once, "limbs", or both arms while it stands on one leg, "limbs_later".
+            limbs if limbs.starts_with("limbs") => {
+                s.tell(json!({"type": "play_gesture", "gesture": "raise_left_leg"}))?;
+                if limbs == "limbs_later" {
+                    s.play(2.0);
+                    s.tell(json!({"type": "play_gesture", "gesture": "raise_arms"}))?;
+                } else {
+                    s.tell(json!({"type": "play_gesture", "gesture": "raise_right_arm"}))?;
+                }
+                s.play(2.0);
+            }
             // The ring: "ring", "ring_food", "ring_games", "ring_more", "ring_busy", "ring_day", "ring_away";
             // "_en" for English, "_edge" at the edge of the screen.
             ring if ring.starts_with("ring") => {
@@ -376,6 +397,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 100,
                     "barge_in": false, "needs_name": false}))?;
                 s.tell(json!({"type": "shortcuts", "layer": "Strg+Alt+U"}))?;
+                s.play(1.0);
                 if ring.contains("_edge") {
                     s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 3000.0, "target": {"x": 1915, "y": 1040}, "locomotion": "float"}))?;
                     s.play(2.0);

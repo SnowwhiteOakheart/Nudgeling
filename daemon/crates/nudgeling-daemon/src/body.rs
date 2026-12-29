@@ -85,6 +85,13 @@ pub enum Which {
 pub enum Move {
     /// A gesture on the spot.
     Gesture(Gesture),
+    /// Raises a leg and arms at once.
+    Balance {
+        /// Which leg.
+        leg: Gesture,
+        /// One arm or both.
+        arms: Gesture,
+    },
     /// Walks on the floor.
     Walk(Way),
     /// Jumps onto the nearest other window.
@@ -178,6 +185,22 @@ const fn gesture(
     }
 }
 
+const fn balance(
+    name: &'static str,
+    leg: Gesture,
+    arms: Gesture,
+    german: &'static str,
+    english: &'static str,
+) -> Ability {
+    Ability {
+        name,
+        what: Move::Balance { leg, arms },
+        hard: false,
+        german,
+        english,
+    }
+}
+
 const fn going(
     name: &'static str,
     what: Move,
@@ -241,7 +264,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 116] = [
+pub const ABILITIES: [Ability; 122] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -265,6 +288,12 @@ pub const ABILITIES: [Ability; 116] = [
     gesture("turn_around", Gesture::TurnAround, true, "drehst dich einmal ganz im Kreis", "spin around once in a full circle"),
     gesture("raise_right_leg", Gesture::RaiseRightLeg, false, "hebst dein rechtes Bein zur Seite", "raise your right leg to the side"),
     gesture("raise_left_leg", Gesture::RaiseLeftLeg, false, "hebst dein linkes Bein zur Seite", "raise your left leg to the side"),
+    balance("raise_right_leg_and_right_arm", Gesture::RaiseRightLeg, Gesture::RaiseRightArm, "hebst dein rechtes Bein zur Seite und dazu deinen rechten Arm", "raise your right leg to the side and your right arm at the same time"),
+    balance("raise_right_leg_and_left_arm", Gesture::RaiseRightLeg, Gesture::RaiseLeftArm, "hebst dein rechtes Bein zur Seite und dazu deinen linken Arm", "raise your right leg to the side and your left arm at the same time"),
+    balance("raise_right_leg_and_arms", Gesture::RaiseRightLeg, Gesture::RaiseArms, "hebst dein rechtes Bein zur Seite und dazu beide Arme", "raise your right leg to the side and both arms at the same time"),
+    balance("raise_left_leg_and_right_arm", Gesture::RaiseLeftLeg, Gesture::RaiseRightArm, "hebst dein linkes Bein zur Seite und dazu deinen rechten Arm", "raise your left leg to the side and your right arm at the same time"),
+    balance("raise_left_leg_and_left_arm", Gesture::RaiseLeftLeg, Gesture::RaiseLeftArm, "hebst dein linkes Bein zur Seite und dazu deinen linken Arm", "raise your left leg to the side and your left arm at the same time"),
+    balance("raise_left_leg_and_arms", Gesture::RaiseLeftLeg, Gesture::RaiseArms, "hebst dein linkes Bein zur Seite und dazu beide Arme", "raise your left leg to the side and both arms at the same time"),
     going("lower_leg", Move::LowerLeg, "nimmst das erhobene Bein wieder runter", "put the raised leg down again"),
     gesture("push_ups", Gesture::PushUps, true, "machst ein paar Liegestütze", "do a few push-ups"),
     gesture("show_back", Gesture::ShowBack, false, "drehst dich um, zeigst dem Nutzer deinen Rücken und bleibst so stehen", "turn around, show the user your back and stay like that"),
@@ -749,6 +778,15 @@ impl Body {
                 }
                 Ok(())
             }
+            Move::Balance { leg, arms } => {
+                // The stage puts them together.
+                self.on_the_floor(move |body| {
+                    for gesture in [leg, arms] {
+                        body.hub.send(DaemonToStage::PlayGesture { gesture });
+                    }
+                });
+                Ok(())
+            }
             Move::Pose(posture) => {
                 let now = Now::at(&ZonedDateTime::now());
                 life::lock(&self.companion).poses(now, posture);
@@ -1224,6 +1262,13 @@ const GOING_DE: &[&str] = &["gehen", "laufen"];
 const DOWN_DE: &[&str] = &["runter", "herunter", "hinunter"];
 const ARM_DE: &[&str] = &["arm", "hand"];
 const ARMS_DE: &[&str] = &["arme", "hände"];
+/// Stands for all of them until [`limbs`] knows which.
+const LEG_AND_ARMS: &str = "raise_right_leg_and_arms";
+const ANY_ARM_DE: &[&str] = &["arm", "hand", "arme", "hände"];
+const ANY_ARM_EN: &[&str] = &["arm", "hand", "arms", "hands"];
+const LIMBS_DE: &[&str] = &[
+    "arm", "arme", "hände", "bein", "beide", "ein", "linkes", "rechtes", "linken", "rechten",
+];
 const LEG_DE: &[&str] = &["bein", "beine", "fuß", "füße"];
 const MAKE_DE: &[&str] = &[
     "mach", "mache", "zeig", "zeige", "schlag", "schlage", "dreh", "drehe", "turn", "turne",
@@ -1394,6 +1439,9 @@ const GERMAN: &[Phrase] = &[
     phrase("push_ups", &["mach", "mache", "zeig", "zeige"], &["machen", "zeigen"], &[&["push"], &["ups", "up"]]),
     Phrase { most: 3, ..phrase("push_ups", PUSH_UPS_DE, &[], &[]) },
     phrase("lower_leg", &["nimm", "nehme", "stell", "stelle", "setz", "setze", "lass"], &["runternehmen", "absetzen", "abstellen"], &[LEG_DE, &["runter", "herunter", "ab", "runternehmen", "absetzen", "abstellen"]]),
+    // Which ones, `limbs` finds out.
+    phrase(LEG_AND_ARMS, LIFT_DE, LIFTING_DE, &[LEG_DE, ANY_ARM_DE]),
+    phrase(LEG_AND_ARMS, LIMBS_DE, &[], &[LEG_DE, ANY_ARM_DE, &["hoch"]]),
     phrase("raise_left_leg", LIFT_DE, LIFTING_DE, &[LEFT_DE, LEG_DE]),
     phrase("raise_right_leg", LIFT_DE, LIFTING_DE, &[LEG_DE]),
     phrase("raise_right_leg", RIGHT_DE, &[], &[LEG_DE, &["hoch"]]),
@@ -1540,6 +1588,8 @@ const ENGLISH: &[Phrase] = &[
     phrase("push_ups", &["do", "show"], &["do", "show"], &[&["pushups", "pushup"]]),
     phrase("push_ups", &["do", "show"], &["do", "show"], &[&["push"], &["ups", "up"]]),
     phrase("lower_leg", &["put", "lower", "take"], &["put", "lower", "take"], &[LEG_EN, &["down", "lower"]]),
+    phrase(LEG_AND_ARMS, LIFT_EN, LIFT_EN, &[LEG_EN, ANY_ARM_EN]),
+    phrase(LEG_AND_ARMS, PUT_EN, PUT_EN, &[LEG_EN, ANY_ARM_EN, UP_EN]),
     phrase("raise_left_leg", LIFT_EN, LIFT_EN, &[&["left"], LEG_EN]),
     phrase("raise_right_leg", LIFT_EN, LIFT_EN, &[LEG_EN]),
     phrase("raise_left_leg", PUT_EN, PUT_EN, &[&["left"], LEG_EN, UP_EN]),
@@ -1627,6 +1677,9 @@ pub fn hear(text: &str, language: Language) -> Option<&'static Ability> {
         hear_english(&words).or_else(|| hear_german(&words))
     };
     let name = phrase?.ability;
+    if name == LEG_AND_ARMS {
+        return limbs(&words);
+    }
     if name == "handstand" {
         let pair = |a: &str, b: &str| words.windows(2).any(|w| w == [a, b]);
         if has(
@@ -1663,6 +1716,24 @@ pub fn hear(text: &str, language: Language) -> Option<&'static Ability> {
         }
     }
     ability(name)
+}
+
+/// Which leg and which arms: "das linke Bein und beide Arme". A side counts for
+/// what comes next, and for what follows without one; otherwise it is the right one.
+fn limbs(words: &[&str]) -> Option<&'static Ability> {
+    let (mut is_left, mut leg, mut arms) = (false, false, "right_arm");
+    for word in words {
+        match *word {
+            "links" | "linke" | "linken" | "linkes" | "left" => is_left = true,
+            "rechts" | "rechte" | "rechten" | "rechtes" | "right" => is_left = false,
+            "arm" | "hand" => arms = if is_left { "left_arm" } else { "right_arm" },
+            "arme" | "hände" | "arms" | "hands" => arms = "arms",
+            w if LEG_DE.contains(&w) || LEG_EN.contains(&w) => leg = is_left,
+            _ => {}
+        }
+    }
+    let leg = if leg { "left" } else { "right" };
+    ability(&format!("raise_{leg}_leg_and_{arms}"))
 }
 
 fn has(words: &[&str], list: &[&str]) -> bool {
@@ -1854,6 +1925,20 @@ mod tests {
             ("Heb mal die linke Hand!", "raise_left_arm"),
             ("Kannst du bitte deinen linken Arm heben?", "raise_left_arm"),
             ("Heb den Arm", "raise_right_arm"),
+            ("Heb ein Bein und beide Arme!", "raise_right_leg_and_arms"),
+            (
+                "Heb das linke Bein und die Arme gleichzeitig",
+                "raise_left_leg_and_arms",
+            ),
+            (
+                "Heb deinen rechten Arm und dein linkes Bein",
+                "raise_left_leg_and_right_arm",
+            ),
+            (
+                "Kannst du das rechte Bein und den linken Arm heben?",
+                "raise_right_leg_and_left_arm",
+            ),
+            ("Arme und ein Bein hoch!", "raise_right_leg_and_arms"),
             ("Hebe beide Arme", "raise_arms"),
             ("Hände hoch!", "raise_arms"),
             ("Rechten Arm hoch!", "raise_right_arm"),
@@ -2025,6 +2110,15 @@ mod tests {
             ("Tanz mal", "dance"),
             ("Raise your right arm", "raise_right_arm"),
             ("Lift your left leg", "raise_left_leg"),
+            (
+                "Raise your left leg and both arms",
+                "raise_left_leg_and_arms",
+            ),
+            (
+                "Can you lift your left arm and right leg?",
+                "raise_right_leg_and_left_arm",
+            ),
+            ("Put your hands and a leg up", "raise_right_leg_and_arms"),
             ("Put your leg down", "lower_leg"),
             ("Can you do some push-ups?", "push_ups"),
             ("Can you lift your left hand?", "raise_left_arm"),
@@ -2193,6 +2287,21 @@ mod tests {
             assert_eq!(answer, Answer::Does, "{name}");
             assert!(body.percher.lies(on_floor), "{name}");
         }
+    }
+
+    #[tokio::test]
+    async fn raises_a_leg_and_arms_at_once() {
+        let body = body(Arc::new(MockDesktop::new()));
+        let mut sent = body.hub.subscribe_commands();
+        let both = get("raise_left_leg_and_arms");
+        assert_eq!(body.does(both.what), Ok(()));
+        let gestures: Vec<_> = std::iter::from_fn(|| sent.try_recv().ok())
+            .filter_map(|m| match m {
+                DaemonToStage::PlayGesture { gesture } => Some(gesture),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(gestures, [Gesture::RaiseLeftLeg, Gesture::RaiseArms]);
     }
 
     #[tokio::test(start_paused = true)]
