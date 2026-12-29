@@ -1,6 +1,6 @@
 //! Games in which whoever gets rid of all cards first wins: Mau-Mau and the
-//! one with the colors. A round is short: five cards each, and after a while
-//! the cards in the hands are counted.
+//! one with the colors. Five cards each, and it goes on until somebody has none
+//! left.
 
 use nudgeling_protocol::{Card, CardGame, CardWish, Paint, Rank, Suit};
 
@@ -8,8 +8,6 @@ use super::{Chance, colors, french};
 
 /// Cards everybody gets.
 pub const DEALT: usize = 5;
-/// After so many turns of each the hands are counted.
-const MOST_TURNS: u16 = 20;
 /// How often a figure plays any card that fits instead of the best one
 /// (percent).
 const CARELESS: usize = 18;
@@ -37,9 +35,9 @@ pub enum Choice {
 /// How it ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
-    /// This seat has no card left, or the fewest points.
+    /// This seat has no card left, or the fewest points if nobody could go on.
     Won(usize),
-    /// Two have the same number of points.
+    /// Nobody could go on, and two have the same number of points.
     Draw,
 }
 
@@ -56,7 +54,6 @@ pub struct Shed {
     /// Cards that the one whose turn it is has to draw.
     due: u8,
     has_drawn: bool,
-    turns: u16,
     end: Option<End>,
     chance: Chance,
 }
@@ -90,7 +87,6 @@ impl Shed {
             is_backwards: false,
             due: 0,
             has_drawn: false,
-            turns: 0,
             end: None,
             chance,
         }
@@ -301,7 +297,7 @@ impl Shed {
         )
     }
 
-    /// Points that count when it takes too long.
+    /// Points that count when nobody can go on.
     #[must_use]
     pub fn points(&self, seat: usize) -> u32 {
         self.hand(seat).iter().map(|card| points(*card)).sum()
@@ -316,13 +312,11 @@ impl Shed {
         (seat + step) % self.hands.len()
     }
 
-    /// The one after `seat` is next, unless it takes too long.
+    /// The one after `seat` is next, unless nobody can do anything any more.
     fn goes_on(&mut self, seat: usize) {
         self.turn = self.after(seat);
         self.has_drawn = false;
-        self.turns += 1;
-        let seats = u16::try_from(self.hands.len()).unwrap_or(u16::MAX);
-        if self.turns >= MOST_TURNS.saturating_mul(seats) {
+        if self.is_stuck() {
             let points: Vec<u32> = (0..self.hands.len()).map(|s| self.points(s)).collect();
             let least = points.iter().min().copied().unwrap_or(0);
             let mut best = (0..points.len()).filter(|seat| points[*seat] == least);
@@ -331,6 +325,16 @@ impl Shed {
                 _ => End::Draw,
             });
         }
+    }
+
+    /// No card is left to draw, not even below the upper one of the pile, and
+    /// none in the hands fits.
+    fn is_stuck(&self) -> bool {
+        let fits = |hand: &Vec<Card>| hand.iter().any(|card| self.fits(*card));
+        self.due == 0
+            && self.stock.is_empty()
+            && self.pile.len() < 2
+            && !self.hands.iter().any(fits)
     }
 
     /// The upper card of the stock; the pile is shuffled when it is empty.
@@ -588,7 +592,6 @@ mod tests {
     #[test]
     fn figures_always_come_to_an_end() {
         for game in [CardGame::MauMau, CardGame::Colors] {
-            let mut counted = 0;
             let mut turns = 0;
             for seed in 0..400 {
                 let seats = 2 + usize::try_from(seed % 2).expect("small");
@@ -610,30 +613,53 @@ mod tests {
                     }
                     assert_eq!(all(&shed), cards, "no card is lost");
                     steps += 1;
-                    assert!(steps < 200);
+                    assert!(steps < 1500, "{game:?} {seed}");
                 }
                 turns += steps;
-                counted += usize::from(shed.hands.iter().all(|hand| !hand.is_empty()));
+                let Some(End::Won(seat)) = shed.end() else {
+                    panic!("{game:?} {seed}: nobody won");
+                };
+                assert!(shed.hand(seat).is_empty(), "{game:?} {seed}");
             }
-            assert!(counted < 120, "{game:?}: {counted} of 400 were counted");
-            assert!(turns / 400 < 40, "{game:?} takes {} turns", turns / 400);
+            assert!(turns / 400 < 60, "{game:?} takes {} turns", turns / 400);
         }
     }
 
     #[test]
-    fn counts_the_cards_when_it_takes_too_long() {
-        let low = number(Paint::Red, 1);
+    fn an_empty_stock_does_not_end_it() {
+        let red = |n| number(Paint::Red, n);
+        let blue = |n| number(Paint::Blue, n);
         let mut shed = round(
             CardGame::Colors,
-            vec![vec![low], vec![Card::Wild]],
-            number(Paint::Red, 5),
+            vec![vec![blue(1), blue(2)], vec![blue(3), blue(4)]],
+            red(5),
         );
-        shed.turns = MOST_TURNS * 2 - 1;
-        shed.goes_on(0);
-        assert_eq!(shed.end(), Some(End::Won(0)));
-        shed.hands[1] = vec![low];
-        shed.goes_on(0);
-        assert_eq!(shed.end(), Some(End::Draw));
+        shed.stock.clear();
+        shed.pile = vec![red(7), red(8), red(5)];
+        assert_eq!(shed.draw(), Some(1), "the pile is shuffled");
+        assert_eq!((shed.end(), shed.stock()), (None, 1));
+        // Nothing to draw either, but somebody can play.
+        shed.stock.clear();
+        shed.has_drawn = false;
+        shed.turn = 0;
+        shed.hands = vec![vec![blue(1)], vec![red(3), blue(4)]];
+        assert_eq!(shed.draw(), Some(0));
+        assert_eq!((shed.end(), shed.turn()), (None, Some(1)));
+    }
+
+    #[test]
+    fn counts_the_cards_only_when_nobody_can_go_on() {
+        let low = number(Paint::Blue, 1);
+        for (other, end) in [(2, End::Won(0)), (1, End::Draw)] {
+            let mut shed = round(
+                CardGame::Colors,
+                vec![vec![low], vec![number(Paint::Green, other)]],
+                number(Paint::Red, 5),
+            );
+            shed.stock.clear();
+            assert_eq!(shed.draw(), Some(0));
+            assert_eq!(shed.end(), Some(end));
+        }
     }
 
     #[test]

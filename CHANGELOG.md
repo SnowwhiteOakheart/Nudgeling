@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Fixed
+
+- A round of Last Card or Mau-Mau no longer ends while everybody still has cards: it goes on until somebody has played the last one.
+
 ## [0.11.0] - 2026-12-28
 
 ### Added
