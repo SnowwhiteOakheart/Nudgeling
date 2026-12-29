@@ -1,7 +1,7 @@
 # Roadmap
 
 Only what is still open. What is done stands in [CHANGELOG.md](CHANGELOG.md), how it works in
-[ARCHITECTURE.md](ARCHITECTURE.md). As of 27 December 2026.
+[ARCHITECTURE.md](ARCHITECTURE.md). As of 29 December 2026.
 
 ## Built, but not tried for real yet
 
@@ -32,7 +32,8 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - a real update of llama.cpp or CrispASR
 
 **Graphics cards and systems**
-- AMD and Intel graphics cards (Vulkan); so far only NVIDIA
+- Intel graphics cards (Vulkan); NVIDIA cards and the AMD graphics chip of a notebook processor (Radeon 860M) work
+- a conversation of several turns on such a chip: in the only answer measured so far (0.11.0) the voice began after 11.5 s
 - Linux on a real computer: X11 and Wayland windows, Hyprland, Plasma with the KWin script
 - Linux: the webcam, the picture of the screen through the portal, and the packed archive
 - an update of Nudgeling itself from a real release on GitHub; it needs one that is newer than the installed version
