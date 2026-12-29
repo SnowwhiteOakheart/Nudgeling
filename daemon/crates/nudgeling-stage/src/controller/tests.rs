@@ -4,8 +4,8 @@ use glam::{Vec2, vec2};
 use nudgeling_figure::Gesture;
 use nudgeling_figure::rig::BodyState;
 use nudgeling_protocol::{
-    Descent, HorizontalDirection, Locomotion, Loss, MoodLabel, ScreenRect, Viseme, VisemeFrame,
-    WindowId,
+    Descent, HorizontalDirection, Locomotion, LookTarget, Loss, MoodLabel, ScreenPoint, ScreenRect,
+    Viseme, VisemeFrame, WindowId,
 };
 
 use super::carry::Carry;
@@ -447,6 +447,26 @@ fn keeps_its_back_to_the_user_until_asked_again() {
     c.play(Gesture::FaceUser);
     run(&mut c, 1.5);
     assert!(!c.is_gesturing(), "it looks at the user");
+}
+
+#[test]
+fn waves_to_whoever_it_is_with() {
+    let (mut c, seen) = controller_and_rig();
+    let facing = || seen.borrow().facing;
+    let point = ScreenPoint::new(c.anchor.x as i32 - 400, 1200);
+    c.set_look_target(LookTarget::Friend { point });
+    run(&mut c, 1.0);
+    let to_friend = facing();
+    assert!(to_friend < 0.0);
+    c.play(Gesture::Wave);
+    assert_eq!(facing(), to_friend, "to the friend beside it");
+    run(&mut c, 3.0);
+    c.set_look_target(LookTarget::Cursor);
+    c.move_to(c.anchor + vec2(120.0, 0.0), Locomotion::Walk, 200.0);
+    run(&mut c, 2.0);
+    assert!(facing() > 0.5, "it came from the side");
+    c.play(Gesture::Wave);
+    assert_eq!(facing(), 0.0, "to the user");
 }
 
 #[test]

@@ -22,6 +22,8 @@ const FLICKS: Curls = [0.2, 0.9, 1.0, 1.0, 1.0];
 pub(crate) const SOFT: Curls = [0.15, 0.2, 0.25, 0.3, 0.35];
 const FIST: Curls = [0.9, 1.0, 1.0, 1.0, 1.0];
 const POINTING: Curls = [0.5, 0.1, 0.85, 0.95, 1.0];
+/// How far each of the two fingers of a V goes to its side (radians).
+const SPREADS: f32 = 0.24;
 const SCISSORS: Curls = [0.9, 0.0, 0.0, 1.0, 1.0];
 /// Around something round.
 pub(crate) const CUPPED: Curls = [0.1, 0.12, 0.12, 0.12, 0.14];
@@ -171,6 +173,31 @@ impl Fingers {
             skeleton.set_local_rotation(k.node, now.slerp(bent, weight));
         }
     }
+}
+
+/// Spreads the first two fingers to a V, so that it can be seen from afar.
+pub(crate) fn spread(skeleton: &mut Skeleton, is_left: bool, weight: f32) {
+    let (hand, bones, side) = if is_left {
+        (B::LeftHand, &LEFT, 1.0)
+    } else {
+        (B::RightHand, &RIGHT, -1.0)
+    };
+    let Some(hand) = skeleton.bone(hand) else {
+        return;
+    };
+    // At rest the palm is below.
+    let back = skeleton.turn(hand) * skeleton.rest_turns[hand].inverse() * Vec3::Y;
+    for (finger, way) in [(1, -1.0), (2, 1.0)] {
+        if let Some(node) = skeleton.bone(bones[finger][0]) {
+            let angle = SPREADS * way * side * weight;
+            skeleton.rotate(node, Quat::from_axis_angle(back, angle));
+        }
+    }
+}
+
+/// Whether it shows a V at `t`.
+pub(crate) fn shows_a_v(gesture: Gesture, is_left: bool, t: f32) -> bool {
+    curls(gesture, is_left, t) == Some(SCISSORS)
 }
 
 fn knuckles(skeleton: &Skeleton, bones: &[[B; 3]; 5]) -> Vec<Knuckle> {

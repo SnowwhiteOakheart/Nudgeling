@@ -462,7 +462,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   (docs/FIGURES.md). Textures are halved down to 1024 px, points no triangle uses are dropped. A damaged file is refused, never a crash:
   `check_ranges` looks whether all data lies in the file, and `load_bytes` catches what the library panics at.
 * **Order in the figure** (`Avatar`): clips with cross-fades → breathing, gestures, posture → IK (two bones per limb, look-at,
-  spine lean) → constraints → springs (hair, clothes). Clips are VRM Animation files (`.vrma`), retargeted per bone with
+  spine lean) → passing over (`passing.rs`: if hands, feet or head would jump from one frame to the next, what is left of the
+  old pose fades out) → constraints → springs (hair, clothes). Clips are VRM Animation files (`.vrma`), retargeted per bone with
   `tgtParentRest⁻¹ · (srcParentRest · q · srcRest⁻¹) · tgtRest`; the built-in ones are in the program itself.
 * **Faces** (`Faces`): all expressions add up per shape, color and texture place, after the file's rules about which one
   switches blinking, gaze or mouth off. The gaze comes from the IK of the same frame, as turned eye bones or as expressions.

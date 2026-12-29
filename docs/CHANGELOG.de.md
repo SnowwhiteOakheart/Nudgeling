@@ -12,6 +12,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Changed
 
+- Bewegungen gehen ineinander über: Bricht deine Figur eine Geste ab, lässt etwas los oder verliert den Halt, springt sie nicht mehr in die nächste Haltung. Bevor sie winkt, sich verbeugt, jubelt oder Schere, Stein, Papier spielt, dreht sie sich zu dir.
+- Schere, Stein und Papier hält sie gut sichtbar hoch, die Finger der Schere sind gespreizt. Nicken, Seufzen und Schulterkreisen sieht man besser, und beim Hüpfen und Jubeln schwingen die Arme weicher.
 - Die Karten auf dem Tisch sehen genauso aus wie die im Fenster neben dem Sofa.
 - Wünschst du dir etwas anderes, während deine Figur auf dem Sofa oder im Sessel sitzt, bleibt sie sitzen und geht einfach dazu über. Macht sie es schon, macht sie es länger.
 

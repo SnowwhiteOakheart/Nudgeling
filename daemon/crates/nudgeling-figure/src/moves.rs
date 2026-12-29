@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 use glam::{Affine3A, Quat, Vec3};
 
 use crate::ease::{lerp, smoothstep, wrap_angle};
-use crate::gesture::{Gesture, PRONE_WRIST, side};
+use crate::gesture::{Gesture, PRONE_WRIST, side, sigh_lift};
 
 /// The body turns around this height.
 const CENTER: f32 = 0.53;
@@ -142,7 +142,8 @@ impl Gesture {
         }
     }
 
-    const fn tumbles(self) -> bool {
+    #[must_use]
+    pub const fn tumbles(self) -> bool {
         self.flips() || self.on_its_hands()
     }
 
@@ -523,12 +524,16 @@ impl Gesture {
 
     /// Shoulders on their way round: up and forward.
     pub(crate) fn shoulder_round(self, t: f32) -> (f32, f32) {
+        if self == Self::Sigh {
+            // They rise with the breath and drop with it.
+            return (0.2 * self.weight(t) * sigh_lift(t).max(-0.4), 0.0);
+        }
         if self != Self::CircleShoulders {
             return (0.0, 0.0);
         }
         let (sin, cos) = (t / ROUND_S * TAU).sin_cos();
         let w = self.weight(t);
-        (0.17 * w * (1.0 - cos), 0.28 * w * sin)
+        (0.24 * w * (1.0 - cos), 0.42 * w * sin)
     }
 
     /// Turn of the head for the gestures that are about it.

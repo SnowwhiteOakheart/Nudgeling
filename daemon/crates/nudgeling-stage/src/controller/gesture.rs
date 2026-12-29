@@ -3,7 +3,7 @@
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Gesture;
 use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, cup_tilt, eating_mouth};
-use nudgeling_protocol::{self as protocol, HandstandState};
+use nudgeling_protocol::{self as protocol, HandstandState, LookTarget};
 
 use super::perch::{Perch, SEAT_FACING};
 use super::{Controller, Event};
@@ -291,7 +291,8 @@ impl Controller {
                 // Not while walking: it stops for it.
                 self.stop_moving();
             }
-            if motion.faces_user() {
+            let is_with_friend = matches!(self.face.look, LookTarget::Friend { .. });
+            if motion.faces_user() || (motion.is_for_company() && !is_with_friend) {
                 self.rig.set_facing(0.0);
             }
         } else if motion.is_standing_only() {

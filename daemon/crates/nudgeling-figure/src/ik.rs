@@ -144,12 +144,17 @@ impl Ik {
         }
     }
 
+    /// It falls or hangs, and nothing else counts.
+    pub(crate) const fn is_limp(&self) -> bool {
+        self.doll.is_some() && self.rest_points.is_some() && self.doll_weight > 0.001
+    }
+
     /// `to_model`: from world to model space. Returns where it looks as seen
     /// from the body, for [`Faces::set_look`](crate::faces::Faces::set_look):
     /// degrees to its left and down.
     pub(crate) fn apply(&self, skeleton: &mut Skeleton, to_model: &Affine3A) -> (f32, f32) {
         if let (Some(doll), Some(rest)) = (&self.doll, &self.rest_points)
-            && self.doll_weight > 0.001
+            && self.is_limp()
         {
             doll_pose::apply(skeleton, doll, to_model, rest, self.doll_weight);
             self.rise_above_ground(skeleton);
@@ -440,6 +445,9 @@ impl Ik {
             }
             if let Some(curls) = fingers::curls(gesture, is_left, t) {
                 self.fingers.apply(skeleton, is_left, &curls, weight);
+                if fingers::shows_a_v(gesture, is_left, t) {
+                    fingers::spread(skeleton, is_left, weight);
+                }
             }
         }
     }

@@ -23,6 +23,7 @@ use crate::ik::{Ik, Reach};
 use crate::lounge::Lounging;
 use crate::model::{Material, Model, NodeId};
 use crate::moves::Tumble;
+use crate::passing::{Manner, Passing};
 use crate::ragdoll::{Joint, Ragdoll};
 use crate::rig::{Aabb, BodyState, Grip, Left, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
@@ -61,6 +62,7 @@ pub struct Avatar {
     skeleton: Skeleton,
     body: Body,
     ik: Ik,
+    passing: Passing,
     constraints: Constraints,
     springs: Springs,
     /// Bones of a female chest, if there is one.
@@ -165,6 +167,7 @@ impl Avatar {
         let mut out = Self {
             wardrobe: Wardrobe::new(&model, &skeleton, height, &faces),
             ik,
+            passing: Passing::new(&skeleton, height),
             constraints: Constraints::new(&model, &skeleton),
             costume: crate::snowwhite::Costume::new(&model, &skeleton),
             springs: Springs::new(&model, &skeleton),
@@ -751,6 +754,14 @@ impl Rig for Avatar {
         self.body.update(&mut self.skeleton, delta, tempo);
         self.skeleton.update();
         let (yaw, pitch) = self.ik.apply(&mut self.skeleton, &root.inverse());
+        let manner = if self.ik.is_limp() {
+            Manner::Limp
+        } else if self.ik.gesture.is_some_and(Gesture::tumbles) {
+            Manner::Wild
+        } else {
+            Manner::Calm
+        };
+        self.passing.apply(&mut self.skeleton, &root, manner, delta);
         if let Some(look) = &self.model.look {
             self.faces.set_look(look, yaw, pitch);
         }
@@ -786,6 +797,7 @@ impl Rig for Avatar {
             self.skeleton.reset();
             self.skeleton.update();
             self.springs.reset();
+            self.passing.forget();
         }
 
         self.outline = self

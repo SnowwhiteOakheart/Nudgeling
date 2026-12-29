@@ -9,6 +9,8 @@ use nudgeling_figure::talking::{Beat, Stroke, Talk};
 use nudgeling_figure::{Avatar, Gesture, HumanBone as B, Joint};
 
 const FRAME: f32 = 1.0 / 60.0;
+/// After this it has passed over to a pose that was given at once.
+const PASSED_S: f32 = 0.35;
 
 fn run(avatar: &mut Avatar, seconds: f32) {
     let mut left = seconds;
@@ -120,7 +122,7 @@ fn hands_and_feet_reach_what_they_are_told() {
         avatar.set_body_state(BodyState::Climb);
         run(&mut avatar, 2.0);
         avatar.set_sole_targets(step(1.0), step(-1.0), 1.0);
-        run(&mut avatar, 0.2);
+        run(&mut avatar, PASSED_S);
         for (foot, side) in [(B::LeftFoot, 1.0), (B::RightFoot, -1.0)] {
             assert!(
                 at(&avatar, foot).distance(step(side)) < 0.02,
@@ -149,10 +151,10 @@ fn a_hand_closes_around_a_handle_until_it_gets_a_new_target() {
                 curl: 1.0,
             },
         );
-        run(&mut avatar, 0.1);
+        run(&mut avatar, PASSED_S);
         assert!(turn(&avatar).angle_between(open) > 0.3, "{name}");
         avatar.set_hand_targets(hold, hold, 1.0);
-        run(&mut avatar, 0.1);
+        run(&mut avatar, PASSED_S);
         assert!(turn(&avatar).angle_between(open) < 0.1, "{name}");
     }
 }
@@ -277,7 +279,7 @@ fn reaches_the_hand_of_a_friend() {
             run(&mut avatar, 1.0);
             avatar.set_meeting(Some(meet));
             avatar.set_gesture(how, 1.1);
-            run(&mut avatar, 0.1);
+            run(&mut avatar, PASSED_S);
             let hand = at(&avatar, B::RightHand);
             let off = hand.distance(meet) / h;
             assert!(off < 0.08, "{name}: {how} to {side}, off by {off}");
@@ -293,7 +295,7 @@ fn crouches_sits_and_stands_up_again() {
         let h = avatar.height();
         let standing = at(&avatar, B::Hips).y;
         avatar.set_crouch(1.0);
-        run(&mut avatar, 0.1);
+        run(&mut avatar, PASSED_S);
         assert!(
             at(&avatar, B::Hips).y < standing - 0.15 * h,
             "{name}: crouches"
@@ -895,5 +897,63 @@ fn words_leave_the_hands_to_everything_else() {
         avatar.update(0.0);
         let hand = at(&avatar, B::LeftHand);
         assert!(hand.distance(without) < 0.02 * avatar.height(), "{name}");
+    }
+}
+
+/// The farthest a hand or the head goes in one frame while `frames` pass
+/// (body heights).
+fn farthest(avatar: &mut Avatar, frames: usize) -> f32 {
+    let bones = [B::LeftHand, B::RightHand, B::Head];
+    let mut most = 0.0_f32;
+    for _ in 0..frames {
+        let before = bones.map(|b| at(avatar, b));
+        avatar.update(FRAME);
+        for (bone, before) in bones.into_iter().zip(before) {
+            most = most.max(at(avatar, bone).distance(before));
+        }
+    }
+    most / avatar.height()
+}
+
+#[test]
+fn nothing_jumps_when_a_gesture_is_broken_off() {
+    for (name, mut avatar) in avatars() {
+        for kind in Gesture::ALL {
+            // Those turn the whole body over and have a way of their own.
+            if kind.tumbles() {
+                continue;
+            }
+            run(&mut avatar, 1.0);
+            let half = kind.duration().min(4.0) * 0.5;
+            let mut t = 0.0;
+            while t < half {
+                avatar.set_gesture(kind.name(), t);
+                avatar.update(FRAME);
+                t += FRAME;
+            }
+            avatar.set_gesture("", 0.0);
+            let most = farthest(&mut avatar, 30);
+            assert!(most < 0.09, "{name}: {kind:?} jumps by {most}");
+        }
+    }
+}
+
+#[test]
+fn begins_to_fall_from_where_it_lies() {
+    for (name, mut avatar) in avatars() {
+        avatar.set_body_state(BodyState::LieOnBelly);
+        run(&mut avatar, 2.0);
+        let Some(doll) = avatar.make_ragdoll(Vec3::ZERO) else {
+            continue;
+        };
+        let before = at(&avatar, B::Hips);
+        // The feet are put where they would be if it stood there.
+        let feet = before - Vec3::Y * avatar.hips_height();
+        avatar.set_body_state(BodyState::Fall);
+        avatar.set_position(feet);
+        avatar.set_ragdoll(Some(&doll), 0.05);
+        avatar.update(FRAME);
+        let moved = at(&avatar, B::Hips).distance(before) / avatar.height();
+        assert!(moved < 0.05, "{name}: the body is elsewhere by {moved}");
     }
 }

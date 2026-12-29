@@ -148,6 +148,8 @@ pub const COIN_LAID_S: f32 = 2.45;
 pub const COIN_SHOWN_S: f32 = 3.3;
 /// Rock-paper-scissors: three beats with the fist, then the hand is shown.
 pub const BEAT_S: f32 = 0.45;
+/// From the last beat until the hand is up where the user sees it.
+const HAND_UP_S: f32 = 0.3;
 /// An arm swings sideways from hanging down to straight up or to the side
 /// (radians above the horizontal) within this long.
 const ARM_DOWN: f32 = -1.3;
@@ -334,6 +336,21 @@ impl Gesture {
         ) || self.touches_itself()
     }
 
+    /// Meant for whoever it is with: the user, or a friend it looks at.
+    #[must_use]
+    pub const fn is_for_company(self) -> bool {
+        matches!(
+            self,
+            Self::Wave
+                | Self::Cheer
+                | Self::Bow
+                | Self::Heart
+                | Self::Rock
+                | Self::Paper
+                | Self::Scissors
+        )
+    }
+
     /// A hand goes to a place on its own body.
     #[must_use]
     pub const fn touches_itself(self) -> bool {
@@ -440,7 +457,7 @@ impl Gesture {
         }
         let (rise, fall) = match self {
             Self::Flinch => (0.1, 0.5),
-            Self::Cheer => (0.1, 0.4),
+            Self::Cheer => (0.24, 0.4),
             Self::PushAwayLeft | Self::PushAwayRight => (0.18, 0.45),
             Self::FlingAwayLeft | Self::FlingAwayRight => (0.2, 0.45),
             Self::Stretch | Self::Nuzzle => (0.7, 0.6),
@@ -731,13 +748,12 @@ impl Gesture {
             Self::Sulk => crossed_arm(is_left, hips, height),
             Self::Yawn => from_head(out * 0.05, -0.05, 0.1),
             Self::Rock | Self::Paper | Self::Scissors => {
-                // Down on every beat, then held out to the user.
-                let up = if shows_hand(t) {
-                    0.0
-                } else {
-                    0.07 * (t / BEAT_S * PI).cos().abs()
-                };
-                from_hips(out * 0.13, 0.17 + up, 0.17)
+                // Down on every beat, then held up beside the head, where the
+                // user sees the fingers best.
+                let up = 0.07 * (t.min(3.0 * BEAT_S) / BEAT_S * PI).cos().abs();
+                let shown = smoothstep(0.0, HAND_UP_S, t - 3.0 * BEAT_S);
+                let beats = from_hips(out * 0.13, 0.17 + up, 0.17);
+                beats.lerp(from_head(out * 0.17, -0.07, 0.13), shown)
             }
             Self::Think => from_head(out * 0.03, -0.115, 0.1),
             Self::RubEyes => {
@@ -817,8 +833,10 @@ impl Gesture {
             // On its knees.
             Self::Crouch => from_hips(out * 0.075, 0.03, 0.17),
             Self::Jump => {
-                // The arms swing up with the hop.
-                let up = self.hop(t) / HOP_HEIGHT;
+                // The arms swing up with the hop, a little ahead of it.
+                let (now, (leaves, lands)) = (t % HOP_S, HOP_AIR);
+                let up = smoothstep(leaves - 0.12, leaves + 0.2, now)
+                    * (1.0 - smoothstep(lands - 0.2, lands + 0.14, now));
                 from_hips(out * (0.15 + 0.09 * up), 0.02 + 0.22 * up, 0.04 + 0.03 * up)
             }
             Self::JumpUp => {
@@ -845,9 +863,9 @@ impl Gesture {
             Self::Bow => Vec3::new(0.3 * bow_bend(t), 0.0, 0.0),
             Self::Sigh => {
                 let lift = sigh_lift(t);
-                Vec3::new(if lift > 0.0 { -0.06 } else { -0.16 } * lift, 0.0, 0.0)
+                Vec3::new(if lift > 0.0 { -0.12 } else { -0.3 } * lift, 0.0, 0.0)
             }
-            Self::Nod => Vec3::new(0.34 * (0.5 - 0.5 * (t / NOD_S * TAU).cos()), 0.0, 0.0),
+            Self::Nod => Vec3::new(0.46 * (0.5 - 0.5 * (t / NOD_S * TAU).cos()), 0.0, 0.0),
             Self::ShakeHead => Vec3::new(0.0, 0.45 * (t / SHAKE_S * TAU).sin(), 0.0),
             Self::Shrug => Vec3::new(-0.04, 0.0, 0.2),
             Self::Shiver => Vec3::new(0.02, 0.03 * tremble(t), 0.0),
@@ -886,7 +904,7 @@ impl Gesture {
             Self::Shiver => (0.06 + 0.008 * tremble(t)) * w,
             Self::Shelter => 0.08 * w,
             Self::Bow => 0.55 * bow_bend(t) * w,
-            Self::Sigh => -0.06 * sigh_lift(t) * w,
+            Self::Sigh => -0.12 * sigh_lift(t) * w,
             Self::TouchToes => {
                 0.75 * smoothstep(0.2, 1.2, t) * smoothstep(0.2, 1.2, self.duration() - t)
             }
@@ -943,7 +961,7 @@ fn tremble(t: f32) -> f32 {
 }
 
 /// Sigh: the chest rises breathing in (to 1), sinks breathing out (to -1).
-fn sigh_lift(t: f32) -> f32 {
+pub(crate) fn sigh_lift(t: f32) -> f32 {
     smoothstep(0.0, 0.9, t) - 2.0 * smoothstep(1.0, 1.8, t) + smoothstep(1.9, 2.4, t)
 }
 

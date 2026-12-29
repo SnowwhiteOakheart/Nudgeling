@@ -31,6 +31,7 @@ pub mod lounge;
 pub mod model;
 pub mod mood;
 mod moves;
+mod passing;
 pub mod placeholder;
 pub mod ragdoll;
 pub mod rig;
