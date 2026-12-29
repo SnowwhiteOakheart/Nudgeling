@@ -310,7 +310,7 @@ impl Make<'_> {
                 depth_stencil: Some(DepthStencilState {
                     format: DEPTH,
                     depth_write_enabled: Some(depth_write),
-                    depth_compare: Some(CompareFunction::LessEqual),
+                    depth_compare: Some(CompareFunction::GreaterEqual),
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),

@@ -228,7 +228,8 @@ fn begin<'e>(encoder: &'e mut CommandEncoder, targets: &Targets) -> wgpu::Render
         depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
             view: &targets.depth,
             depth_ops: Some(Operations {
-                load: LoadOp::Clear(1.0),
+                // The farthest, see `scene::from_far_to_near`.
+                load: LoadOp::Clear(0.0),
                 store: StoreOp::Discard,
             }),
             stencil_ops: None,

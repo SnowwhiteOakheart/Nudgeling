@@ -98,6 +98,16 @@ impl Default for Lights {
     }
 }
 
+/// What is far away gets depth 0 and what is near 1. Numbers close to 0 are much
+/// finer than those close to 1, and most of the depth is used up right before
+/// the camera: the other way round, thin layers like the picture of a
+/// television flicker, as now one and now the other is in front.
+fn from_far_to_near(view_proj: Mat4) -> Mat4 {
+    let mut rows = view_proj.transpose();
+    rows.z_axis = rows.w_axis - rows.z_axis;
+    rows.transpose()
+}
+
 /// `Frame` in `common.wgsl`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
@@ -127,7 +137,7 @@ impl Frame {
         let dir = |l: &Light| l.direction.normalize_or(Vec3::Z).extend(0.0).to_array();
         let color = |c: Vec3| c.extend(0.0).to_array();
         Self {
-            view_proj: camera.view_proj.to_cols_array_2d(),
+            view_proj: from_far_to_near(camera.view_proj).to_cols_array_2d(),
             eye: camera.position.extend(figure_scale).to_array(),
             screen: [
                 camera.screen_height / h,
@@ -165,5 +175,18 @@ mod tests {
             "fov is the height"
         );
         assert!(camera.view_proj.project_point3(Vec3::new(0.5, 1.0, 0.0)).x > 0.0);
+    }
+
+    #[test]
+    fn thin_layers_lie_apart_far_from_the_camera() {
+        let camera = Camera::front(Vec3::new(0.0, 1.0, 6.0), 30_f32.to_radians(), 200, 100);
+        let turned = from_far_to_near(camera.view_proj);
+        let depth = |z: f32| turned.project_point3(Vec3::new(0.7, 1.2, z)).z;
+        // The layers of the television, in metres.
+        for i in -500_i16..500 {
+            let z = f32::from(i) * 0.000_07;
+            assert!(depth(z + 0.000_07) > depth(z), "nearer is more, at {z}");
+        }
+        assert!(depth(5.9) < 1.0 && depth(-15.0) > 0.0, "depth 0..1");
     }
 }

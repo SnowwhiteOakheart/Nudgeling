@@ -1535,14 +1535,15 @@ fn armchair(place: Vec3, share: f32, c: &Controller) -> Vec<Prop> {
             }
         }
     }
-    for (y, height, width, tint) in [
-        (-0.151, 0.035, 0.358, walnut),
-        (-0.133, 0.007, 0.36, BRASS),
-        (-0.074, 0.112, 0.35, CUSHION),
+    // The brass overlaps both, so it stands out a little: faces in one plane flicker.
+    for (y, height, width, deep, tint) in [
+        (-0.151, 0.035, 0.358, 0.277, walnut),
+        (-0.133, 0.007, 0.36, 0.281, BRASS),
+        (-0.074, 0.112, 0.35, 0.277, CUSHION),
     ] {
         add(
             PropShape::Cube,
-            vec3(width, height, 0.277),
+            vec3(width, height, deep),
             flat,
             vec3(0., top + y, 0.),
             tint,

@@ -21,6 +21,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- Thin parts of furniture and the picture on the television no longer flicker.
 - A round of Last Card or Mau-Mau no longer ends while everybody still has cards: it goes on until somebody has played the last one.
 
 ## [0.11.0] - 2026-12-28

@@ -20,6 +20,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Dünne Teile der Möbel und das Bild im Fernseher flackern nicht mehr.
 - Eine Runde Last Card oder Mau-Mau endet nicht mehr, solange noch alle Karten haben: Sie geht weiter, bis jemand die letzte abgelegt hat.
 
 ## [0.11.0] - 2026-12-28
