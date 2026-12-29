@@ -133,7 +133,7 @@ From the repository root, run this in PowerShell with the Rust toolchain install
 4. **Try a nudge.** Open **Settings → Behavior → Nudge windows** to let your companion occasionally
    move a window or peek out from behind it. This is off by default.
 
-The menu is available in English and German. Your companion understands everyday requests in English,
+The menu is available in English, German and Chinese. Your companion understands everyday requests in English,
 German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Korean.
 
 | Choose your setup | What you can do |
