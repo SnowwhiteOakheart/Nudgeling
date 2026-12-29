@@ -20,7 +20,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 **Full access and files**
 - the remarks about what you are doing: whether they come at good moments and are worth hearing
-- finding and reading real files, above all PDF
+- PDF and office files dropped onto the figure, and asking about a real PDF; other real files are read correctly
 
 **Sound, voice and camera**
 - being called by names in Chinese, Japanese and Korean speech
@@ -36,7 +36,6 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - a conversation of several turns on such a chip: in the only answer measured so far (0.11.0) the voice began after 11.5 s
 - Linux on a real computer: X11 and Wayland windows, Hyprland, Plasma with the KWin script
 - Linux: the webcam, the picture of the screen through the portal, and the packed archive
-- an update of Nudgeling itself from a real release on GitHub; it needs one that is newer than the installed version
 - a real crash while a window is narrowed, and a graphics card without room for the models
 
 **Figures**

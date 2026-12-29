@@ -5,6 +5,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Fixed
+
+- Deine Figur nimmt jetzt auch PDF-, Word-, PowerPoint- und OpenDocument-Dateien an, die du auf sie ziehst: Sie sagt dir, worum es darin geht, schreibt den Text auf den Notizblock oder macht Aufgaben daraus. Steht kein Text darin, wie bei einem Scan, sagt sie dir das.
+
 ## [0.11.1] - 2026-12-29
 
 ### Added

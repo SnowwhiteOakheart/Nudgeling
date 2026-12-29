@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Fixed
+
+- Your companion now also takes PDF, Word, PowerPoint and OpenDocument files that you drop onto it: it tells you what they are about, puts the text onto the notepad or makes tasks of it. If there is no text in it, as in a scan, it says so.
+
 ## [0.11.1] - 2026-12-29
 
 ### Added

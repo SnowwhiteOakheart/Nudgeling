@@ -19,6 +19,7 @@ use nudgeling_desktop::Picture;
 use nudgeling_protocol::{Language, UiLanguage};
 
 use crate::eyes;
+use crate::files;
 use crate::notepad::{self, writer};
 
 const MAX_FIGURE_BYTES: u64 = 512 * 1024 * 1024;
@@ -62,6 +63,8 @@ impl Kind {
         match extension(path).as_str() {
             "vrm" | "glb" => Self::Figure,
             "png" | "jpg" | "jpeg" => Self::Picture,
+            // Whether there is text in it shows when it is read.
+            _ if files::is_document(path) => Self::Text,
             _ if read_text(path).is_ok() => Self::Text,
             _ => Self::Unknown,
         }
@@ -195,24 +198,55 @@ pub fn read_picture(path: &Path) -> anyhow::Result<Picture> {
     })
 }
 
-/// The beginning of a text file.
+/// Runs `read` beside everything else, and not for ever: a drive may hang, and a
+/// strange document may take very long.
+///
+/// # Errors
+/// `read` fails or takes too long.
+pub async fn in_time<T: Send + 'static>(
+    read: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> anyhow::Result<T> {
+    tokio::time::timeout(files::READS_FOR, tokio::task::spawn_blocking(read))
+        .await
+        .context("reading takes too long")??
+}
+
+/// The beginning of a text file or a document.
 ///
 /// # Errors
 /// It is no text, empty, or cannot be read.
 pub fn read_text(path: &Path) -> anyhow::Result<String> {
+    if files::is_document(path) {
+        return Ok(beginning_of_document(path, READS_CHARS)?.0);
+    }
     beginning(path, READS_BYTES, READS_CHARS)
 }
 
-/// As much of a text file as fits onto a sheet of the notepad, and whether
+/// As much of a text file or a document as fits onto a sheet of the notepad, and whether
 /// that is all.
 ///
 /// # Errors
 /// It is no text, empty, or cannot be read.
 pub fn read_note(path: &Path) -> anyhow::Result<(String, bool)> {
+    if files::is_document(path) {
+        return beginning_of_document(path, notepad::MOST_CHARS);
+    }
     let text = beginning(path, NOTE_BYTES, notepad::MOST_CHARS)?;
     let is_all =
         fs::metadata(path)?.len() <= NOTE_BYTES && text.chars().count() < notepad::MOST_CHARS;
     Ok((text, is_all))
+}
+
+/// And whether that is all.
+fn beginning_of_document(path: &Path, most_chars: usize) -> anyhow::Result<(String, bool)> {
+    let text = files::document(path)?;
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(files::NoText.into());
+    }
+    let mut letters = text.chars();
+    let beginning = letters.by_ref().take(most_chars).collect();
+    Ok((beginning, letters.next().is_none()))
 }
 
 fn beginning(path: &Path, most_bytes: u64, most_chars: usize) -> anyhow::Result<String> {
@@ -510,6 +544,64 @@ mod tests {
         let (text, is_all) = read_note(&path).expect("note");
         assert_eq!(text.chars().count(), notepad::MOST_CHARS);
         assert!(!is_all);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A PDF file with one page and `words` on it.
+    fn pdf_with(words: &str) -> Vec<u8> {
+        use lopdf::content::{Content, Operation};
+        use lopdf::{Document, Object, Stream, dictionary};
+        let mut pdf = Document::with_version("1.5");
+        let pages = pdf.new_object_id();
+        let font = pdf.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+            "Encoding" => "WinAnsiEncoding",
+        });
+        let content = Content {
+            operations: vec![
+                Operation::new("BT", vec![]),
+                Operation::new("Tf", vec!["F1".into(), 12.into()]),
+                Operation::new("Tj", vec![Object::string_literal(words)]),
+                Operation::new("ET", vec![]),
+            ],
+        };
+        let content = content.encode().expect("content");
+        let content = pdf.add_object(Stream::new(dictionary! {}, content));
+        let page = pdf.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => content,
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        });
+        let list = dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 };
+        pdf.objects.insert(pages, Object::Dictionary(list));
+        let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        pdf.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        pdf.save_to(&mut bytes).expect("pdf");
+        bytes
+    }
+
+    #[test]
+    fn a_document_is_a_text() {
+        let root = folder("documents");
+        let path = root.join("Packing.PDF");
+        fs::write(&path, pdf_with("Pack the tent")).expect("file");
+        assert_eq!(Kind::of(&path), Kind::Text);
+        assert_eq!(read_text(&path).expect("text"), "Pack the tent");
+        assert_eq!(
+            read_note(&path).expect("note"),
+            ("Pack the tent".to_owned(), true)
+        );
+        fs::write(&path, pdf_with(&"a".repeat(notepad::MOST_CHARS + 1))).expect("file");
+        let (text, is_all) = read_note(&path).expect("note");
+        assert_eq!((text.len(), is_all), (notepad::MOST_CHARS, false));
+        // As if it was scanned.
+        fs::write(&path, pdf_with("")).expect("file");
+        assert_eq!(Kind::of(&path), Kind::Text);
+        assert!(read_text(&path).is_err_and(|err| err.is::<files::NoText>()));
+        // It only has the name of one.
+        fs::write(&path, "Pack the tent").expect("file");
+        assert!(read_text(&path).is_err_and(|err| !err.is::<files::NoText>()));
         let _ = fs::remove_dir_all(&root);
     }
 

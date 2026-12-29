@@ -2090,10 +2090,17 @@ impl Ctx {
 
         if let Err(err) = done {
             tracing::warn!(?kind, "nothing came of the file: {err:#}");
-            self.say_briefly(language.pick(
-                "Damit komme ich gerade nicht zurecht.",
-                "I cannot manage that right now.",
-            ));
+            self.say_briefly(if err.is::<crate::files::NoText>() {
+                language.pick(
+                    "Darin finde ich keinen Text, den ich lesen kann. Vielleicht sind es nur Bilder.",
+                    "I find no text in it that I can read. Maybe there are only pictures.",
+                )
+            } else {
+                language.pick(
+                    "Damit komme ich gerade nicht zurecht.",
+                    "I cannot manage that right now.",
+                )
+            });
         }
     }
 
@@ -2122,7 +2129,7 @@ impl Ctx {
                 true,
             )
         } else {
-            tokio::task::spawn_blocking(move || drops::read_note(&path)).await??
+            drops::in_time(move || drops::read_note(&path)).await?
         };
         if !self.notepad.add(&text) {
             self.has_too_many_sheets();
@@ -2143,7 +2150,7 @@ impl Ctx {
             let picture = tokio::task::spawn_blocking(move || drops::read_picture(&path)).await??;
             drops::tasks_in_picture(&self.eyes, picture, language).await?
         } else {
-            let text = tokio::task::spawn_blocking(move || drops::read_text(&path)).await??;
+            let text = drops::in_time(move || drops::read_text(&path)).await?;
             let listed = drops::listed_tasks(&text);
             match self.local_llm() {
                 _ if !listed.is_empty() => listed,
@@ -2284,8 +2291,8 @@ impl Ctx {
             }
             Kind::Unknown => {
                 self.say_briefly(ui.pick(
-                    "Damit kann ich nichts anfangen. Figuren, Bilder und Texte mag ich!",
-                    "I cannot do anything with that. I like figures, pictures and texts!",
+                    "Damit kann ich nichts anfangen. Figuren, Bilder und Texte mag ich, auch als PDF oder Word-Datei!",
+                    "I cannot do anything with that. I like figures, pictures and texts, also as PDF or Word files!",
                 ));
                 return Ok(());
             }
@@ -2318,7 +2325,7 @@ impl Ctx {
                     return Ok(());
                 };
                 thinks();
-                let text = tokio::task::spawn_blocking(move || drops::read_text(&path)).await??;
+                let text = drops::in_time(move || drops::read_text(&path)).await?;
                 drops::remark(llm.as_ref(), &text, language).await?
             }
         };

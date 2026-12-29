@@ -26,11 +26,12 @@ const MOST_CHARS: usize = 16_000;
 const MOST_BYTES: u64 = 4 * MOST_CHARS as u64;
 /// Documents have to be read whole before anything can be found in them.
 const DOCUMENT_BYTES: u64 = 64 * 1024 * 1024;
+const DOCUMENT_KINDS: [&str; 5] = ["pdf", "docx", "pptx", "odt", "odp"];
 /// Unpacked, of all parts of an office document together: a small file can
 /// hold any amount.
 const UNPACKED_BYTES: u64 = 16 * 1024 * 1024;
 /// Until it is read. A drive may hang.
-const READS_FOR: Duration = Duration::from_secs(30);
+pub const READS_FOR: Duration = Duration::from_secs(30);
 const PATIENCE: Duration = Duration::from_secs(90);
 /// The search ends after so many names or this time.
 const MOST_ENTRIES: usize = 80_000;
@@ -470,11 +471,43 @@ fn pdf(path: &Path) -> anyhow::Result<String> {
             break;
         }
     }
-    ensure!(
-        text.chars().any(char::is_alphanumeric),
-        "there are only pictures in it, no text"
-    );
+    if !text.chars().any(char::is_alphanumeric) {
+        return Err(NoText.into());
+    }
     Ok(text)
+}
+
+/// A document without readable text, for example a scanned one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoText;
+
+impl std::fmt::Display for NoText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("there is no text in it that can be read, maybe only pictures")
+    }
+}
+
+impl std::error::Error for NoText {}
+
+/// Whether [`document`] can read files of this kind.
+#[must_use]
+pub fn is_document(path: &Path) -> bool {
+    DOCUMENT_KINDS.contains(&kind_of(path).as_str())
+}
+
+/// The text of a PDF file or one made by an office program.
+///
+/// # Errors
+/// It is too large, damaged, or has no text ([`NoText`]).
+pub fn document(path: &Path) -> anyhow::Result<String> {
+    let size = fs::metadata(path)?.len();
+    ensure!(size <= DOCUMENT_BYTES, "it is too large");
+    let kind = kind_of(path);
+    if kind == "pdf" {
+        pdf(path)
+    } else {
+        office(path, &kind)
+    }
 }
 
 /// The names in a folder, what changed last first.
@@ -516,14 +549,7 @@ fn content(path: &Path) -> anyhow::Result<Content> {
         let kind = kind_of(path);
         match kind.as_str() {
             "png" | "jpg" | "jpeg" => return drops::read_picture(path).map(Content::Picture),
-            "pdf" | "docx" | "pptx" | "odt" | "odp" => {
-                ensure!(size <= DOCUMENT_BYTES, "it is too large");
-                if kind == "pdf" {
-                    pdf(path)?
-                } else {
-                    office(path, &kind)?
-                }
-            }
+            _ if is_document(path) => document(path)?,
             _ => {
                 let mut bytes = Vec::new();
                 fs::File::open(path)?

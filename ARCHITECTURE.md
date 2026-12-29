@@ -387,7 +387,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 * **Hops**: sitting on a window, idle life sometimes looks for another free edge nearby (`find_hop`) and `Percher::hop` sends an
   ordinary `sit_on_window`; the stage then makes a higher arc.
 * **Dropped files** (`drops.rs`): figures and content folders are copied, never over something that is there, and only the kinds
-  of files that belong to them. For a text or picture the figure asks what to do (`drop_offered`, forgotten after a minute): look at
+  of files that belong to them. For a text, a document (read by `files::document`) or a picture the figure asks what to do (`drop_offered`, forgotten after a minute): look at
   it, put it onto the notepad or make tasks of it. Lists are read without a model, everything else goes to the model on this
   machine in a request without tools; the answer reaches neither the conversation nor the diary. Nothing dropped is run, moved or changed.
 * **Hand-off** (`relay.rs`): when the figure changes, the old one waves and fades, then the new one steps in and waves.
