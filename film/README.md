@@ -79,7 +79,11 @@ With `guest.` before it, an action is for the visitor. A mistake in the story is
 * Look at a part as pictures (`look`) before it is filmed; that takes seconds.
 * The voice puts sighs into words like "phew" and into feelings like "relieved". Change the text rather than try again.
 * What is said has to match what is drawn: who has the crosses, which way somebody goes.
-* Handstand and cartwheel are shown by a figure in trousers.
+* Handstand and cartwheel are shown by a figure in trousers. So are hops: a skirt flies up. A window that gets pushed stands low, or the
+  figure floats up to it and drops down afterwards.
+* Cards: `start` without a place if it plays alone with the user, with the middle of the sofa if a visitor sits there too. The table and
+  every move come as `tell` with `card_table`; `step` has to grow.
+* `hands_on_hips` begins with a look down at the hand. Where the face counts, leave it out.
 * The voices and, if a model made it, the music are made by machines. Say so where you publish the film. Before using a music model, read in its
   licence whether that is allowed for advertising.
 * A film shows the program as it is in the repository. Publish it together with a release that can do all of it.

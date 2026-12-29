@@ -642,8 +642,12 @@ impl<'a> Shot<'a> {
         match told {
             StageToDaemon::Foley { sound } => self.sound(sound),
             StageToDaemon::WindowContactReached { .. } => {
-                if let Some(push) = &mut self.push {
-                    push.begins.get_or_insert(self.now);
+                // It has its hands on the window: from now on both move.
+                if let Some(push) = self.push.as_mut().filter(|p| p.begins.is_none()) {
+                    push.begins = Some(self.now);
+                    let (index, to, lasts) = (push.window, push.to, push.lasts);
+                    let y = self.corner(index)?.y;
+                    self.windows[index].at.go(self.now, [to, y], lasts);
                 }
             }
             told @ StageToDaemon::ChangeSettings { .. } if who == 0 => {
@@ -669,10 +673,6 @@ impl<'a> Shot<'a> {
         {
             let (index, to, lasts) = (push.window, push.to, push.lasts);
             let share = (self.now - begins) / lasts;
-            if begins >= self.now {
-                let y = self.corner(index)?.y;
-                self.windows[index].at.go(self.now, [to, y], lasts);
-            }
             let (at, size) = (self.corner(index)?, self.windows[index].size);
             let speed = (to - at.x).abs() / lasts;
             self.tell(0, json!({"type": "window_moved", "action_id": 2, "window": index + 1,
