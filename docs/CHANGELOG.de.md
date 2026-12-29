@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-29
+
 ### Added
 
 - Karten werden jetzt richtig gespielt: Deine Figur sammelt sie ein, mischt sie, teilt sie nacheinander aus, nimmt mit der Hand Karten vom Stapel und legt sie ab. Bei Blackjack gibt sie jede Karte selbst aus und dreht ihre verdeckte um. Mit „Leise Geräusche“ hörst du das auch.

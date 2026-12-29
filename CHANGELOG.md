@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-29
+
 ### Added
 
 - Cards are really played now: your companion gathers and shuffles them, deals one after the other, takes cards from the stock with its hand and lays them on the pile. In Blackjack it hands out every card and turns its hidden one over. With “Quiet sounds” on you hear it too.
