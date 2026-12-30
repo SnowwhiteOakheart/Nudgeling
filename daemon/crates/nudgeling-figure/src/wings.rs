@@ -221,7 +221,8 @@ mod tests {
         let open = tips(&a)[0].x;
         a.set_body_state(BodyState::Walk);
         play(&mut a, 0.5);
-        assert!(tips(&a)[0].x > open * 0.9);
+        // The shoulders turn with the steps, and the wings with them.
+        assert!(tips(&a)[0].x > open * 0.8);
         a.set_body_state(BodyState::Idle);
         let mut folded = 0;
         for _ in 0..100 {

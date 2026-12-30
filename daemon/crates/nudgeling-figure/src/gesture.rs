@@ -701,6 +701,11 @@ impl Gesture {
             ));
         }
         match self {
+            // The palm to the user, and the hand goes along with the arm.
+            Self::Wave => Some((
+                Vec3::new(out * (0.1 + 0.4 * (t * TAU * 2.2 - 0.5).sin()), 1.0, 0.1),
+                Vec3::new(0.0, -0.1, 1.0),
+            )),
             Self::JumpUp => {
                 let angle = lerp(ARM_DOWN, ARM_REACHES, Self::reaches_up(t));
                 Some((
@@ -803,7 +808,7 @@ impl Gesture {
             return swung(out, self.raised_angle(t), head, height);
         }
         match self {
-            Self::Wave => from_head(out * (0.2 + 0.04 * (t * TAU * 2.2).sin()), 0.09, 0.06),
+            Self::Wave => from_head(out * (0.2 + 0.055 * (t * TAU * 2.2).sin()), 0.09, 0.06),
             Self::Stretch => from_head(out * 0.06, 0.24, 0.0),
             Self::Heart => from_hips(out * 0.012, 0.18, 0.22),
             Self::Cheer => from_hips(out * 0.09, 0.27, 0.11),

@@ -14,6 +14,9 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Deine Figur tanzt jetzt richtig. Sie macht Schritte, dreht sich, klatscht, twistet, zeigt und wiegt sich in zwölf verschiedenen Figuren, die jedes Mal in anderer Reihenfolge aufeinander folgen, genau im Takt deiner Musik. Bittest du sie ohne Musik um einen Tanz, macht sie dasselbe in ihrem eigenen Takt.
 - Bei den Tänzen, die du zusätzlich laden kannst, stehen die Füße jetzt auf dem Boden, statt zu rutschen und zu schweben. Die Figur bewegt sich dabei ein wenig im Raum, und das Ende geht fließend in den Anfang über.
+- Deine Figur steht nicht mehr steif da. Sie verlagert ihr Gewicht auf ein Bein und nach einer Weile auf das andere, stellt sich ab und zu auf die Zehenspitzen und macht kleine Schritte, wenn sie sich dreht.
+- Beim Gehen drehen sich Hüfte und Schultern gegeneinander, und die Arme schwingen locker, mit offenen Händen statt Fäusten.
+- Bei ihren Gesten macht der ganze Körper mit. Sie winkt aus der Hand heraus und lehnt sich dabei mit, hüpft vor Freude, streckt sich auf den Zehenspitzen und steht verlegen da, wenn sie dir ein Herz zeigt.
 - Solange deine Figur auf ihren Möbeln sitzt oder im Bett liegt, hebst du sie beim Ziehen nicht mehr heraus. Sag ihr, dass sie aufhören soll, oder klick sie mit der rechten Maustaste an, wenn sie aufstehen soll.
 
 ## [0.12.0] - 2026-12-29

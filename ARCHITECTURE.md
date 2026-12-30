@@ -483,6 +483,9 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   spine lean) → passing over (`passing.rs`: if hands, feet or head would jump from one frame to the next, what is left of the
   old pose fades out) → constraints → springs (hair, clothes). Clips are VRM Animation files (`.vrma`), retargeted per bone with
   `tgtParentRest⁻¹ · (srcParentRest · q · srcRest⁻¹) · tgtRest`; the built-in ones are in the program itself.
+* **Standing, walking, gestures** (`stance.rs`): over the idle clip the weight goes from one leg to the other every few seconds,
+  with small steps when it turns. `goes_along` says what hips, knees and chest do during a gesture of the hands; the feet stay
+  on the floor by IK. While it walks, `Ik::stride` (`ik.rs`) turns hips and shoulders against each other and loosens the arms.
 * **Faces** (`Faces`): all expressions add up per shape, color and texture place, after the file's rules about which one
   switches blinking, gaze or mouth off. The gaze comes from the IK of the same frame, as turned eye bones or as expressions.
   `Pose::materials` carries what faces and time (`Flows`, MToon's moving textures) change; the renderer uploads only the

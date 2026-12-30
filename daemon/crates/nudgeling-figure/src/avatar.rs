@@ -33,6 +33,7 @@ use crate::rng::Rng;
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
 use crate::springs::{Springs, Whirl};
+use crate::stance::{self, Stance};
 use crate::talking::Talk;
 use crate::touch::Touch;
 use crate::wardrobe::Wardrobe;
@@ -105,6 +106,7 @@ pub struct Avatar {
     airborne: bool,
     walk_speed: f32,
     dancing: Dancing,
+    stance: Stance,
     facing: f32,
     /// Smoothed facing (radians) and the turn of a gesture on top of it.
     yaw: f32,
@@ -216,6 +218,7 @@ impl Avatar {
             airborne: false,
             walk_speed: 1.0,
             dancing: Dancing::default(),
+            stance: Stance::default(),
             facing: 0.0,
             yaw: 0.0,
             turn: 0.0,
@@ -415,6 +418,38 @@ impl Avatar {
         } else {
             self.ik.dance = None;
         }
+    }
+
+    /// Stands on one leg or the other, or as its gesture has it.
+    fn step_stance(&mut self, delta: f32, turned: f32) {
+        let gesture = self.ik.gesture;
+        // Only with nothing else that has a say about its legs.
+        let is_free = self.state == BodyState::Idle
+            && !self.airborne
+            && self.ik.soles.weight <= 0.001
+            && self.ik.crouch <= 0.001
+            && self.ik.doll_weight <= 0.001
+            && self.tilt == 0.0
+            && self.ik.dance.is_none();
+        let may = is_free && gesture.is_none_or(stance::leaves_the_legs);
+        let pace = self.ik.posture.clip_speed;
+        self.stance.update(delta, may, pace, turned);
+        let along = gesture
+            .filter(|_| is_free)
+            .and_then(|g| stance::goes_along(g, self.ik.gesture_time))
+            .filter(|(_, weight)| *weight > 0.001);
+        self.ik.stance = match (self.stance.posed(), along) {
+            (Some((stands, much)), Some((moves, share))) => {
+                Some((stands.toward(moves, share), much.max(share)))
+            }
+            (stands, along) => stands.or(along),
+        };
+        let walks = if self.state == BodyState::Walk {
+            1.0
+        } else {
+            0.0
+        };
+        self.ik.walks = move_toward(self.ik.walks, walks, delta * 3.0);
     }
 
     /// `turn` is applied as it is, as a full turn is no way at all for `lerp_angle`.
@@ -885,7 +920,9 @@ impl Rig for Avatar {
         };
         self.step_dance(delta);
         let tempo = self.step_posture(delta);
+        let before = self.yaw;
         self.step_yaw(delta);
+        self.step_stance(delta, wrap_angle(self.yaw - before));
         let root = self.root();
 
         self.skeleton.reset();

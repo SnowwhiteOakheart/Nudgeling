@@ -455,7 +455,8 @@ fn hair_and_clothes_settle_and_survive_everything() {
             .map(|(a, b)| a.distance(*b))
             .fold(0.0, f32::max);
         assert!(
-            most < 0.12 * avatar.height(),
+            // It may stand on the other leg now, which moves far feathers most.
+            most < 0.15 * avatar.height(),
             "{name}: comes to rest again ({most})"
         );
     }

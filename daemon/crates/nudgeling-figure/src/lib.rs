@@ -46,6 +46,7 @@ mod sleeves;
 mod snowwhite;
 mod spectacles;
 mod springs;
+mod stance;
 pub mod talking;
 pub mod thing;
 mod touch;

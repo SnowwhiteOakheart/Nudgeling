@@ -96,6 +96,10 @@ pub(crate) struct Ik {
     pub(crate) dance: Option<(Posed, f32)>,
     /// On a seat: hips and legs stay.
     pub(crate) dances_seated: bool,
+    /// How it stands, and how much of it.
+    pub(crate) stance: Option<(Posed, f32)>,
+    /// How far it walks (1 = it does).
+    pub(crate) walks: f32,
     pub(crate) gesture: Option<Gesture>,
     pub(crate) gesture_time: f32,
     /// Where it touches a friend it greets, world space.
@@ -139,6 +143,8 @@ impl Ik {
             breath: 0.0,
             dance: None,
             dances_seated: false,
+            stance: None,
+            walks: 0.0,
             gesture: None,
             gesture_time: 0.0,
             meeting: None,
@@ -174,6 +180,18 @@ impl Ik {
         }
         if let Some((posed, weight)) = &self.dance {
             self.dance(skeleton, posed, *weight);
+        }
+        let stands = if let Some((posed, weight)) = &self.stance {
+            self.hold_body(skeleton, posed, *weight, false);
+            posed.head * *weight
+        } else {
+            Vec3::ZERO
+        };
+        if self.walks > 0.001 {
+            self.stride(skeleton);
+        }
+        if let Some(gesture) = self.gesture {
+            self.reach_along(skeleton, gesture);
         }
         let t = self.gesture_time;
         let bend =
@@ -234,7 +252,7 @@ impl Ik {
             turn_head(skeleton, self.talk_turn());
             (0.0, 0.0)
         };
-        self.tilt_head(skeleton);
+        self.tilt_head(skeleton, stands);
         // Window pushing owns the arms; gestures only play with free hands.
         if self.hands.weight > 0.001 {
             self.move_with_words(skeleton);
@@ -280,19 +298,109 @@ impl Ik {
     /// Hips and chest, then the legs to where the feet stand and the arms to
     /// where the hands are.
     fn dance(&self, skeleton: &mut Skeleton, posed: &Posed, weight: f32) {
+        let upper = self.hold_body(skeleton, posed, weight, self.dances_seated);
+        for is_left in [false, true] {
+            self.dance_arm(skeleton, is_left, upper, posed, weight);
+        }
+    }
+
+    /// Going, the hips swing with the leg ahead, the shoulders and arms
+    /// against them.
+    fn stride(&self, skeleton: &mut Skeleton) {
+        let (Some(hips), [Some(left), Some(right)]) = (
+            skeleton.bone(B::Hips),
+            [B::LeftFoot, B::RightFoot].map(|b| skeleton.bone(b)),
+        ) else {
+            return;
+        };
+        let apart = (skeleton.at(left) - skeleton.at(right)) / self.height;
+        // 1 = the left foot is ahead, or up.
+        let ahead = (apart.z / 0.3).clamp(-1.0, 1.0) * self.walks;
+        let up = (apart.y / 0.12).clamp(-1.0, 1.0) * self.walks;
+        let feet = [left, right].map(|f| (skeleton.at(f), skeleton.turn(f)));
+        let turn = Quat::from_rotation_y(-0.13 * ahead) * Quat::from_axis_angle(ROLL, -0.05 * up);
+        skeleton.rotate(hips, turn);
+        for (is_left, foot, (at, was)) in [(true, left, feet[0]), (false, right, feet[1])] {
+            bend_leg(skeleton, is_left, at);
+            skeleton.set_turn(foot, was);
+        }
+        skeleton.rotate_bone(B::Spine, Vec3::Y, 0.24 * ahead);
+        skeleton.rotate_bone(B::Spine, ROLL, 0.05 * up);
+        skeleton.rotate_bone(B::Neck, Vec3::Y, -0.11 * ahead);
+        for is_left in [true, false] {
+            let [upper, lower, hand] = ARMS[usize::from(is_left)];
+            let swing = ahead * side(is_left);
+            skeleton.rotate_bone(upper, PITCH, 0.24 * swing);
+            // Loose arms and hands: the clip holds them like somebody who runs.
+            if let [Some(shoulder), Some(elbow), Some(wrist)] =
+                [upper, lower, hand].map(|b| skeleton.bone(b))
+            {
+                let [shoulder, at, wrist] = [shoulder, elbow, wrist].map(|b| skeleton.at(b));
+                let now = (wrist - at).normalize_or(Vec3::NEG_Y);
+                let straight = (at - shoulder).normalize_or(Vec3::NEG_Y);
+                let turn = Quat::from_rotation_arc(now, straight);
+                skeleton.rotate(elbow, Quat::IDENTITY.slerp(turn, 0.45 * self.walks));
+            }
+            self.fingers
+                .apply(skeleton, is_left, &fingers::SOFT, self.walks);
+            // The elbow gives way on the way forward.
+            skeleton.rotate_bone(lower, PITCH, -0.18 * (-swing).max(0.0));
+        }
+    }
+
+    /// Shoulder and chest go along with a hand that reaches for something.
+    fn reach_along(&self, skeleton: &mut Skeleton, gesture: Gesture) {
+        let t = self.gesture_time;
+        let weight = gesture.weight(t);
+        let is_quiet = gesture.tumbles()
+            || gesture.is_on_one_leg()
+            || gesture.touches_itself()
+            || gesture.hands_on_floor(t).is_some();
+        let (Some(head), Some(hips)) = (skeleton.bone(B::Head), skeleton.bone(B::Hips)) else {
+            return;
+        };
+        if weight <= 0.001 || is_quiet {
+            return;
+        }
+        let (head, hips) = (skeleton.at(head), skeleton.at(hips));
+        let mut lifts = [0.0; 2];
+        for is_left in [false, true] {
+            let arm = ARMS[usize::from(is_left)][0];
+            let Some(arm) = skeleton.bone(arm).filter(|_| gesture.uses_hand(is_left)) else {
+                continue;
+            };
+            let to = gesture.hand_target(is_left, t, head, hips, self.height) - skeleton.at(arm);
+            lifts[usize::from(is_left)] = smoothstep(-0.12, 0.25, to.y / self.height) * weight;
+        }
+        let [right, left] = lifts;
+        let aside = left - right;
+        skeleton.rotate_bone(B::Spine, ROLL, 0.07 * aside);
+        skeleton.rotate_bone(B::Spine, Vec3::Y, -0.06 * aside);
+        skeleton.rotate_bone(B::Neck, ROLL, -0.05 * aside);
+        skeleton.rotate_bone(B::Neck, Vec3::Y, 0.06 * aside);
+        skeleton.rotate_bone(B::LeftShoulder, ROLL, 0.2 * left);
+        skeleton.rotate_bone(B::RightShoulder, ROLL, -0.2 * right);
+    }
+
+    /// Hips, chest and legs. Returns the upper bone of the chest.
+    fn hold_body(
+        &self,
+        skeleton: &mut Skeleton,
+        posed: &Posed,
+        weight: f32,
+        is_seated: bool,
+    ) -> Option<B> {
         let turn = |angles: Vec3| {
             Quat::from_rotation_y(angles.y)
                 * Quat::from_axis_angle(ROLL, angles.z)
                 * Quat::from_axis_angle(PITCH, angles.x)
         };
-        let Some(hips) = skeleton.bone(B::Hips) else {
-            return;
-        };
+        let hips = skeleton.bone(B::Hips)?;
         let feet = [false, true].map(|is_left| {
             let foot = skeleton.bone(LEGS[usize::from(is_left)][2])?;
             Some((foot, skeleton.at(foot), skeleton.turn(foot)))
         });
-        let hips_turn = if self.dances_seated {
+        let hips_turn = if is_seated {
             Vec3::ZERO
         } else {
             let at = skeleton.at(hips);
@@ -313,12 +421,10 @@ impl Ik {
         if let Some(neck) = skeleton.bone(B::Neck) {
             skeleton.rotate(neck, turn(posed.chest * weight * 0.8).inverse());
         }
-        if !self.dances_seated {
+        if !is_seated {
             self.dance_legs(skeleton, hips, feet, posed, weight);
         }
-        for is_left in [false, true] {
-            self.dance_arm(skeleton, is_left, upper, posed, weight);
-        }
+        upper
     }
 
     fn dance_legs(
@@ -487,8 +593,9 @@ impl Ik {
         }
     }
 
-    fn tilt_head(&self, skeleton: &mut Skeleton) {
+    fn tilt_head(&self, skeleton: &mut Skeleton, stands: Vec3) {
         let tilt = self.posture.head
+            + stands
             + self
                 .gesture
                 .map_or(Vec3::ZERO, |g| g.head_tilt(self.gesture_time))

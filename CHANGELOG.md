@@ -15,6 +15,9 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - Your companion now really dances. It steps, turns, claps, twists, points and sways in twelve different moves that follow each other in a new order every time, exactly on the beat of your music. Asked to dance without music it does the same to a beat of its own.
 - The dances you can load as well now have their feet on the floor instead of sliding and floating, move a little through the space and flow from their end back into their beginning.
+- Your companion no longer stands like a post. It puts its weight on one leg and after a while on the other one, goes up on its toes now and then and takes small steps when it turns.
+- When it walks, its hips and shoulders turn against each other and its arms swing loosely, with open hands instead of fists.
+- The whole body takes part in its gestures. It waves with its hand and leans into it, jumps for joy, stretches up on its toes and stands coyly when it shows you a heart.
 - While your companion sits on its furniture or lies in bed, dragging it no longer lifts it out. Tell it to stop, or right-click it, if it should get up.
 
 ## [0.12.0] - 2026-12-29

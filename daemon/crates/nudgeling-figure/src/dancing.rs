@@ -231,6 +231,11 @@ impl Posed {
         }
     }
 
+    /// Upright with both feet where they rest; the arms are not meant.
+    pub(crate) const fn still() -> Self {
+        Self::new(BENT, BENT)
+    }
+
     fn mirrored(self) -> Self {
         let turn = |v: Vec3| vec3(v.x, -v.y, -v.z);
         let foot = |f: Foot| Foot {
@@ -246,6 +251,25 @@ impl Posed {
             feet: [foot(self.feet[1]), foot(self.feet[0])],
             arms: [self.arms[1], self.arms[0]],
             turn: -self.turn,
+        }
+    }
+
+    /// Partly the other one, in place.
+    pub(crate) fn toward(self, other: Self, share: f32) -> Self {
+        Self {
+            feet: std::array::from_fn(|i| {
+                let (a, b) = (self.feet[i], other.feet[i]);
+                Foot {
+                    at: a.at.lerp(b.at, share),
+                    yaw: lerp(a.yaw, b.yaw, share),
+                    heel: lerp(a.heel, b.heel, share),
+                }
+            }),
+            hips: self.hips.lerp(other.hips, share),
+            hips_turn: self.hips_turn.lerp(other.hips_turn, share),
+            chest: self.chest.lerp(other.chest, share),
+            head: self.head.lerp(other.head, share),
+            ..self
         }
     }
 
