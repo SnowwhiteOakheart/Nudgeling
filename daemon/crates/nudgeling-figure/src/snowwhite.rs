@@ -29,10 +29,12 @@ const FOLDED_S: (f32, f32) = (20.0, 35.0);
 const FITS_OPEN: f32 = 0.1;
 /// ... and down this far
 const FITS_DOWN: f32 = 0.15;
+/// ... and up this far, crossed
+const FITS_UP: f32 = 0.12;
 /// ... and goes aside so far from there.
 const MOST_OPEN: f32 = 0.6;
 /// Radians for each metre that it is higher on the knees.
-const SAGS: f32 = 3.5;
+const SAGS: f32 = 6.0;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Costume {
@@ -64,6 +66,7 @@ struct Panel {
     lift: f32,
     /// Tucked under the seat, whatever the legs do.
     is_back: bool,
+    is_side: bool,
 }
 
 impl Costume {
@@ -123,6 +126,7 @@ impl Costume {
                 follows,
                 lift,
                 is_back: row.starts_with("Back"),
+                is_side: row.starts_with("Side"),
             });
         }
         Some(Self {
@@ -212,7 +216,7 @@ impl Costume {
     }
 
     /// Blend out the independent skirt springs only while seated.
-    pub(crate) fn drape(&self, s: &mut Skeleton, share: f32) {
+    pub(crate) fn drape(&self, s: &mut Skeleton, share: f32, knee_up: f32) {
         if share <= 0.0 {
             return;
         }
@@ -224,12 +228,14 @@ impl Costume {
             let along = s.at(self.knees[side]) - s.at(self.thighs[side]);
             let aside = hips[side].x.signum();
             let out = (along.x * aside).atan2(along.z.max(0.0));
-            // On the way there a knee swings out further. The front stays closed.
-            let open = (out - FITS_OPEN).clamp(0.0, MOST_OPEN);
-            let lift = smoothstep(0.0, 0.4, open) * (1.0 - smoothstep(0.6, 0.9, out));
+            let open = (out - FITS_OPEN).clamp(0.0, 1.4);
+            let lift = smoothstep(0.0, 0.4, open);
             // Legs in line with the trunk are no lap.
             let bent = along.y.atan2(along.with_y(0.0).length());
-            let down = (-bent - FITS_DOWN).max(0.0);
+            // The cloth goes down and up with them.
+            let up = (bent - FITS_UP).max(0.0) * (1.0 - knee_up);
+            let down = (-bent - FITS_DOWN).max(0.0) - up;
+            let lift = lift.max(smoothstep(0.0, 0.25, up));
             (
                 open,
                 lift,
@@ -241,7 +247,14 @@ impl Costume {
         for panel in &self.panels {
             let Panel { id, side, .. } = *panel;
             let (open, lift, aside, down, weight) = opens[side];
-            // The cloth sags between the legs, where a hand holds it down.
+            // On the way there a knee swings out further. The front stays closed.
+            let (open, lift) = if panel.is_side {
+                (open, lift)
+            } else {
+                let most = 1.0 - smoothstep(MOST_OPEN - 0.1, MOST_OPEN + 0.2, open);
+                (open.min(MOST_OPEN), lift * most)
+            };
+            // The cloth sags between the legs.
             let sags = Quat::from_rotation_z(aside * panel.lift * SAGS * lift);
             let lift = Vec3::Y * panel.lift * lift;
             let open = Quat::from_rotation_y(open * aside * panel.follows)

@@ -211,8 +211,10 @@ fn it_sits_up_to_eat_and_stays_on_the_ground() {
                     before = head;
                     for bone in [B::Hips, B::LeftLowerLeg, B::RightLowerLeg] {
                         let above = up(&avatar, bone);
+                        // A knee is drawn up while its foot goes over the other shin.
+                        let most = if bone == B::Hips { 0.36 } else { 0.42 };
                         assert!(
-                            (-0.02..0.36).contains(&above),
+                            (-0.02..most).contains(&above),
                             "{name} {state:?}: {bone:?} {above}"
                         );
                     }

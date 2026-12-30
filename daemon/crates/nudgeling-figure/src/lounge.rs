@@ -203,7 +203,7 @@ impl Lounge {
             // Down on the legs before they open, and until they are closed.
             // Over the belly it would go through the ground.
             let (from, to) = if self.on_belly() > 0.0 {
-                (0.4, 0.8)
+                (0.15, 0.5)
             } else {
                 (0.0, 0.35)
             };
@@ -357,23 +357,6 @@ impl Lounge {
         (self.lasts * 0.9).sin()
     }
 
-    /// The left hand holds the skirt down between open legs. The right one is
-    /// free to eat.
-    fn hold_skirt(&self, skeleton: &mut Skeleton, height: f32, weight: f32) {
-        let at = |bone| skeleton.bone(bone).map(|node| skeleton.at(node));
-        let (Some(hips), Some(left), Some(right)) =
-            (at(B::Hips), at(B::LeftLowerLeg), at(B::RightLowerLeg))
-        else {
-            return;
-        };
-        let wrist = hips.lerp((left + right) * 0.5, 0.75) + Vec3::new(0.03, 0.106, 0.0) * height;
-        let arm = ARMS[usize::from(true)];
-        solve_limb(skeleton, arm, wrist, weight, Vec3::new(1.0, -0.2, -0.6));
-        let fingers = Vec3::new(-0.35, -0.42, 0.8).normalize();
-        let palm = Vec3::new(-0.1, -0.85, -0.5).normalize();
-        aim_hand(skeleton, true, fingers, palm, weight);
-    }
-
     /// Hands that nothing else needs.
     pub(crate) fn hands(&self, skeleton: &mut Skeleton, height: f32) {
         let Some((pose, weight)) = self.now() else {
@@ -456,10 +439,6 @@ impl Lounge {
                     let Some(knee) = bone(skeleton, LEGS[usize::from(is_left)][1]) else {
                         continue;
                     };
-                    if is_left && self.has_skirt && !meditates {
-                        self.hold_skirt(skeleton, height, weight);
-                        continue;
-                    }
                     let on = knee + Vec3::new(-out * 0.02, 0.05, 0.0) * height;
                     solve_limb(skeleton, arm, on, weight, Vec3::new(out, -0.4, -0.5));
                     let fingers = Vec3::new(out * 0.5, -0.1, 0.8).normalize();

@@ -20,7 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - The whole body takes part in its gestures. It waves with its hand and leans into it, jumps for joy, stretches up on its toes and stands coyly when it shows you a heart.
 - Your companion now really holds its food in its hand and takes its time to eat. Every bite leaves a mark in the apple, the cake and the onigiri. It throws the core of the apple away, and it holds the cake on a plate, picks it up for each bite and puts the rest back until nothing is left.
 - If your companion is lying down when you give it something to eat or drink, it sits up for it and lies down again afterwards. Leaning against the edge of the screen, it no longer eats through its raised knee.
-- When Snowwhite sits cross-legged, her skirt spreads over her knees, and she holds it down in the middle with a free hand. Before, it stayed narrow and her legs stuck out on both sides.
+- When Snowwhite sits cross-legged, her skirt spreads over her knees. Before, it stayed narrow and her legs stuck out on both sides.
 - While your companion sits on its furniture or lies in bed, dragging it no longer lifts it out. Tell it to stop, or right-click it, if it should get up.
 
 ## [0.12.0] - 2026-12-29

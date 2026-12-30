@@ -29,6 +29,8 @@ pub(crate) struct Rising {
     turns: Vec<(NodeId, Quat)>,
     /// As low as it may be now.
     floor: f32,
+    /// Where its hips faced, from the ground.
+    faced: Vec3,
     root: Affine3A,
     /// In its model space.
     hips: Vec3,
@@ -60,6 +62,7 @@ impl Rising {
         self.legs = legs(skeleton, root);
         self.lowest = lowest(skeleton, root);
         let ahead = turned * skeleton.turn(hips) * skeleton.rest_turns[hips].inverse() * Vec3::Z;
+        self.faced = ahead;
         self.steps = if !is_up {
             (0.0, 0.8)
         } else if ahead.y < -0.5 {
@@ -102,6 +105,9 @@ impl Rising {
         let turns: Vec<Quat> = (self.turns.iter())
             .map(|(node, from)| to_model * from.slerp(turned * skeleton.turn(*node), share))
             .collect();
+        let faces = turned * skeleton.turn(hips) * skeleton.rest_turns[hips].inverse() * Vec3::Z;
+        // On and off its belly it goes over its knees.
+        let kneels = smoothstep(-0.3, -0.8, self.faced.y.min(faces.y));
         let legs = legs(skeleton, root);
         skeleton.move_to(hips, in_model);
         for ((node, _), turn) in self.turns.iter().zip(turns) {
@@ -109,6 +115,7 @@ impl Rising {
         }
         let share = smoothstep(self.steps.0, self.steps.1, self.age / RISES_S);
         let ahead = skeleton.turn(hips) * skeleton.rest_turns[hips].inverse() * Vec3::Z;
+        let across = skeleton.turn(hips) * skeleton.rest_turns[hips].inverse() * Vec3::X;
         // The feet go straight over the ground, the knees with them.
         for (i, bones) in LEGS.into_iter().enumerate() {
             let (Some(from), Some(to)) = (self.legs[i], legs[i]) else {
@@ -119,7 +126,12 @@ impl Rising {
                 .map(|node| (node, skeleton.turn(node)));
             let ankle = in_model + to_model * from.1.lerp(to.1, share);
             // Knees bend to where the hips face, not wide open.
-            let bends = ahead * (0.02 + 0.3 * (std::f32::consts::PI * share).sin());
+            let half = (std::f32::consts::PI * share).sin();
+            // Aside, not in through the skirt, or low and together when it kneels.
+            let down = to_model * Vec3::NEG_Y * kneels * 0.5 * half;
+            let aside = if i == 1 { across } else { -across };
+            let aside = aside * lerp(0.9, -0.3, kneels) * half;
+            let bends = ahead * (0.02 + 0.3 * half) + down + aside;
             let knee = to_model * from.0.lerp(to.0, share) + bends;
             solve_limb(skeleton, bones, ankle, 1.0, knee);
             if let Some((node, turn)) = foot {

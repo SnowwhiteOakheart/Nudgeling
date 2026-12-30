@@ -1029,7 +1029,7 @@ impl Rig for Avatar {
         self.springs
             .update(&mut self.skeleton, &root, &upright, whirl, delta);
         if let Some(costume) = &self.costume {
-            costume.drape(&mut self.skeleton, seated);
+            costume.drape(&mut self.skeleton, seated, self.ik.lounge.knee_up());
         }
         // Something went very wrong (a target of NaN): better stiff than gone.
         if self.skeleton.globals.iter().any(|g| !g.is_finite()) {
