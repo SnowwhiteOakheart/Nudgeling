@@ -65,10 +65,14 @@ impl Menu {
                 widgets::text(ui, view.t(T::WardrobeLooks), TEXT, TEXT_PX);
                 let width = ui.available_width();
                 for look in looks {
-                    let title = if look.title.is_empty() {
-                        view.t(T::WardrobeOriginal)
-                    } else {
-                        &look.title
+                    // Those of the figure that comes along have names of ours.
+                    let title = match look.title.as_str() {
+                        "" => view.t(T::WardrobeOriginal),
+                        "Dress" => view.t(T::LookDress),
+                        "Bikini" => view.t(T::LookBikini),
+                        "Sport" => view.t(T::LookSport),
+                        "Casual" => view.t(T::LookCasual),
+                        title => title,
                     };
                     let button = widgets::Button::new(title, Kind::Choice)
                         .selected(look.is_on)
@@ -82,12 +86,15 @@ impl Menu {
         for part in parts {
             let help = if part.is_needed {
                 view.t(T::WardrobeNeeded)
+            } else if part.id == "shoes:out" {
+                view.t(T::WardrobeShoesOutHelp)
             } else {
                 ""
             };
             // The file has no name for them: they are found by their surfaces.
             let title = match part.id.as_str() {
                 "shoes" => view.t(T::WardrobeShoes),
+                "shoes:out" => view.t(T::WardrobeShoesOut),
                 _ => &part.title,
             };
             if widgets::switch(ui, title, help, part.is_on, !part.is_needed) {

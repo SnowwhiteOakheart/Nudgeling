@@ -260,6 +260,8 @@ impl Avatar {
     /// Shows what it has on.
     fn wear(&mut self) {
         let mut changes = self.wardrobe.changes(&self.model);
+        let skirt = self.hoop.as_ref();
+        self.ik.lounge.has_skirt = skirt.is_some_and(|hoop| hoop.is_worn(&changes.hidden));
         if let Some(pajamas) = &self.pajamas {
             pajamas.cover(&mut changes.hidden);
         }
@@ -1093,11 +1095,19 @@ fn female_chest(model: &Model) -> Vec<NodeId> {
         let name = model.nodes[node].name.to_lowercase();
         ["bust", "breast"].iter().any(|word| name.contains(word))
     };
-    let chains = model.springs.iter();
-    chains
-        .filter_map(|chain| {
-            let mut joints = chain.joints.iter().map(|j| j.node);
-            joints.find(|node| is_chest(*node))
-        })
-        .collect()
+    let places = model.rest_globals();
+    let mut found: Vec<NodeId> = Vec::new();
+    for chain in &model.springs {
+        let mut joints = chain.joints.iter().map(|j| j.node);
+        let Some(node) = joints.find(|node| is_chest(*node)) else {
+            continue;
+        };
+        // Another look may have a body of its own, with bones in the same place.
+        let at = places[node].translation;
+        let is_same = |other: &NodeId| places[*other].translation.distance(at) < 0.03;
+        if !found.iter().any(is_same) {
+            found.push(node);
+        }
+    }
+    found
 }

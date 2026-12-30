@@ -836,6 +836,13 @@ pub enum DaemonToStage {
         figures: BTreeMap<String, BTreeMap<String, bool>>,
     },
 
+    /// Where the shoes stand that figures took off. Sent after connecting,
+    /// before [`Self::Avatar`], if there are any.
+    ShoePlaces {
+        /// File name of the figure, then the place between them on the floor.
+        figures: BTreeMap<String, ScreenPoint>,
+    },
+
     /// The figure puts on or takes off something of
     /// [`StageToDaemon::Garments`], because the user asked for it. The stage
     /// answers with [`StageToDaemon::WardrobeChanged`].
@@ -2502,6 +2509,16 @@ pub enum StageToDaemon {
         figure: String,
         /// All that differs from the file, as in [`DaemonToStage::Wardrobes`].
         parts: BTreeMap<String, bool>,
+    },
+
+    /// A figure took off its shoes, the user moved them, or it has them on
+    /// again.
+    ShoesPlaced {
+        /// File name of the figure.
+        figure: String,
+        /// Between them, on the floor. Missing = it has them on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<ScreenPoint>,
     },
 
     /// What the figure's file offers to put on or take off. Sent after

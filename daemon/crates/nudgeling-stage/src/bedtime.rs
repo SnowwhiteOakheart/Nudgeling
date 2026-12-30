@@ -27,7 +27,7 @@ const BED_GOES_S: f32 = 0.7;
 /// Then the figure takes this long to step to where it usually stands.
 const STEPS_BACK_S: f32 = 0.5;
 /// A little cloud hides how it changes its clothes in the morning.
-const CLOUD_S: f32 = 1.1;
+pub(crate) const CLOUD_S: f32 = 1.1;
 /// Speeds in body heights per second.
 const LEAVE_SPEED: f32 = 0.95;
 const PUSH_SPEED: f32 = 0.5;
@@ -933,7 +933,7 @@ const BEAR: [(Vec3, Vec3, [f32; 4]); 20] = {
 };
 
 /// Little clouds in front of the whole figure, that grow and dissolve.
-fn puff(share: f32, c: &Controller, props: &mut Vec<Prop>) {
+pub(crate) fn puff(share: f32, c: &Controller, props: &mut Vec<Prop>) {
     let height = c.rig().height();
     let feet = c.rig().position();
     let alpha = smoothstep(0.0, 0.35, share) * (1.0 - smoothstep(0.62, 1.0, share));

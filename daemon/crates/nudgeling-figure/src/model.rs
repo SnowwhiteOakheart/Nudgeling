@@ -108,6 +108,14 @@ pub struct Primitive {
     pub looks: Vec<usize>,
 }
 
+impl Material {
+    /// Nothing of it is ever drawn.
+    #[must_use]
+    pub fn is_unseen(&self) -> bool {
+        self.alpha == Alpha::Mask && self.base_color.w < self.alpha_cutoff
+    }
+}
+
 impl Primitive {
     /// Whether it is there in this look.
     #[must_use]

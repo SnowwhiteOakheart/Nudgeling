@@ -165,7 +165,7 @@ impl Surface {
             bones: Vec::new(),
             triangles: Vec::new(),
         };
-        for primitive in &model.primitives {
+        for primitive in model.primitives.iter().filter(|p| p.is_in(0)) {
             let Some(corners) = rest_corners(model, skeleton, primitive, top) else {
                 continue;
             };

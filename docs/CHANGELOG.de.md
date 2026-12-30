@@ -16,6 +16,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Sag „Sag Bescheid, wenn der Download fertig ist“, und deine Figur behält das vordere Fenster im Auge und meldet sich. Sie kann auch warten, bis dort ein bestimmtes Wort erscheint oder verschwindet. Das geht unter Windows und braucht kein Sprachmodell.
 - Neu in den Einstellungen bei Stimme und Ton, nur unter Windows: „Mikrofon ungefiltert“ hilft, wenn der Treiber deines Mikrofons Wortanfänge verschluckt. Es ist zuerst aus und am besten mit Kopfhörern zu benutzen.
 - Der Einrichtungsassistent bietet jetzt zusätzlich unzensierte Community-Varianten von Gemma 4 12B und Qwen3.5 4B an, mit deutlichem Hinweis zur Nutzung auf eigene Gefahr.
+- Snowwhite hat jetzt vier Outfits: ihr Kleid, einen Bikini, Sportsachen mit Turnschuhen und Freizeitsachen. Wähl eins in der Garderobe oder sag einfach „Zieh den Bikini an“ oder „Zieh dich um“. Sie zieht sich hinter einer kleinen Wolke um, wie am Morgen.
+- Die Schuhe, die deine Figur ausgezogen hat, kannst du mit der Maus verschieben oder ausblenden, in der Garderobe oder mit „Räum die Schuhe weg“. Beides merkt sie sich, auch nach einem Neustart.
 
 ### Changed
 

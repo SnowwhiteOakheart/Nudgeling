@@ -27,8 +27,8 @@ use nudgeling_desktop::{
 };
 use nudgeling_protocol::{
     Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, DropUse, FoleySound,
-    HorizontalDirection, KeyUse, LookTarget, MemoryItem, QuietHours, SheetPart, SheetWish,
-    StageToDaemon, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WindowId,
+    HorizontalDirection, KeyUse, LookTarget, MemoryItem, QuietHours, ScreenPoint, SheetPart,
+    SheetWish, StageToDaemon, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -1446,8 +1446,15 @@ impl Ctx {
         let Some(memory) = self.memory.clone() else {
             return Ok(());
         };
-        let figures =
-            tokio::task::spawn_blocking(move || wardrobe::load(memory.as_ref())).await??;
+        let load = move || {
+            let memory = memory.as_ref();
+            anyhow::Ok((wardrobe::load(memory)?, wardrobe::load_shoes(memory)?))
+        };
+        let (figures, shoes) = tokio::task::spawn_blocking(load).await??;
+        // First, or it would put them down somewhere else.
+        if !shoes.is_empty() {
+            self.hub.send(DaemonToStage::ShoePlaces { figures: shoes });
+        }
         if !figures.is_empty() {
             self.hub.send(DaemonToStage::Wardrobes { figures });
         }
@@ -1460,6 +1467,15 @@ impl Ctx {
             return Ok(());
         };
         tokio::task::spawn_blocking(move || wardrobe::store(memory.as_ref(), figure, parts)).await?
+    }
+
+    async fn store_shoes(&self, figure: String, at: Option<ScreenPoint>) -> anyhow::Result<()> {
+        anyhow::ensure!(is_file_name(&figure), "not a file name");
+        let Some(memory) = self.memory.clone() else {
+            return Ok(());
+        };
+        let store = move || wardrobe::store_shoes(memory.as_ref(), figure, at);
+        tokio::task::spawn_blocking(store).await?
     }
 
     async fn choose_avatar(&self, file: String) -> anyhow::Result<()> {
@@ -3324,6 +3340,11 @@ async fn stage_event_loop(ctx: Ctx) {
                 // It talks about that anyway.
                 if !ctx.closet.was_own_change() {
                     ctx.life.dressed();
+                }
+            }
+            StageToDaemon::ShoesPlaced { figure, at } => {
+                if let Err(err) = ctx.store_shoes(figure, at).await {
+                    tracing::warn!("place of the shoes not stored: {err:#}");
                 }
             }
             StageToDaemon::Garments { items } => ctx.closet.has_garments(items),

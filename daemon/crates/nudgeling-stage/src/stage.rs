@@ -21,7 +21,7 @@ use nudgeling_stage_ui::InspectTarget;
 use nudgeling_stage_ui::Page;
 
 use crate::ball::BallGame;
-use crate::bedtime::Bedtime;
+use crate::bedtime::{self, Bedtime};
 use crate::caress::Caress;
 use crate::chase::Chase;
 use crate::clicks::ClickSwitch;
@@ -31,7 +31,7 @@ use crate::corner::Corner;
 use crate::doorway::Doorway;
 use crate::emotes::Emotes;
 use crate::foley::Foley;
-use crate::geom::{Rect, to_point};
+use crate::geom::{Rect, from_point, to_point};
 use crate::groove::Groove;
 use crate::hands::HandGame;
 use crate::hide_and_seek::HideAndSeek;
@@ -52,7 +52,7 @@ use crate::relay::Relay;
 use crate::rhythm::RhythmGame;
 use crate::ring::Ring;
 use crate::shadows;
-use crate::shoes::{Next, Shoes};
+use crate::shoes::{self, Next, Shoes};
 use crate::shove::Shove;
 use crate::space::{Camera, Space};
 use crate::throws::{CoinToss, DiceRoll};
@@ -88,6 +88,8 @@ const QUIT_PATIENCE: f32 = 3.0;
 const PORTRAIT_LOOK_S: f32 = 0.8;
 /// Clothes and figures are there by then.
 const FACE_AFTER_S: f32 = 0.5;
+/// In the wardrobe: whether the shoes it took off are to be seen.
+const SHOES_OUT: &str = "shoes:out";
 const PORTRAIT_POSE_S: f32 = 2.0;
 const PORTRAIT_PATIENCE_S: f32 = 8.0;
 /// `avatar_state` is sent this often at most (s).
@@ -210,6 +212,11 @@ pub struct Stage {
     /// What the user changed about the clothes of each figure (file name).
     wardrobes: BTreeMap<String, BTreeMap<String, bool>>,
     shoes: Shoes,
+    /// Where they stand, by the file of the figure.
+    shoe_places: BTreeMap<String, ScreenPoint>,
+    /// A cloud hides it for so long already (s), while it puts on another look.
+    cloud: Option<f32>,
+    cloud_props: Vec<Prop>,
     /// It plays or does something, as of the last frame.
     is_occupied: bool,
     /// From a content folder, worn instead of the accessory.
@@ -303,6 +310,9 @@ impl Stage {
             accessory: "",
             wardrobes: BTreeMap::new(),
             shoes: Shoes::default(),
+            shoe_places: BTreeMap::new(),
+            cloud: None,
+            cloud_props: Vec::new(),
             is_occupied: false,
             thing: None,
             dances: Vec::new(),
@@ -446,6 +456,7 @@ impl Stage {
         props.extend_from_slice(self.controller.ladder_props());
         props.extend_from_slice(self.pastime.props());
         props.extend_from_slice(self.bedtime.props());
+        props.extend_from_slice(&self.cloud_props);
         self.board.draw(&self.controller, &mut props);
         props.extend_from_slice(self.ball.props());
         props.extend_from_slice(self.toss.props());
@@ -602,6 +613,7 @@ impl Stage {
                 self.buttons.retain(|b| *b != button);
                 if button == MouseButton::Left {
                     self.drag(at);
+                    self.shoes.let_go();
                     self.touch.release(&mut self.controller, &mut self.outgoing);
                 }
             }
@@ -640,6 +652,9 @@ impl Stage {
                         return;
                     }
                     if self.ball.hit(at, c) || self.rhythm.click(self.groove.beat()) {
+                        return;
+                    }
+                    if !is_on_figure && !self.game.is_playing() && self.shoes.grab(at, c) {
                         return;
                     }
                     if self.game.is_playing() {
@@ -1304,6 +1319,7 @@ impl Stage {
         self.icon_play.update(delta, c);
         self.interaction.update(delta, c, &mut self.outgoing);
         self.is_occupied = hands_are_full;
+        self.update_look(delta);
         self.update_shoes(delta);
         let c = &mut self.controller;
         let more = self.doorway.area(c).or(self.board.area());
@@ -1368,6 +1384,8 @@ impl Stage {
             || self.light.is_changing()
             || self.groove.is_playing()
             || self.bedtime.is_lively()
+            || self.shoes.is_moving()
+            || self.cloud.is_some()
             || (self.slid_at).is_some_and(|at| self.time - at < SLIDES_ON_S);
         self.calm_time = if is_lively {
             0.0
@@ -1475,6 +1493,8 @@ impl Stage {
                     rig.add_dances(&self.dances);
                     self.face_due = Some(FACE_AFTER_S);
                     self.portrait_due = None;
+                    self.shoes = Shoes::default();
+                    self.cloud = None;
                     self.ui.chosen_name = None;
                     self.tell_figure();
                     self.dress();
@@ -1486,10 +1506,21 @@ impl Stage {
     /// Wears what the user chose for this figure.
     fn dress(&mut self) {
         let file = self.controller.model().file_name().unwrap_or_default();
+        let nothing = BTreeMap::new();
         let wishes = self.wardrobes.get(&*file.to_string_lossy());
+        let wishes = wishes.unwrap_or(&nothing);
         let rig = self.controller.rig_mut();
-        rig.dress(wishes.unwrap_or(&BTreeMap::new()));
-        let wardrobe = rig.wardrobe();
+        rig.dress(wishes);
+        let mut wardrobe = rig.wardrobe();
+        if wardrobe.iter().any(|g| g.id == SHOES && !g.is_on) {
+            wardrobe.push(nudgeling_figure::Garment {
+                id: SHOES_OUT.into(),
+                title: "Shoes on the floor".into(),
+                is_on: wishes.get(SHOES_OUT) != Some(&false),
+                is_needed: false,
+                is_look: false,
+            });
+        }
         if wardrobe != self.ui.wardrobe {
             self.ui.wardrobe = wardrobe;
             self.tell_garments();
@@ -1522,6 +1553,7 @@ impl Stage {
             && self.opacity() > 0.99
             && !self.doorway.is_crossing()
             && !self.controller.is_carried()
+            && self.cloud.is_none()
             && self.covered_to().is_none();
         let due = self.photos.update(delta, shows);
         self.requests
@@ -1543,6 +1575,7 @@ impl Stage {
         let is_calm = waited > PORTRAIT_LOOK_S
             && c.is_free()
             && !c.is_lively()
+            && self.cloud.is_none()
             && self.covered_to().is_none();
         if shows && (is_calm || waited > PORTRAIT_POSE_S) {
             self.portrait_due = None;
@@ -1578,18 +1611,34 @@ impl Stage {
             && (self.ui.wardrobe.iter()).any(|garment| garment.id == id && garment.is_on != on);
         let looks = self.ui.wardrobe.iter().filter(|g| g.is_look);
         let looks: Vec<&String> = looks.map(|g| &g.id).collect();
+        let is_look = looks.contains(&&id);
+        let is_other = (self.ui.wardrobe.iter()).any(|g| g.id == id && g.is_on != on);
         // Only one of them is on.
-        if looks.contains(&&id) {
+        if is_look {
             parts.retain(|part, _| !looks.contains(&part));
         }
         self.face_due = Some(FACE_AFTER_S);
         let is_off = id == SHOES && !on;
+        if id == SHOES && on && self.shoe_places.remove(&figure).is_some() {
+            self.outgoing.push(StageToDaemon::ShoesPlaced {
+                figure: figure.clone(),
+                at: None,
+            });
+        }
         parts.insert(id, on);
         let parts = parts.clone();
         self.outgoing
             .push(StageToDaemon::WardrobeChanged { figure, parts });
         if is_off {
             self.shoes.leave();
+        }
+        let is_seen = self.controller.visible && self.opacity() > 0.0;
+        if is_look && is_other && is_seen && !self.bedtime.is_playing() {
+            self.face_due = Some(FACE_AFTER_S + bedtime::CLOUD_S);
+            // A cloud that is there already covers this change as well.
+            let share = self.cloud.unwrap_or(0.0) / bedtime::CLOUD_S;
+            self.cloud = Some(share.min(1.0 - share) * bedtime::CLOUD_S);
+            return;
         }
         let c = &mut self.controller;
         if is_shoes && on && !self.is_occupied && self.shoes.fetch(c) {
@@ -1603,12 +1652,51 @@ impl Stage {
         self.dress();
     }
 
+    /// It puts on another look behind a little cloud, like in the morning.
+    fn update_look(&mut self, delta: f32) {
+        self.cloud_props.clear();
+        let Some(before) = self.cloud else {
+            return;
+        };
+        let now = before + delta;
+        let half = bedtime::CLOUD_S / 2.0;
+        if before < half && now >= half {
+            self.dress();
+        }
+        self.cloud = (now < bedtime::CLOUD_S).then_some(now);
+        if self.cloud.is_some() {
+            let share = now / bedtime::CLOUD_S;
+            bedtime::puff(share, &self.controller, &mut self.cloud_props);
+        }
+    }
+
     fn update_shoes(&mut self, delta: f32) {
-        let is_barefoot = (self.ui.wardrobe.iter()).any(|g| g.id == SHOES && !g.is_on);
-        // Then it is somewhere else, or larger.
-        let shows = !self.closeup.is_playing() && !self.corner.is_playing();
+        let file = self.controller.model().file_name().unwrap_or_default();
+        let figure = file.to_string_lossy().into_owned();
+        let is_off = |id: &str| (self.ui.wardrobe.iter()).any(|g| g.id == id && !g.is_on);
+        let known = self.shoe_places.get(&figure).copied();
+        let wish = shoes::Wish {
+            is_barefoot: is_off(SHOES),
+            // Else it is somewhere else, or larger.
+            shows: !self.closeup.is_playing() && !self.corner.is_playing(),
+            is_hidden: is_off(SHOES_OUT),
+            known: known.map(from_point),
+        };
         let c = &mut self.controller;
-        let puts_on = match self.shoes.update(delta, is_barefoot, shows, c) {
+        if !self.buttons.contains(&MouseButton::Left) {
+            self.shoes.let_go();
+        }
+        let next = self.shoes.update(delta, wish, c);
+        let at = self.shoes.moved().map(to_point);
+        if at.is_some_and(|at| known != Some(at)) {
+            self.outgoing.push(StageToDaemon::ShoesPlaced {
+                figure: figure.clone(),
+                at,
+            });
+            self.shoe_places.extend(at.map(|at| (figure, at)));
+        }
+        let c = &mut self.controller;
+        let puts_on = match next {
             Some(Next::BendDown(side)) => !c.changes_shoes(side),
             Some(Next::PutOn) => true,
             None => false,
@@ -1662,10 +1750,12 @@ impl Stage {
         let ball = self.ball.target(&self.controller);
         let hands = self.hands.targets(&self.controller);
         let window = self.controller.space.window().min;
+        let shoes = self.shoes.grip(&self.controller);
         let panels: Vec<Rect> = (self.panels.iter().copied())
             .chain(ball)
             .chain(self.rhythm.target(&self.controller))
             .chain(hands)
+            .chain(shoes.map(|grip| grip.moved(-window)))
             .chain(self.pastime.stock().map(|stock| stock.moved(-window)))
             .collect();
         let told = self.clicks.update(

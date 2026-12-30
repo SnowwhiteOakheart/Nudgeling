@@ -563,6 +563,11 @@ fn read_meshes(
                 }
                 let raw = &raw["primitives"][primitive.index()];
                 for (material, looks) in read_looks(raw, material, plain, model.looks.len()) {
+                    // Files can only change materials, so what a look does not
+                    // have wears one that nobody sees.
+                    if !looks.is_empty() && model.materials[material].is_unseen() {
+                        continue;
+                    }
                     model.primitives.push(Primitive {
                         material,
                         looks,

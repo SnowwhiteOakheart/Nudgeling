@@ -331,6 +331,12 @@ texts! {
     WardrobeHelp: "Das bringt die Datei der Figur mit. Die Namen stehen so darin.", "This comes with the file of the figure. The names are those in it.", "这些来自角色文件，名称也是文件里的原名。";
     WardrobeNeeded: "Bleibt an, darunter ist nichts.", "Stays on, there is nothing below it.", "不能脱，下面什么都没有。";
     WardrobeShoes: "Schuhe", "Shoes", "鞋子";
+    WardrobeShoesOut: "Ausgezogene Schuhe zeigen", "Show the shoes it took off", "显示脱下的鞋子";
+    WardrobeShoesOutHelp: "Sie stehen auf dem Boden und lassen sich mit der Maus verschieben.", "They stand on the floor and can be moved with the mouse.", "鞋子放在地上，可以用鼠标移动。";
+    LookDress: "Kleid", "Dress", "连衣裙";
+    LookBikini: "Bikini", "Bikini", "比基尼";
+    LookSport: "Sportsachen", "Sportswear", "运动装";
+    LookCasual: "Freizeitsachen", "Casual clothes", "休闲装";
     WardrobeLooks: "Aussehen", "Look", "造型";
     WardrobeOriginal: "Original", "Original", "原样";
     Diary: "Tagebuch", "Diary", "日记";

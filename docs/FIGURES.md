@@ -42,7 +42,8 @@ The menu offers what the user can switch, found by itself in GLB and VRM files:
   `..._L` and `..._R` go together. Objects with a material called "...skin", with shapes of the face, or with names such as `Hair`,
   `Eyes` or `Body` belong to the body.
 - **Shape keys** on such objects, and own expressions of a VRM file, unless they are faces.
-- **Material variants** (`KHR_materials_variants`): one of them is on.
+- **Material variants** (`KHR_materials_variants`): one of them is on. For an outfit with other parts, give what is not in it a material
+  with alpha mode `MASK` and alpha 0: Nudgeling leaves it out in that look. Shoes can differ from look to look.
 
 What goes around chest or hips only comes off while something else does as well. Clothes in the mesh of the body count for that if
 their material is called "...cloth". Underwear and anything that undresses is never offered. `inspect` lists what was found.

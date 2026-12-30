@@ -629,6 +629,19 @@ struct Sorted {
     shoes: Vec<usize>,
     /// Small things and pieces of their own.
     extras: Vec<usize>,
+    /// Any of these that only other looks have.
+    elsewhere: Vec<usize>,
+}
+
+impl Sorted {
+    fn put(&mut self, is_here: bool, place: usize, to: fn(&mut Self) -> &mut Vec<usize>) {
+        let to = if is_here {
+            to(self)
+        } else {
+            &mut self.elsewhere
+        };
+        to.push(place);
+    }
 }
 
 fn sort(model: &Model, faces: &Faces, extras: &[usize]) -> Sorted {
@@ -637,11 +650,13 @@ fn sort(model: &Model, faces: &Faces, extras: &[usize]) -> Sorted {
         cloth: Vec::new(),
         shoes: Vec::new(),
         extras: Vec::new(),
+        elsewhere: Vec::new(),
     };
     for (place, primitive) in model.primitives.iter().enumerate() {
         if faces.moves(primitive.instance) {
             continue;
         }
+        let is_here = primitive.is_in(0);
         if extras.contains(&primitive.instance) {
             // Wings and tails are part of it.
             let name = words(&model.nodes[model.instances[primitive.instance].node].name);
@@ -649,7 +664,7 @@ fn sort(model: &Model, faces: &Faces, extras: &[usize]) -> Sorted {
                 "wing", "wings", "tail", "feather", "feathers", "horn", "horns",
             ];
             if !name.iter().any(|w| grows.contains(&w.as_str())) {
-                out.extras.push(place);
+                out.put(is_here, place, |out| &mut out.extras);
             }
             continue;
         }
@@ -657,12 +672,12 @@ fn sort(model: &Model, faces: &Faces, extras: &[usize]) -> Sorted {
         let is = |list: &[&str]| words.iter().any(|w| list.contains(&w.as_str()));
         if is(&["skin"]) {
             if !primitive.joints.is_empty() {
-                out.skin.push(place);
+                out.put(is_here, place, |out| &mut out.skin);
             }
         } else if is(&FOOTWEAR) {
-            out.shoes.push(place);
+            out.put(is_here, place, |out| &mut out.shoes);
         } else if is(&["cloth", "clothes"]) {
-            out.cloth.push(place);
+            out.put(is_here, place, |out| &mut out.cloth);
         }
     }
     out
@@ -918,7 +933,7 @@ impl Pajamas {
         model.primitives.extend(bare);
         Some(Self {
             parts: (first..model.primitives.len()).collect(),
-            off: [worn, sorted.extras, sorted.skin]
+            off: [worn, sorted.extras, sorted.skin, sorted.elsewhere]
                 .concat()
                 .into_iter()
                 .collect(),

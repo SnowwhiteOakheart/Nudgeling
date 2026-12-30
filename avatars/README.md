@@ -24,6 +24,9 @@ purposes with attribution (`Snowwhite Oakheart`). No modification, no commercial
 `snowwhite_oakheart.vrm` also contains the animations `Wings_Fold`, `Wings_Unfold`, `Wings_Folded_Idle`, `Wings_Flap` and
 `Wings_Glide`, which Nudgeling plays (`nudgeling-figure::wings`).
 
+It wears one of four looks (`KHR_materials_variants`): `Dress`, `Bikini`, `Sport` and `Casual`. What a look does not have
+wears the material `Not in this look`, which is never drawn.
+
 More of that collection can be loaded in the menu ("Figure" → "More figures"). They are not part of this repository; name,
 maker, licence and source are written beside each loaded file (`<file>.license.txt`). Fan figures are marked as such.
 

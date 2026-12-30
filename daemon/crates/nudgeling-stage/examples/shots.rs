@@ -264,6 +264,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Some(scene) => (true, scene.to_owned()),
             None => (false, name),
         };
+        // "in_<look>_<scene>": in this look of the figure.
+        let (look, name) = match name.strip_prefix("in_").and_then(|n| n.split_once('_')) {
+            Some((look, scene)) => (Some(look.to_owned()), scene.to_owned()),
+            None => (None, name),
+        };
         // "large_<scene>": twice as tall, to see the hands.
         let (is_large, name) = match name.strip_prefix("large_") {
             Some(scene) => (true, scene.to_owned()),
@@ -296,6 +301,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 200,
                 "barge_in": false, "needs_name": false}))?;
             s.play(1.0);
+        }
+        if let Some(look) = &look {
+            s.tell(json!({"type": "switch_garment", "id": format!("look:{look}"), "on": true}))?;
+            s.play(1.5);
         }
         let window = json!({"x": 700, "y": 600, "width": 700, "height": 300});
         // "menu_en", "album_en", "figure_en": in English, for the documents.

@@ -135,6 +135,14 @@ struct Item {
     /// Without any wish of the user.
     starts_on: bool,
     covers: Covers,
+    /// In which looks it is there, empty: in all. See [`Primitive::looks`].
+    looks: BTreeSet<usize>,
+}
+
+impl Item {
+    fn is_in(&self, look: usize) -> bool {
+        self.looks.is_empty() || self.looks.contains(&look)
+    }
 }
 
 /// Which of the places nobody should see bare it goes around.
@@ -185,6 +193,20 @@ impl Wardrobe {
         shorten_titles(&mut out.items);
         out.find_looks(model);
         out.items.truncate(MOST);
+        for item in &mut out.items {
+            let is_part = |(place, p): (usize, &Primitive)| match &item.what {
+                What::Parts(parts) => parts.contains(&p.instance),
+                What::Surfaces(all) => all.contains(&place),
+                _ => false,
+            };
+            let own = || {
+                let all = model.primitives.iter().enumerate();
+                all.filter(|part| is_part(*part)).map(|(_, p)| p)
+            };
+            if own().all(|p| !p.looks.is_empty()) {
+                item.looks = own().flat_map(|p| p.looks.iter().copied()).collect();
+            }
+        }
         out
     }
 
@@ -245,6 +267,7 @@ impl Wardrobe {
                 is_on: true,
                 starts_on: true,
                 covers,
+                looks: BTreeSet::new(),
             });
         }
     }
@@ -264,7 +287,7 @@ impl Wardrobe {
             .filter(|(_, p)| named(p, &FOOTWEAR))
             .map(|(place, _)| place)
             .collect();
-        if shoes.is_empty() || self.items.iter().any(|item| item.id == SHOES) {
+        if shoes.is_empty() {
             return;
         }
         let mut soles = [Sole::default(); 2];
@@ -282,7 +305,16 @@ impl Wardrobe {
         if !soles.iter().all(|sole| sole.is_foot(rings.height)) {
             return;
         }
-        self.sole = soles[0].lowest.min(soles[1].lowest);
+        let sole = soles[0].lowest.min(soles[1].lowest);
+        // Another look may bring a body and shoes of its own.
+        if let Some(item) = self.items.iter_mut().find(|item| item.id == SHOES) {
+            if let What::Surfaces(all) = &mut item.what {
+                all.extend(shoes);
+            }
+            self.sole = self.sole.min(sole);
+            return;
+        }
+        self.sole = sole;
         self.items.push(Item {
             id: SHOES.into(),
             title: "Shoes".into(),
@@ -290,6 +322,7 @@ impl Wardrobe {
             is_on: true,
             starts_on: true,
             covers: Covers::default(),
+            looks: BTreeSet::new(),
         });
     }
 
@@ -304,23 +337,32 @@ impl Wardrobe {
         out
     }
 
-    /// The surfaces of its shoes, if they are off.
-    pub(crate) fn shoes_off(&self, model: &Model) -> Vec<usize> {
-        let look = self.items.iter().find_map(|item| match item.what {
+    /// The look it has on, see [`Primitive::looks`].
+    fn look(&self) -> usize {
+        let on = self.items.iter().find_map(|item| match item.what {
             What::Look(look) if item.is_on => Some(look),
             _ => None,
         });
+        on.unwrap_or(0)
+    }
+
+    /// The surfaces of its shoes, if they are off.
+    pub(crate) fn shoes_off(&self, model: &Model) -> Vec<usize> {
+        let look = self.look();
         let shoes = self.items.iter().find(|i| i.id == SHOES && !i.is_on);
         let Some(What::Surfaces(all)) = shoes.map(|item| &item.what) else {
             return Vec::new();
         };
-        let is_in_look = |i: &&usize| model.primitives[**i].is_in(look.unwrap_or(0));
+        let is_in_look = |i: &&usize| model.primitives[**i].is_in(look);
         all.iter().filter(is_in_look).copied().collect()
     }
 
-    /// How far the bare feet are above the floor while the shoes are off.
+    /// How far the bare feet are above the floor while the shoes are off, or
+    /// in a look without any.
     pub(crate) fn lifts_off(&self) -> f32 {
-        let is_barefoot = self.items.iter().any(|i| i.id == SHOES && !i.is_on);
+        let look = self.look();
+        let is_off = |i: &Item| i.id == SHOES && !(i.is_on && i.is_in(look));
+        let is_barefoot = self.items.iter().any(is_off);
         if is_barefoot { self.sole } else { 0.0 }
     }
 
@@ -369,6 +411,7 @@ impl Wardrobe {
                 is_on: starts_on,
                 starts_on,
                 covers: Covers::default(),
+                looks: BTreeSet::new(),
             });
         }
     }
@@ -405,6 +448,7 @@ impl Wardrobe {
                     is_on,
                     starts_on: is_on,
                     covers: Covers::default(),
+                    looks: BTreeSet::new(),
                 }
             })
             .collect();
@@ -439,16 +483,19 @@ impl Wardrobe {
 
     /// Whether chest or hips are bare without it.
     fn is_needed(&self, place: usize) -> bool {
+        let look = self.look();
         let others = self
             .items
             .iter()
             .enumerate()
-            .filter(|(i, item)| *i != place && item.is_on)
+            .filter(|(i, item)| *i != place && item.is_on && item.is_in(look))
             .fold(self.always, |all, (_, item)| all.and(item.covers));
         !others.is_enough_for(self.items[place].covers)
     }
 
+    /// What there is to change in the look it has on.
     pub(crate) fn garments(&self) -> Vec<Garment> {
+        let look = self.look();
         let garment = |(place, item): (usize, &Item)| Garment {
             id: item.id.clone(),
             title: item.title.clone(),
@@ -456,7 +503,10 @@ impl Wardrobe {
             is_needed: item.is_on && self.is_needed(place),
             is_look: matches!(item.what, What::Look(_)),
         };
-        self.items.iter().enumerate().map(garment).collect()
+        let all = self.items.iter().enumerate();
+        all.filter(|(_, item)| item.is_in(look))
+            .map(garment)
+            .collect()
     }
 
     pub(crate) fn changes(&self, model: &Model) -> Changes {
@@ -806,6 +856,38 @@ mod tests {
         let changes = w.changes(&model);
         assert_eq!(changes.shapes, [(skirt, 2, 0.0)]);
         assert_eq!(changes.expressions, [("Party".to_owned(), 1.0)]);
+    }
+
+    #[test]
+    fn every_look_has_its_own_clothes_and_shoes() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../avatars/snowwhite_oakheart.vrm");
+        let model = crate::load_file(&file).expect("figure");
+        let mut w = wardrobe(&model);
+        let mut seen = Vec::new();
+        for (look, has_shoes) in [
+            ("look:dress", true),
+            ("look:bikini", false),
+            ("look:sport", true),
+            ("look:casual", true),
+        ] {
+            w.dress(&wishes(&[(look, true)]));
+            let ids: Vec<String> = w.garments().into_iter().map(|g| g.id).collect();
+            assert_eq!(ids.contains(&SHOES.to_owned()), has_shoes, "{look}");
+            let has_gem = ids.iter().any(|id| id.contains("chest gem"));
+            assert_eq!(has_gem, look == "look:dress", "{look}");
+            assert_eq!(
+                w.lifts_off() > 0.0,
+                !has_shoes,
+                "{look}: stands on its soles"
+            );
+            let hidden = w.changes(&model).hidden;
+            assert!(!seen.contains(&hidden), "{look}: another one");
+            seen.push(hidden);
+            w.dress(&wishes(&[(look, true), (SHOES, false)]));
+            assert_eq!(!w.shoes_off(&model).is_empty(), has_shoes, "{look}");
+            assert!(w.lifts_off() > 0.0, "{look}: barefoot");
+        }
     }
 
     #[test]

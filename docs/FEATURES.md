@@ -59,7 +59,7 @@ A right click on your companion opens a wheel with everything there is to do, an
 ![Leo does a somersault, a cartwheel and a handstand.](videos/figure.webp)
 
 It also obeys small requests: raise an arm, show its back, tilt its head, swing its hips, clap, bow, do push-ups or jump onto the
-next window. It puts a finger on its nose, covers its eyes and takes off its shoes. It even does somersaults, a cartwheel, a pirouette
+next window. It puts a finger on its nose, covers its eyes and takes off its shoes. Snowwhite changes between a dress, a bikini, sportswear and casual clothes when you ask. It even does somersaults, a cartwheel, a pirouette
 or a handstand, which succeeds more often with practice and leaves it out of breath. Usually, anyway. It has
 a will of its own, but gives in when you ask again. In quiet moments it meditates or does yoga on its mat, and high windows it sometimes
 climbs with a ladder, which had better have something to lean on.

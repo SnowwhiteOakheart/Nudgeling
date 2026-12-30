@@ -2120,6 +2120,27 @@ fn wardrobe() {
         },
         json!({"type": "wardrobe_changed", "figure": "mira.glb", "parts": {"part:wings": false}}),
     );
+    let at = nudgeling_protocol::ScreenPoint::new(300, 1040);
+    assert_daemon(
+        &DaemonToStage::ShoePlaces {
+            figures: [("mira.glb".to_owned(), at)].into(),
+        },
+        json!({"type": "shoe_places", "figures": {"mira.glb": {"x": 300, "y": 1040}}}),
+    );
+    assert_stage(
+        &StageToDaemon::ShoesPlaced {
+            figure: "mira.glb".into(),
+            at: Some(at),
+        },
+        json!({"type": "shoes_placed", "figure": "mira.glb", "at": {"x": 300, "y": 1040}}),
+    );
+    assert_stage(
+        &StageToDaemon::ShoesPlaced {
+            figure: "mira.glb".into(),
+            at: None,
+        },
+        json!({"type": "shoes_placed", "figure": "mira.glb"}),
+    );
     assert_daemon(
         &DaemonToStage::SwitchGarment {
             id: "part:wings".into(),

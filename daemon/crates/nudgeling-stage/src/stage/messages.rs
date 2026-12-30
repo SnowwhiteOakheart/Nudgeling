@@ -365,6 +365,7 @@ impl Stage {
                 self.wardrobes = figures;
                 self.dress();
             }
+            M::ShoePlaces { figures } => self.shoe_places = figures,
             M::SwitchGarment { id, on } => {
                 if self.ui.wardrobe.iter().any(|garment| garment.id == id) {
                     self.switch_garment(id, on);

@@ -1783,6 +1783,126 @@ fn goes_back_to_its_shoes() {
 }
 
 #[test]
+fn shoes_can_be_moved_and_put_away() {
+    let start = || {
+        let rig = TestRig::tall(1.6);
+        let seen = rig.seen();
+        let options = Options {
+            model: Some("mira.glb".into()),
+            ..Options::default()
+        };
+        let mut stage = Stage::new(options, vec![PRIMARY], Box::new(rig));
+        stage.on_connected();
+        run(&mut stage, 0.5);
+        (stage, seen)
+    };
+    let switch = |id: &str, on| DaemonToStage::SwitchGarment { id: id.into(), on };
+    let placed = |stage: &mut Stage| {
+        let all = stage.take_outgoing().into_iter();
+        let mut places = all.filter_map(|message| match message {
+            StageToDaemon::ShoesPlaced { at, .. } => Some(at),
+            _ => None,
+        });
+        places.next_back()
+    };
+    let (mut stage, seen) = start();
+    let _ = placed(&mut stage);
+    stage.on_message(switch("shoes", false));
+    run(&mut stage, 4.0);
+    let first = placed(&mut stage).flatten().expect("remembers the place");
+    let spot = stage.shoes.spot().expect("beside it");
+    let height = stage.controller.height_px();
+
+    // Taken with the mouse, carried and dropped.
+    let on_them = spot - vec2(0.0, 0.05 * height);
+    stage.on_pointer(PointerEvent::Moved, on_them);
+    stage.update(DT, None);
+    assert!(stage.takes_clicks(), "not only the figure");
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), on_them);
+    let far = on_them - vec2(500.0, 300.0);
+    stage.on_pointer(PointerEvent::Moved, far);
+    run(&mut stage, 0.2);
+    assert!(!stage.controller.is_carried());
+    assert!(stage.shoes.is_moving() && placed(&mut stage).is_none());
+    let held = seen.borrow().shoes.expect("in the picture");
+    stage.on_pointer(PointerEvent::Released(MouseButton::Left), far);
+    run(&mut stage, 1.5);
+    assert!(!stage.shoes.is_moving());
+    let landed = stage.shoes.spot().expect("still there");
+    assert!((landed - (spot - vec2(500.0, 0.0))).length() < 2.0);
+    let second = placed(&mut stage).flatten().expect("remembers it");
+    assert!((second.x - first.x + 500).abs() <= 2 && second.y == first.y);
+    let lies = seen.borrow().shoes.expect("in the picture");
+    assert!(
+        held.y - lies.y > 0.2 * 1.6,
+        "was in the air: {held}, {lies}"
+    );
+
+    // Out of sight and back.
+    stage.on_message(switch("shoes:out", false));
+    run(&mut stage, 0.2);
+    assert!(seen.borrow().shoes.is_none() && stage.shoes.grip(&stage.controller).is_none());
+    stage.on_message(switch("shoes:out", true));
+    run(&mut stage, 0.2);
+    assert!(seen.borrow().shoes.is_some());
+
+    // The next time they stand there again.
+    let (mut stage, seen) = start();
+    let figure = "mira.glb".to_owned();
+    stage.on_message(DaemonToStage::ShoePlaces {
+        figures: [(figure.clone(), second)].into(),
+    });
+    let parts = [("shoes".to_owned(), false)].into();
+    stage.on_message(DaemonToStage::Wardrobes {
+        figures: [(figure, parts)].into(),
+    });
+    run(&mut stage, 1.0);
+    assert!((stage.shoes.spot().expect("there") - landed).length() < 2.0);
+    assert!(seen.borrow().shoes.is_some());
+
+    // Hidden ones are put on where it stands.
+    stage.on_message(switch("shoes:out", false));
+    run(&mut stage, 0.2);
+    let _ = placed(&mut stage);
+    stage.on_message(switch("shoes", true));
+    run(&mut stage, 4.0);
+    assert!(seen.borrow().wishes["shoes"], "on");
+    assert_eq!(placed(&mut stage), Some(None), "and forgets the place");
+}
+
+#[test]
+fn changes_its_look_behind_a_cloud() {
+    let rig = TestRig::tall(1.6);
+    let seen = rig.seen();
+    let options = Options {
+        model: Some("mira.glb".into()),
+        ..Options::default()
+    };
+    let mut stage = Stage::new(options, vec![PRIMARY], Box::new(rig));
+    stage.on_connected();
+    stage.on_message(DaemonToStage::Wardrobes {
+        figures: [(
+            "mira.glb".to_owned(),
+            [("day".to_owned(), true), ("night".to_owned(), false)].into(),
+        )]
+        .into(),
+    });
+    run(&mut stage, 3.0);
+    let before = stage.props().len();
+    let is_night = || seen.borrow().wishes.get("night") == Some(&true);
+    stage.on_message(DaemonToStage::SwitchGarment {
+        id: "night".into(),
+        on: true,
+    });
+    run(&mut stage, 0.4);
+    assert!(!is_night() && stage.props().len() > before + 20, "a cloud");
+    run(&mut stage, 0.3);
+    assert!(is_night(), "behind it");
+    run(&mut stage, 0.6);
+    assert_eq!(stage.props().len(), before, "gone again");
+}
+
+#[test]
 fn starts_games_when_told_to() {
     use nudgeling_protocol::StageGame;
     let mut stage = stage_with(Options::default());

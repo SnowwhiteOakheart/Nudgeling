@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use glam::{Affine3A, Mat4, Vec3, Vec4};
 
 use crate::bones::HumanBone as B;
-use crate::model::{Model, Node, NodeId, Trs};
+use crate::model::{Model, Node, NodeId, Primitive, Trs};
 use crate::skeleton::Skeleton;
 
 /// Name of the bones made here.
@@ -268,12 +268,21 @@ pub(crate) struct Hoop {
     bell: Bell,
     bones: Vec<NodeId>,
     tops: Vec<NodeId>,
+    /// Primitives of the cloth that hangs on them.
+    cloth: Vec<usize>,
     /// How far the cloth is outside of the bones in it.
     pub(crate) slack: f32,
     hips: NodeId,
 }
 
 impl Hoop {
+    /// Whether the skirt is there in the look it has on. `hidden`: per
+    /// primitive.
+    pub(crate) fn is_worn(&self, hidden: &[bool]) -> bool {
+        let is_hidden = |place: &usize| hidden.get(*place).copied().unwrap_or_default();
+        !self.cloth.iter().all(is_hidden)
+    }
+
     /// `None` without a skirt.
     pub(crate) fn new(model: &Model, skeleton: &Skeleton) -> Option<Self> {
         let names = model.nodes.iter().enumerate();
@@ -288,7 +297,22 @@ impl Hoop {
             let at = skeleton.rest_at(*top);
             bell.outside(at).distance(at)
         });
+        let hangs = |primitive: &Primitive| {
+            let skin = model.instances[primitive.instance].skin;
+            let joints = skin.map_or(&[][..], |skin| &model.skins[skin].joints);
+            let mut all = primitive.joints.iter().zip(&primitive.weights);
+            all.any(|(slots, weights)| {
+                let mut slots = slots.iter().zip(weights.to_array());
+                slots.any(|(slot, weight)| {
+                    let node = joints.get(usize::from(*slot));
+                    weight > 0.5 && node.is_some_and(|node| tops.contains(node))
+                })
+            })
+        };
+        let all = model.primitives.iter().enumerate();
+        let cloth = all.filter(|(_, p)| hangs(p)).map(|(place, _)| place);
         Some(Self {
+            cloth: cloth.collect(),
             slack: slack.fold(0.05 * bell.height, f32::min),
             bell,
             bones,

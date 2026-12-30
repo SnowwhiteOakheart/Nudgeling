@@ -26,6 +26,15 @@ pub const TOOL: &str = "change_clothes";
 const PATIENCE: Duration = Duration::from_millis(4000);
 /// `id` of its shoes; the stage gives them this name.
 const SHOES: &str = "shoes";
+/// The same for whether those it took off are to be seen on the floor.
+const SHOES_OUT: &str = "shoes:out";
+/// What files call the looks of the figure that comes along, and we do.
+const LOOKS: [(&str, &str, &str); 4] = [
+    ("Dress", "Kleid", "dress"),
+    ("Bikini", "Bikini", "bikini"),
+    ("Sport", "Sportsachen", "sportswear"),
+    ("Casual", "Freizeitsachen", "loungewear"),
+];
 /// Names come from files of others.
 const LONGEST_NAME: usize = 40;
 const MOST_GARMENTS: usize = 40;
@@ -43,19 +52,27 @@ const ACCESSORIES: [(Accessory, &str, &str); 5] = [
 
 /// What German words begin with, and what files call it. All kinds of shoes are
 /// just "Shoes" to the stage.
-const GERMAN: [(&str, &[&str]); 37] = [
+const GERMAN: [(&str, &[&str]); 53] = [
+    ("alltag", &["freizeitsachen"]),
+    ("bade", &["bikini"]),
     ("beutel", &["bag"]),
     ("bleistift", &["pencil"]),
     ("blume", &["blossom"]),
     ("boot", &["shoe"]),
     ("brosche", &["brooch"]),
     ("edelstein", &["gem"]),
+    ("dres", &["kleid"]),
+    ("fitness", &["sportsachen"]),
     ("flügel", &["wing"]),
+    ("freizeit", &["freizeitsachen"]),
+    ("casual", &["freizeitsachen"]),
     ("gurt", &["strap"]),
     ("gürtel", &["belt", "gear"]),
     ("haarschmuck", &["jewelry"]),
     ("halskette", &["necklace"]),
+    ("gym", &["sportsachen"]),
     ("handschuh", &["glove"]),
+    ("hoodie", &["freizeitsachen"]),
     ("hut", &["hat"]),
     ("jacke", &["jacket"]),
     ("juwel", &["gem"]),
@@ -67,6 +84,7 @@ const GERMAN: [(&str, &[&str]); 37] = [
     ("maske", &["mask"]),
     ("mütze", &["cap", "hat"]),
     ("ohrring", &["earring"]),
+    ("pull", &["freizeitsachen"]),
     ("riemen", &["strap"]),
     ("rucksack", &["backpack"]),
     ("schal", &["scarf"]),
@@ -75,10 +93,17 @@ const GERMAN: [(&str, &[&str]); 37] = [
     ("schuh", &["shoe"]),
     ("sandale", &["shoe"]),
     ("schulter", &["pauldron"]),
+    ("schwimm", &["bikini"]),
+    ("short", &["freizeitsachen"]),
     ("sneaker", &["shoe"]),
     ("spange", &["clasp"]),
+    ("sport", &["sportsachen"]),
     ("stiefel", &["boot", "shoe"]),
     ("stift", &["pencil"]),
+    ("sweater", &["freizeitsachen"]),
+    ("swim", &["bikini"]),
+    ("training", &["sportsachen"]),
+    ("workout", &["sportsachen"]),
     ("turnschuh", &["shoe"]),
     ("umhang", &["cloak", "cape"]),
 ];
@@ -249,12 +274,20 @@ pub fn spec() -> ToolSpec {
     ToolSpec {
         name: TOOL.into(),
         description:
-            "Put on or take off something you wear: clothes, accessories, jewelry, wings. \
+            "Put on or take off something you wear: clothes, outfits, accessories, jewelry, wings. \
             Use it whenever the user asks for that. Only what the context names is possible."
                 .into(),
         parameters: json!({
             "type": "object",
-            "properties": {"put_on": names("put on"), "take_off": names("take off")}
+            "properties": {
+                "put_on": names("put on"),
+                "take_off": names("take off"),
+                "shoes_out": {
+                    "type": "boolean",
+                    "description": "Only for shoes you took off already: false puts them away, \
+                        out of sight, true puts them back on the floor"
+                }
+            }
         }),
     }
 }
@@ -341,11 +374,18 @@ impl Closet {
             ));
         }
         for garment in self.garments.borrow().iter() {
+            // It is nothing to wear.
+            if garment.id == SHOES_OUT {
+                continue;
+            }
+            let look = LOOKS.iter().find(|look| look.0 == garment.title);
             let title = tidy(&garment.title);
             let (german, english) = if garment.is_look && title.is_empty() {
                 ("normales Aussehen", "usual look")
             } else if garment.id == SHOES {
                 ("Schuhe", "shoes")
+            } else if let Some((_, german, english)) = look.filter(|_| garment.is_look) {
+                (*german, *english)
             } else {
                 (title.as_str(), title.as_str())
             };
@@ -390,8 +430,8 @@ impl Closet {
                 )
                 .to_owned();
         }
-        let on = list(&|item| item.is_on && !item.is_needed);
-        let off = list(&|item| !item.is_on);
+        let on = list(&|item| item.is_on && !item.is_needed && !item.is_look);
+        let off = list(&|item| !item.is_on && !item.is_look);
         let mut note = language
             .pick(
                 "Du trägst und kannst ablegen: {on}. Bereit zum Anlegen: {off}.",
@@ -404,7 +444,86 @@ impl Closet {
             note.push_str(&list(&|item| item.is_on && item.is_needed));
             note.push('.');
         }
+        if items.iter().any(|item| item.is_look) {
+            let pattern = language.pick(
+                " Als Outfit trägst du: {on}. Umziehen kannst du dich in: {off}.",
+                " As your outfit you wear: {on}. You can change into: {off}.",
+            );
+            let on = list(&|item| item.is_look && item.is_on);
+            let off = list(&|item| item.is_look && !item.is_on);
+            note.push_str(&pattern.replace("{on}", &on).replace("{off}", &off));
+        }
+        if let Some(is_out) = self.shoes_out() {
+            note.push_str(match is_out {
+                true => language.pick(
+                    " Deine ausgezogenen Schuhe stehen auf dem Boden.",
+                    " The shoes you took off stand on the floor.",
+                ),
+                false => language.pick(
+                    " Deine ausgezogenen Schuhe sind weggeräumt.",
+                    " The shoes you took off are put away.",
+                ),
+            });
+        }
         note
+    }
+
+    /// Whether the shoes it took off are to be seen; `None`: it has them on.
+    fn shoes_out(&self) -> Option<bool> {
+        let garments = self.garments.borrow();
+        let out = garments.iter().find(|garment| garment.id == SHOES_OUT);
+        out.map(|garment| garment.is_on)
+    }
+
+    /// "Räum die Schuhe weg", while they stand on the floor, and "Zeig mir
+    /// deine Schuhe wieder".
+    fn hear_shoes(&self, all: &[&str]) -> Option<(Piece, bool)> {
+        const AWAY: [&str; 9] = [
+            "blend", "clear", "hide", "pack", "put", "räum", "stell", "versteck", "verstau",
+        ];
+        const BACK: [&str; 9] = [
+            "blend", "bring", "hol", "leave", "put", "show", "stell", "zeig", "get",
+        ];
+        const GONE: [&str; 6] = ["aus", "away", "hide", "versteck", "verstau", "weg"];
+        const HERE: [&str; 9] = [
+            "back", "ein", "hervor", "hin", "out", "raus", "show", "wieder", "zeig",
+        ];
+        let is_out = self.shoes_out()?;
+        let has = |list: &[&str]| {
+            (all.iter())
+                .any(|word| list.contains(word) || list.contains(&word.trim_end_matches('e')))
+        };
+        let begins = |list: &[&str]| all.iter().any(|w| list.iter().any(|l| w.starts_with(l)));
+        let is_told = ["ich", "i", "nicht", "not", "don"]
+            .iter()
+            .any(|w| all.contains(w));
+        if is_told || !begins(&["schuh", "stiefel", "turnschuh", "sneaker", "shoe", "boot"]) {
+            return None;
+        }
+        let away = begins(&AWAY) && (has(&GONE) || begins(&["weg", "versteck", "verstau", "aus"]));
+        let back = begins(&BACK) && has(&HERE);
+        let wants = (away != back).then_some(back)?;
+        (wants != is_out).then(|| (Piece::Garment(SHOES_OUT.into()), wants))
+    }
+
+    /// "Zieh dich um" and "Zieh dich normal an": another look, or the first.
+    fn hear_look(items: &[Item], all: &[&str]) -> Option<(Piece, bool)> {
+        let has = |list: &[&str]| all.iter().any(|word| list.contains(word));
+        let looks: Vec<&Item> = items.iter().filter(|item| item.is_look).collect();
+        let now = looks.iter().position(|item| item.is_on)?;
+        let is_usual = all.iter().any(|word| word.starts_with("normal"))
+            || has(&["usual", "gewöhnlich", "gewöhnliche", "übliche", "üblichen"]);
+        let is_other = has(&["dich", "dir"]) && has(&["um", "umziehen"]) && all.len() < 8
+            || has(&["anderes", "else", "different"])
+            || has(&["change"]) && has(&["clothes", "outfit"]);
+        let next = if is_usual {
+            0
+        } else if is_other {
+            now.checked_sub(1).unwrap_or(looks.len() - 1)
+        } else {
+            return None;
+        };
+        (next != now).then(|| (looks[next].piece.clone(), true))
     }
 
     /// What `text` asks to put on or take off in plain words, if it is
@@ -419,7 +538,11 @@ impl Closet {
         if all.len() > MOST_WORDS {
             return None;
         }
-        let on = direction(&all)?;
+        if let Some(wish) = self.hear_shoes(&all) {
+            return Some(wish);
+        }
+        let changes = all.contains(&"umziehen") || all.contains(&"change");
+        let on = direction(&all).or(changes.then_some(true))?;
         let mut wanted = words(text);
         if language == Language::De {
             // "Wer hat …" is about no hat.
@@ -428,7 +551,9 @@ impl Closet {
         let items = self.items();
         // Two at once are left to the model.
         let is_one = !all.iter().any(|word| ["und", "and"].contains(word));
-        let item = find(&items, &translated(wanted), on).filter(|_| is_one)?;
+        let Some(item) = find(&items, &translated(wanted), on).filter(|_| is_one) else {
+            return Self::hear_look(&items, &all).filter(|_| on && is_one);
+        };
         let is_possible = item.is_on != on && (on || !(item.is_needed || item.is_look));
         is_possible.then(|| (item.piece.clone(), on))
     }
@@ -436,6 +561,19 @@ impl Closet {
     /// Tells the model that this has just been done.
     #[must_use]
     pub fn told(&self, piece: &Piece, on: bool, language: PromptLanguage) -> String {
+        if *piece == Piece::Garment(SHOES_OUT.into()) {
+            let told = match on {
+                true => language.pick(
+                    "[Du hast es schon getan: Deine Schuhe stehen wieder auf dem Boden.]",
+                    "[You have already done it: your shoes stand on the floor again.]",
+                ),
+                false => language.pick(
+                    "[Du hast es schon getan: Deine Schuhe sind weggeräumt.]",
+                    "[You have already done it: your shoes are put away.]",
+                ),
+            };
+            return told.to_owned();
+        }
         let items = self.items();
         let item = items.iter().find(|item| item.piece == *piece);
         let name = item.map_or("", |item| item.name(language));
@@ -477,9 +615,7 @@ impl Closet {
         }
         // Instead of one look there is always another one.
         let (piece, wants) = if item.is_look && !on {
-            let usual = items
-                .iter()
-                .find(|other| other.is_look && other.german == "normales Aussehen");
+            let usual = items.iter().find(|other| other.is_look);
             match usual.filter(|usual| usual.piece != item.piece) {
                 Some(usual) => (usual.piece.clone(), true),
                 None => return format!("not done: put on another look instead of {name}"),
@@ -523,10 +659,22 @@ impl Closet {
             .chain(list("put_on").into_iter().map(|name| (name, true)))
             .take(MOST_GARMENTS)
             .collect();
-        if wanted.is_empty() {
+        let shoes_out = args.get("shoes_out").and_then(Value::as_bool);
+        if wanted.is_empty() && shoes_out.is_none() {
             return "error: name something in 'put_on' or 'take_off'".into();
         }
         let mut results = Vec::new();
+        if let Some(out) = shoes_out {
+            let is_out = self.shoes_out();
+            if is_out.is_some_and(|is_out| is_out != out) {
+                drop(self.wish(Piece::Garment(SHOES_OUT.into()), out));
+            }
+            results.push(match (is_out, out) {
+                (None, _) => "not done: you wear your shoes".to_owned(),
+                (_, true) => "done: your shoes stand on the floor".to_owned(),
+                (_, false) => "done: your shoes are put away".to_owned(),
+            });
+        }
         for (name, on) in wanted {
             results.push(self.change(&name, on).await);
         }
@@ -651,6 +799,125 @@ mod tests {
         assert_eq!(closet.hear("Zieh die Schuhe wieder an", Language::De), on);
         let on = closet.call(&json!({"put_on": ["Schuhe"]})).await;
         assert!(on.contains("on your way"), "{on}");
+    }
+
+    fn looks(on: &str) -> Vec<Garment> {
+        let look = |title: &str| Garment {
+            is_look: true,
+            is_on: title == on,
+            ..garment(&format!("look:{}", title.to_lowercase()), title)
+        };
+        ["Dress", "Bikini", "Sport", "Casual"].map(look).into()
+    }
+
+    #[tokio::test]
+    async fn changes_its_outfit() {
+        let closet = closet();
+        closet.has_garments(looks("Dress"));
+        let hears = |text: &str| match closet.hear(text, Language::De) {
+            Some((Piece::Garment(id), true)) => id,
+            other => format!("{other:?}"),
+        };
+        for (text, look) in [
+            ("Zieh den Bikini an", "look:bikini"),
+            ("Zieh deine Badesachen an", "look:bikini"),
+            ("Put on your swimsuit", "look:bikini"),
+            ("Kannst du bitte das Sport-Outfit anziehen?", "look:sport"),
+            ("Zieh deine Trainingssachen an", "look:sport"),
+            ("Put on your sports clothes", "look:sport"),
+            ("Zieh dir was für Freizeit an", "look:casual"),
+            ("Zieh den Pulli an", "look:casual"),
+            ("Zieh dich um", "look:casual"),
+            ("Kannst du dich umziehen?", "look:casual"),
+            ("Zieh mal was anderes an", "look:casual"),
+            ("Change your clothes", "look:casual"),
+        ] {
+            assert_eq!(hears(text), look, "{text}");
+        }
+        for text in [
+            "Zieh das Kleid an",
+            "Zieh dich normal an",
+            "Zieh den Bikini nicht an",
+            "Ich ziehe mich um",
+            "Zieh das Kleid aus",
+            "Dreh dich um",
+        ] {
+            assert_eq!(closet.hear(text, Language::De), None, "{text}");
+        }
+        closet.has_garments(looks("Sport"));
+        for text in [
+            "Zieh dein Kleid an",
+            "Zieh dich wieder normal an",
+            "Wear your dress",
+        ] {
+            assert_eq!(hears_in(&closet, text), "look:dress", "{text}");
+        }
+        assert_eq!(hears_in(&closet, "Zieh dich um"), "look:bikini");
+        let note = closet.note(PromptLanguage::De);
+        assert!(
+            note.ends_with(
+                " Als Outfit trägst du: Sportsachen. Umziehen kannst du dich in: Kleid, Bikini, \
+                 Freizeitsachen."
+            ),
+            "{note}"
+        );
+        assert!(closet.outfit().contains("sportswear"));
+    }
+
+    fn hears_in(closet: &Closet, text: &str) -> String {
+        match closet.hear(text, Language::De) {
+            Some((Piece::Garment(id), true)) => id,
+            other => format!("{other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn puts_its_shoes_out_of_sight() {
+        let closet = closet();
+        let shoes = |out: Option<bool>| {
+            let mut all = vec![Garment {
+                is_on: out.is_none(),
+                ..garment(SHOES, "Shoes")
+            }];
+            all.extend(out.map(|is_on| Garment {
+                is_on,
+                ..garment(SHOES_OUT, "Shoes on the floor")
+            }));
+            all
+        };
+        let hears = |text: &str| closet.hear(text, Language::De);
+        let wish = |out| Some((Piece::Garment(SHOES_OUT.into()), out));
+        closet.has_garments(shoes(Some(true)));
+        for text in [
+            "Räum die Schuhe weg",
+            "Räume bitte deine Schuhe weg!",
+            "Blende die Schuhe aus",
+            "Versteck deine Stiefel",
+            "Put your shoes away",
+            "Hide your shoes",
+        ] {
+            assert_eq!(hears(text), wish(false), "{text}");
+        }
+        assert_eq!(hears("Zeig die Schuhe wieder"), None, "they are there");
+        let on = Some((Piece::Garment(SHOES.into()), true));
+        assert_eq!(hears("Zieh die Schuhe wieder an"), on);
+        assert!(!closet.outfit().contains("shoes"), "nothing it wears");
+        let done = closet.call(&json!({"shoes_out": false})).await;
+        assert_eq!(done, "done: your shoes are put away");
+
+        closet.has_garments(shoes(Some(false)));
+        for text in [
+            "Zeig mir deine Schuhe wieder",
+            "Blende die Schuhe wieder ein",
+            "Hol die Schuhe raus",
+            "Show your shoes again",
+        ] {
+            assert_eq!(hears(text), wish(true), "{text}");
+        }
+        closet.has_garments(shoes(None));
+        assert_eq!(hears("Räum die Schuhe weg"), None, "it wears them");
+        let done = closet.call(&json!({"shoes_out": false})).await;
+        assert_eq!(done, "not done: you wear your shoes");
     }
 
     #[tokio::test]

@@ -224,6 +224,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `talks` | the newest 100 conversations that were kept (`id`, `when`, `user`, `buddy`), for the menu; answers `request_talks` and `forget_talks` |
 | `wardrobes` | per figure (file name) what the user changed about the clothes in its file; after connecting, before `avatar`. What there is to change, the stage finds in the file (`nudgeling-figure/src/wardrobe.rs`) |
+| `shoe_places` | per figure where the shoes stand that it took off (desktop pixels); after connecting, before `wardrobes`, if there are any |
 | `switch_garment` | the figure puts on or takes off one of its `garments`, because the user asked it to; the stage answers with `wardrobe_changed` |
 | `figure_name` | the name the user gave the figure (`chosen`, nothing if none), for the menu |
 | `request_portrait` | the stage is to draw the figure alone, whole and its face, without the desktop; answered with `portrait` once it stands calmly, or not at all |
@@ -287,6 +288,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `request_audio_devices` / `choose_audio_device` | the menu shows the devices / the user chose the one with that `id` for `what` (`output`, `input`), or none: that of the system |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `wardrobe_changed` | the user took off or put on something of the figure's file: file name and all that differs from it |
+| `shoes_placed` | the shoes the figure took off stand here now (it put them down, or the user moved them); without `at` it has them on again |
 | `garments` | what the figure's file offers to put on or take off, what is on and what has to stay on; after connecting and on change. With what the bond and content folders brought it is the closet (`closet.rs`): the model reads it in the context of each turn and changes it with the tool `change_clothes`; plain requests ("Setz die Krone auf") work without the model |
 | `figure_shown` | which file the figure is from, the name in it (`meta.name` of VRM 1.0, `meta.title` of VRM 0.x, for others the file name), a stamp that changes with the file and `height_cm`, how tall the figure is in it |
 | `name_figure` | the user named the figure in the menu; empty: the name in its file counts again |
@@ -1034,6 +1036,10 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   surface of each figure at rest and follow its bones, so a fingertip ends on the skin. In a handstand the hips move so that the palms reach the floor.
 * **Loose sleeves** (`sleeves.rs`): most files fix wide sleeves to the forearm. On loading they get a ring of eight spring chains;
   tight sleeves and those with bones of their own stay as they are. **Shoes** are found by their surfaces (`wardrobe.rs`); barefoot the figure stands lower.
+  Taken off, they stand on the floor (`nudgeling-stage/src/shoes.rs`): the user can move them with the mouse, and the garment `shoes:out`,
+  which the stage adds while they are off, hides them.
+* **Looks** (`KHR_materials_variants`) can have clothes, shoes and a body of their own: a surface whose material is never drawn (`MASK`, alpha 0) is not
+  there in that look. The figure changes its look behind the little cloud of the morning (`bedtime::puff`).
 * **Pajamas** (`pajamas.rs`): sewn on loading from cuts through the body, as more primitives of the model that no look shows. They need materials
   called "...skin" and "...cloth"; without them the figure sleeps in its clothes. While they are on, only the skin beside them is drawn.
 * **Shoes on the floor** (`shoes.rs` in `nudgeling-stage`): the renderer draws their part of the model a second time as it lies in the file
