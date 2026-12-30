@@ -25,6 +25,15 @@ const KEYS: [(f32, f32, f32); 5] = [
 const OPEN_S: (f32, f32) = (35.0, 60.0);
 const FOLDED_S: (f32, f32) = (20.0, 35.0);
 
+/// The skirt is fitted to thighs that point aside this far (radians).
+const FITS_OPEN: f32 = 0.1;
+/// ... and down this far
+const FITS_DOWN: f32 = 0.15;
+/// ... and goes aside so far from there.
+const MOST_OPEN: f32 = 0.6;
+/// Radians for each metre that it is higher on the knees.
+const SAGS: f32 = 3.5;
+
 #[derive(Debug, Clone)]
 pub(crate) struct Costume {
     /// Older files of her have no clips.
@@ -35,6 +44,7 @@ pub(crate) struct Costume {
     roots: [NodeId; 2],
     panels: Vec<Panel>,
     thighs: [NodeId; 2],
+    knees: [NodeId; 2],
     rng: Rng,
     // A negative time counts down the idle interval. A positive time
     // completes the stroke even if speech or another activity starts.
@@ -47,6 +57,13 @@ struct Panel {
     id: NodeId,
     at: Vec3,
     turn: Quat,
+    /// The thigh it lies on, and how far it goes along with that.
+    side: usize,
+    follows: f32,
+    /// So much higher it lies on a knee that points aside (m).
+    lift: f32,
+    /// Tucked under the seat, whatever the legs do.
+    is_back: bool,
 }
 
 impl Costume {
@@ -60,6 +77,10 @@ impl Costume {
         let thighs = [
             skeleton.bone(B::LeftUpperLeg)?,
             skeleton.bone(B::RightUpperLeg)?,
+        ];
+        let knees = [
+            skeleton.bone(B::LeftLowerLeg)?,
+            skeleton.bone(B::RightLowerLeg)?,
         ];
         let seat = (skeleton.rest_at(thighs[0]) + skeleton.rest_at(thighs[1])) * 0.5;
         // Fitted to this costume. The first row wraps the hips. The second
@@ -82,6 +103,15 @@ impl Costume {
                 "Back2" => (80., -12., 0.115, 0.),
                 _ => continue,
             };
+            // How far they go aside with the thigh, and up onto bent knees.
+            let (follows, lift) = match row {
+                "Front1" => (0.6, 0.0),
+                "Front2" => (0.85, 0.08),
+                "Side1" => (0.7, 0.03),
+                "Side2" => (1.0, 0.12),
+                "Back1" => (0.2, 0.0),
+                _ => (0.45, 0.0),
+            };
             let mut at = Quat::from_rotation_x(-bend.to_radians()) * (skeleton.rest_at(id) - seat);
             at.x *= 0.77;
             let turn = Quat::from_rotation_x((fold - bend).to_radians()) * skeleton.rest_turns[id];
@@ -89,6 +119,10 @@ impl Costume {
                 id,
                 at: at + Vec3::new(0., dy, dz),
                 turn,
+                side: usize::from(node.name.contains("_R_")),
+                follows,
+                lift,
+                is_back: row.starts_with("Back"),
             });
         }
         Some(Self {
@@ -96,6 +130,7 @@ impl Costume {
             folds: false,
             until_change: rng.range(OPEN_S.0, OPEN_S.1),
             thighs,
+            knees,
             roots,
             panels,
             time: -rng.range(5.0, 9.0),
@@ -183,7 +218,36 @@ impl Costume {
         }
         let pivot = (s.at(self.thighs[0]) + s.at(self.thighs[1])) * 0.5;
         let weight = smoothstep(0., 1., share);
-        for &Panel { id, at, turn } in &self.panels {
+        // Thighs that point aside take their half of the skirt along.
+        let hips = self.thighs.map(|thigh| s.at(thigh) - pivot);
+        let opens = [0, 1].map(|side| {
+            let along = s.at(self.knees[side]) - s.at(self.thighs[side]);
+            let aside = hips[side].x.signum();
+            let out = (along.x * aside).atan2(along.z.max(0.0));
+            // On the way there a knee swings out further. The front stays closed.
+            let open = (out - FITS_OPEN).clamp(0.0, MOST_OPEN);
+            let lift = smoothstep(0.0, 0.4, open) * (1.0 - smoothstep(0.6, 0.9, out));
+            // Legs in line with the trunk are no lap.
+            let bent = along.y.atan2(along.with_y(0.0).length());
+            let down = (-bent - FITS_DOWN).max(0.0);
+            (
+                open,
+                lift,
+                aside,
+                down,
+                weight * smoothstep(-1.2, -0.7, bent),
+            )
+        });
+        for panel in &self.panels {
+            let Panel { id, side, .. } = *panel;
+            let (open, lift, aside, down, weight) = opens[side];
+            // The cloth sags between the legs, where a hand holds it down.
+            let sags = Quat::from_rotation_z(aside * panel.lift * SAGS * lift);
+            let lift = Vec3::Y * panel.lift * lift;
+            let open = Quat::from_rotation_y(open * aside * panel.follows)
+                * Quat::from_rotation_x(if panel.is_back { 0.0 } else { down });
+            let at = hips[side] + open * (panel.at - hips[side]) + lift;
+            let turn = open * sags * panel.turn;
             s.move_to(id, s.at(id).lerp(pivot + at, weight));
             s.set_turn(id, s.turn(id).slerp(turn, weight));
         }
@@ -240,5 +304,35 @@ mod tests {
             .expect("front panel");
         assert!(at(front).y > knee.y && at(front).z > knee.z);
         assert!(knee.x.abs() < 0.09);
+    }
+
+    #[test]
+    fn skirt_goes_along_with_open_thighs() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../avatars/snowwhite_oakheart.vrm");
+        let model = crate::load_file(&file).expect("bundled Snowwhite");
+        let mut avatar = Avatar::new(model).expect("rig");
+        let mut wide = |state| {
+            avatar.set_body_state(state);
+            for _ in 0..180 {
+                avatar.update(1.0 / 60.0);
+            }
+            let nodes = &avatar.model().nodes;
+            let at = |name: &str| {
+                let id = nodes.iter().position(|n| n.name == name).expect("bone");
+                Vec3::from(avatar.pose().globals[id].translation)
+            };
+            let wide = |row| {
+                at(&format!("J_Sec_L_Skirt{row}2_01")).x - at(&format!("J_Sec_R_Skirt{row}2_01")).x
+            };
+            let knee = at("J_Bip_L_LowerLeg");
+            let front = at("J_Sec_L_SkirtFront2_01");
+            assert!(front.y > knee.y, "{front} lies on {knee}");
+            (wide("Front"), wide("Side"))
+        };
+        let chair = wide(BodyState::Sit);
+        let crossed = wide(BodyState::Meditate);
+        assert!(crossed.0 > chair.0 * 1.8, "{crossed:?} {chair:?}");
+        assert!(crossed.1 > chair.1 * 1.3, "{crossed:?} {chair:?}");
     }
 }

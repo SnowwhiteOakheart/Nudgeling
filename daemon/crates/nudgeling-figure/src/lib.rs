@@ -39,6 +39,7 @@ pub mod placeholder;
 pub mod ragdoll;
 mod repose;
 pub mod rig;
+mod rising;
 mod rng;
 mod shape;
 mod skeleton;

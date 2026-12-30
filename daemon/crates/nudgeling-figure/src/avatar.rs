@@ -29,6 +29,7 @@ use crate::pajamas::Pajamas;
 use crate::passing::{Manner, Passing};
 use crate::ragdoll::{Joint, Ragdoll};
 use crate::rig::{Aabb, BodyState, Grip, Left, PRIVATE_SHARE, Pose, Prop, Rig};
+use crate::rising::Rising;
 use crate::rng::Rng;
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
@@ -40,6 +41,8 @@ use crate::wardrobe::Wardrobe;
 use crate::wings::Wish;
 
 /// The head bone sits this far up the body.
+/// Where it faces at most while it sits up to eat (1 = to the side).
+const SITS_UP_FACING: f32 = 0.22;
 const HEAD_SHARE: f32 = 0.88;
 /// From the hips down to the seat (share of the body height).
 const SEAT_BELOW_HIPS: f32 = 0.05;
@@ -68,6 +71,9 @@ pub struct Avatar {
     body: Body,
     ik: Ik,
     passing: Passing,
+    rising: Rising,
+    /// Seen from there while it sits up or lies down, from the ground.
+    risen: Option<Affine3A>,
     constraints: Constraints,
     springs: Springs,
     hoop: Option<Hoop>,
@@ -191,6 +197,8 @@ impl Avatar {
             pajamas,
             ik,
             passing: Passing::new(&skeleton, height),
+            rising: Rising::default(),
+            risen: None,
             constraints: Constraints::new(&model, &skeleton),
             costume: crate::snowwhite::Costume::new(&model, &skeleton),
             springs: Springs::new(&model, &skeleton),
@@ -242,7 +250,7 @@ impl Avatar {
     #[must_use]
     pub fn bone_position(&self, bone: B) -> Option<Vec3> {
         Some(
-            self.root()
+            self.shown_root()
                 .transform_point3(self.skeleton.at(self.skeleton.bone(bone)?)),
         )
     }
@@ -293,6 +301,19 @@ impl Avatar {
     /// Model space -> world. Swings around the grip point while carried.
     fn root(&self) -> Affine3A {
         self.upright_root() * self.tumble.place(self.height)
+    }
+
+    /// Model space as it is shown -> world.
+    fn shown_root(&self) -> Affine3A {
+        self.risen.map_or_else(
+            || self.root(),
+            |risen| Affine3A::from_translation(self.position) * risen,
+        )
+    }
+
+    /// The same `root`, but to the ground below it.
+    fn on_ground(&self, root: &Affine3A) -> Affine3A {
+        Affine3A::from_translation(-self.position) * *root
     }
 
     /// Pressed together around its feet: what is drawn, not how it moves.
@@ -453,6 +474,11 @@ impl Avatar {
     }
 
     /// `turn` is applied as it is, as a full turn is no way at all for `lerp_angle`.
+    /// From lying down, for a meal.
+    fn sits_up(&self) -> bool {
+        self.lies() && self.ik.gesture.is_some_and(Gesture::is_meal)
+    }
+
     fn step_yaw(&mut self, delta: f32) {
         let turn = self
             .ik
@@ -481,7 +507,12 @@ impl Avatar {
             .gesture
             .map_or(0.0, |g| g.sway(self.ik.gesture_time));
         self.sway = move_toward(self.sway, sway, delta * 1.5);
-        self.yaw = lerp_angle(self.yaw, self.facing * FRAC_PI_2, (delta * 8.0).min(1.0));
+        let facing = if self.sits_up() {
+            self.facing.clamp(-SITS_UP_FACING, SITS_UP_FACING)
+        } else {
+            self.facing
+        };
+        self.yaw = lerp_angle(self.yaw, facing * FRAC_PI_2, (delta * 8.0).min(1.0));
     }
 
     /// Posture of the mood, dangling legs and feet on the ground. Returns the
@@ -492,10 +523,20 @@ impl Avatar {
         let gesture = self.ik.gesture;
         let quiet = !self.talking || self.ik.posture.is_meant();
         let hands_free = idle && quiet && gesture.is_none() && self.ik.dance.is_none();
-        let lounges = Lounging::of(self.state);
-        self.ik
-            .lounge
-            .update(lounges, self.facing.clamp(-1.0, 1.0), delta);
+        let lounges = if self.sits_up() {
+            Some(Lounging::Crossed(false))
+        } else {
+            Lounging::of(self.state)
+        };
+        let from = self.shown_root();
+        if (self.ik.lounge).update(lounges, self.facing.clamp(-1.0, 1.0), delta) {
+            let ground = self.on_ground(&from);
+            self.rising.begin(&self.skeleton, &ground, self.sits_up());
+            // This is the soft way.
+            self.passing.forget();
+        } else if lounges.is_none() {
+            self.rising.stop();
+        }
         let curls = matches!(self.state, BodyState::LieOnSide { curls: true, .. });
         self.ik.lounge.curl(curls, delta);
         let stays = idle || sits || lounges.is_some();
@@ -623,16 +664,17 @@ impl Rig for Avatar {
 
     fn visible_aabb(&self) -> Aabb {
         let body = self.world_aabb();
-        let root = self.squashed() * self.root();
+        let root = self.squashed() * self.shown_root();
         self.outline
             .and_then(|o| Aabb::of(&o.corners().map(|c| root.transform_point3(c))))
             .map_or(body, |o| body.merge(o.grow(self.height * FLESH)))
     }
 
     fn shape(&self) -> Vec<Vec<Vec3>> {
-        let pieces = self
-            .shape
-            .posed(&self.skeleton.globals, &(self.squashed() * self.root()));
+        let pieces = self.shape.posed(
+            &self.skeleton.globals,
+            &(self.squashed() * self.shown_root()),
+        );
         if pieces.is_empty() {
             vec![self.visible_aabb().corners().to_vec()]
         } else {
@@ -709,6 +751,10 @@ impl Rig for Avatar {
         self.play();
     }
 
+    fn lies(&self) -> bool {
+        Lounging::of(self.state).is_some_and(Lounging::lies)
+    }
+
     fn set_walk_speed(&mut self, meters_per_s: f32) {
         self.walk_speed = meters_per_s;
     }
@@ -721,7 +767,7 @@ impl Rig for Avatar {
         let turn = self.skeleton.turn(hand) * self.skeleton.rest_turns[hand].inverse();
         let out = Vec3::X * if is_left { 1.0 } else { -1.0 };
         let middle = self.skeleton.at(hand) + turn * out * self.height * HALF_HAND;
-        self.root() * Affine3A::from_rotation_translation(turn, middle)
+        self.shown_root() * Affine3A::from_rotation_translation(turn, middle)
     }
 
     fn feet(&self) -> Option<[Vec3; 2]> {
@@ -732,7 +778,7 @@ impl Rig for Avatar {
     }
 
     fn private_zones(&self) -> Vec<(Vec3, f32)> {
-        let root = self.root();
+        let root = self.shown_root();
         let at = |node| root.transform_point3(self.skeleton.at(node));
         let radius = self.height * PRIVATE_SHARE;
         let legs = [B::LeftUpperLeg, B::RightUpperLeg].map(|b| self.skeleton.bone(b));
@@ -848,13 +894,13 @@ impl Rig for Avatar {
 
     fn joint(&self, joint: crate::ragdoll::Joint) -> Option<Vec3> {
         let now = doll_pose::points(&self.skeleton, false, self.height)?;
-        Some(self.root().transform_point3(now[joint.index()]))
+        Some(self.shown_root().transform_point3(now[joint.index()]))
     }
 
     fn make_ragdoll(&self, velocity: Vec3) -> Option<Ragdoll> {
         let rest = self.ik.rest_points?;
         let now = doll_pose::points(&self.skeleton, false, self.height)?;
-        let root = self.root();
+        let root = self.shown_root();
         let world = |points: [Vec3; 12]| points.map(|p| root.transform_point3(p));
         let arm = doll_pose::lengths(
             &self.skeleton,
@@ -929,6 +975,9 @@ impl Rig for Avatar {
         self.body.update(&mut self.skeleton, delta, tempo);
         self.skeleton.update();
         let (yaw, pitch) = self.ik.apply(&mut self.skeleton, &root.inverse());
+        let to_ground = self.on_ground(&root);
+        self.risen = self.rising.apply(&mut self.skeleton, &to_ground, delta);
+        let root = self.shown_root();
         let manner = if self.ik.is_limp() {
             Manner::Limp
         } else if self.ik.gesture.is_some_and(Gesture::tumbles) {
@@ -937,6 +986,10 @@ impl Rig for Avatar {
             Manner::Calm
         };
         self.passing.apply(&mut self.skeleton, &root, manner, delta);
+        if let Some(risen) = &mut self.risen {
+            self.rising.lift(&self.skeleton, risen);
+        }
+        let root = self.shown_root();
         if let Some(look) = &self.model.look {
             self.faces.set_look(look, yaw, pitch);
         }
@@ -961,7 +1014,7 @@ impl Rig for Avatar {
         if let Some(hoop) = &self.hoop {
             hoop.press(&mut self.skeleton, self.ik.lounge.presses());
         }
-        let upright = self.upright_root();
+        let upright = (self.risen).map_or_else(|| self.upright_root(), |_| root);
         let whirl = Whirl {
             center: upright.transform_point3(Tumble::center(self.height)),
             speed: upright.transform_vector3(self.whirls),

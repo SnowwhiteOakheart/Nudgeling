@@ -193,6 +193,9 @@ fn dance_length(clip: f32) -> f32 {
     ((DANCE_S.0 / clip).ceil() * clip).min(DANCE_S.1)
 }
 
+/// To sit up from lying down, before it eats.
+const SITS_UP_S: f32 = 0.9;
+
 impl Controller {
     /// Ignored while it is occupied or carried.
     pub fn play(&mut self, motion: Gesture) {
@@ -338,6 +341,10 @@ impl Controller {
         }
         if motion == Gesture::Shelter {
             self.gesture.pattern = Rng::default().pick(3);
+        }
+        if motion.is_meal() && self.rig.lies() {
+            // Sits up first.
+            self.gesture.time = -SITS_UP_S;
         }
         self.gesture.motion = Some(motion);
         self.gesture.length = length;
@@ -508,7 +515,7 @@ impl Controller {
     /// Also while it drinks.
     #[must_use]
     pub fn is_eating(&self) -> bool {
-        (self.gesture.motion).is_some_and(|m| m.eats() || m == Gesture::Drink)
+        self.gesture.motion.is_some_and(Gesture::is_meal)
     }
 
     /// Stays fixed through opening and closing.
@@ -558,7 +565,7 @@ impl Controller {
             self.events
                 .push(Event::Handstand(state, held.unwrap_or_default()));
         }
-        if motion.eats() || motion == Gesture::Drink {
+        if motion.is_meal() {
             // The core and the empty plate do not count.
             let finished = finished || motion.bites().last().is_some_and(|last| time >= *last);
             if !self.is_talking() {

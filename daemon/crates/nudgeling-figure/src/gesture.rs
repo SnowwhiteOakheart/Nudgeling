@@ -1125,6 +1125,12 @@ impl Gesture {
         !self.bites().is_empty()
     }
 
+    /// It eats or drinks: not lying down.
+    #[must_use]
+    pub fn is_meal(self) -> bool {
+        self.eats() || self == Self::Drink
+    }
+
     /// When the bites are taken; none if it does not eat.
     #[must_use]
     pub const fn bites(self) -> &'static [f32] {

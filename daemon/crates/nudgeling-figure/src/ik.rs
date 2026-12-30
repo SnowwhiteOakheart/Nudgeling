@@ -67,6 +67,9 @@ pub(crate) struct Reach {
     pub(crate) weight: f32,
 }
 
+/// So much higher it holds its food with a knee drawn up (body heights).
+const OVER_KNEE: f32 = 0.045;
+
 /// What the body does on top of the clips.
 #[derive(Debug, Clone)]
 pub(crate) struct Ik {
@@ -281,7 +284,8 @@ impl Ik {
             }
         } else {
             self.pose_idle_hands(skeleton);
-            if self.gesture.is_none() {
+            // Eating, the hand that holds nothing stays where it rests.
+            if self.gesture.is_none_or(Gesture::is_meal) {
                 self.lounge.hands(skeleton, self.height);
             }
             self.move_with_words(skeleton);
@@ -713,7 +717,10 @@ impl Ik {
                 gesture.holds(is_left, t),
                 self.touch.lips(skeleton, self.height),
             ) {
-                target = lips + held.wrist() * self.height;
+                // Over a knee, except at the mouth.
+                let away = smoothstep(0.03, 0.12, held.at.length());
+                let lift = Vec3::Y * OVER_KNEE * away * self.lounge.knee_up();
+                target = lips + (held.wrist() + lift) * self.height;
             }
             if let Some((down, up, wrist)) = gesture.hands_on_floor(t) {
                 let depth = self.touch.palm_depth(is_left, self.height);

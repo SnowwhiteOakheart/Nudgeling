@@ -261,6 +261,10 @@ pub trait Rig {
     /// Lean -1..1 (positive = into the facing direction), strain 0..1.
     fn set_effort(&mut self, lean: f32, strain: f32);
     fn set_body_state(&mut self, state: BodyState);
+    /// It lies on something, on whatever side, and sits up to eat.
+    fn lies(&self) -> bool {
+        false
+    }
     /// So that the steps match the way (m/s).
     fn set_walk_speed(&mut self, meters_per_s: f32);
     /// About -1 (out) .. 1 (in).

@@ -170,3 +170,61 @@ fn every_yoga_pose_has_a_foot_on_the_floor() {
         assert!(highest > 1.0, "{name}: the arms go up, {highest}");
     }
 }
+
+#[test]
+fn it_sits_up_to_eat_and_stays_on_the_ground() {
+    let lying = [
+        BodyState::LieOnBelly,
+        BodyState::LieOnFront,
+        BodyState::LieOnBack,
+        BodyState::LieOnSide {
+            away: false,
+            curls: false,
+        },
+    ];
+    for name in ["lyra_sternenhain", "snowwhite_oakheart"] {
+        for state in lying {
+            let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../../avatars/{name}.vrm"));
+            let model = nudgeling_figure::load_file(&file).expect("bundled figure");
+            let mut avatar = Avatar::new(model).expect("rig");
+            avatar.set_facing(0.86);
+            avatar.set_body_state(state);
+            let height = avatar.height();
+            let up = |avatar: &Avatar, bone| avatar.bone_position(bone).expect("bone").y / height;
+            for _ in 0..240 {
+                avatar.update(1.0 / 60.0);
+            }
+            let lies = up(&avatar, B::Head);
+            let mut before = lies;
+            for (gesture, seconds) in [("eat_apple", 2.0), ("", 2.0)] {
+                let mut time = 0.0;
+                while time < seconds {
+                    avatar.set_gesture(gesture, time);
+                    avatar.update(1.0 / 60.0);
+                    time += 1.0 / 60.0;
+                    let head = up(&avatar, B::Head);
+                    assert!(
+                        (head - before).abs() < 0.035,
+                        "{name} {state:?}: jumps {time}"
+                    );
+                    before = head;
+                    for bone in [B::Hips, B::LeftLowerLeg, B::RightLowerLeg] {
+                        let above = up(&avatar, bone);
+                        assert!(
+                            (-0.02..0.36).contains(&above),
+                            "{name} {state:?}: {bone:?} {above}"
+                        );
+                    }
+                }
+                if !gesture.is_empty() {
+                    assert!(before > 0.35, "{name} {state:?}: sits at {before}");
+                }
+            }
+            assert!(
+                (before - lies).abs() < 0.03,
+                "{name} {state:?}: lies again at {before}"
+            );
+        }
+    }
+}

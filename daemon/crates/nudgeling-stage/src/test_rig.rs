@@ -44,6 +44,8 @@ pub struct Seen {
     pub pajamas: bool,
     /// 0 until it was squashed.
     pub squash: f32,
+    /// Set by a test: it lies on something.
+    pub lies: bool,
 }
 
 #[derive(Debug)]
@@ -101,6 +103,9 @@ impl Rig for TestRig {
     fn set_sole_targets(&mut self, _: Vec3, _: Vec3, _: f32) {}
     fn set_crouch(&mut self, amount: f32) {
         self.seen.borrow_mut().crouch = amount;
+    }
+    fn lies(&self) -> bool {
+        self.seen.borrow().lies
     }
     fn set_effort(&mut self, _: f32, _: f32) {}
     fn set_body_state(&mut self, state: BodyState) {

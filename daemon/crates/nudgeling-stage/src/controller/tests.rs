@@ -780,6 +780,23 @@ fn eats_up_or_not() {
 }
 
 #[test]
+fn sits_up_before_it_eats() {
+    let (mut c, seen) = controller_and_rig();
+    seen.borrow_mut().lies = true;
+    c.play(Gesture::Eat);
+    run(&mut c, 0.85);
+    let mouth = seen.borrow().viseme.clone();
+    assert!(
+        c.is_eating() && (mouth.0 != "aa" || mouth.1 < 0.05),
+        "{mouth:?}"
+    );
+    run(&mut c, 0.95);
+    assert!(seen.borrow().viseme.0 == "aa" && seen.borrow().viseme.1 > 0.3);
+    run(&mut c, 6.5);
+    assert_eq!(c.take_events(), [Event::MealOver { finished: true }]);
+}
+
+#[test]
 fn the_core_of_the_apple_does_not_count() {
     let (mut c, _) = controller_and_rig();
     c.play(Gesture::EatApple);

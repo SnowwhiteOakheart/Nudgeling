@@ -18,6 +18,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Beim Gehen drehen sich Hüfte und Schultern gegeneinander, und die Arme schwingen locker, mit offenen Händen statt Fäusten.
 - Bei ihren Gesten macht der ganze Körper mit. Sie winkt aus der Hand heraus und lehnt sich dabei mit, hüpft vor Freude, streckt sich auf den Zehenspitzen und steht verlegen da, wenn sie dir ein Herz zeigt.
 - Deine Figur hält ihr Essen jetzt richtig in der Hand und lässt sich beim Essen Zeit. Jeder Bissen hinterlässt eine Spur in Apfel, Kuchen und Onigiri. Das Kerngehäuse des Apfels wirft sie weg, und den Kuchen hält sie auf einem Teller, nimmt ihn für jeden Bissen in die Hand und legt den Rest zurück, bis nichts mehr übrig ist.
+- Liegt deine Figur, wenn du ihr etwas zu essen oder zu trinken gibst, setzt sie sich dafür auf und legt sich danach wieder hin. Lehnt sie am Bildschirmrand, isst sie nicht mehr durch ihr angezogenes Knie hindurch.
+- Sitzt Snowwhite im Schneidersitz, breitet sich ihr Rock über die Knie aus, und sie hält ihn mit einer freien Hand in der Mitte unten. Vorher blieb er schmal, und die Beine schauten an beiden Seiten heraus.
 - Solange deine Figur auf ihren Möbeln sitzt oder im Bett liegt, hebst du sie beim Ziehen nicht mehr heraus. Sag ihr, dass sie aufhören soll, oder klick sie mit der rechten Maustaste an, wenn sie aufstehen soll.
 
 ## [0.12.0] - 2026-12-29

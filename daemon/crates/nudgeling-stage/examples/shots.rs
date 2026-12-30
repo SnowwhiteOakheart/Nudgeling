@@ -1158,6 +1158,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 s.play(at.parse::<f32>()?);
             }
+            // "meal_<where>_<food>@s": fed where it sits or lies: "window", "belly",
+            // "wall", "back", "front", "side", "meditation", or in an activity ("television", "read", ...).
+            meal if meal.starts_with("meal_") => {
+                let (what, at) = meal[5..].split_once('@').unwrap_or((&meal[5..], "1.6"));
+                let (place, food) = what.split_once('_').unwrap_or((what, "apple"));
+                s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 200,
+                    "barge_in": false, "needs_name": false}))?;
+                s.play(1.0);
+                let seat = json!({"x": 1000, "y": 700});
+                s.tell(match place {
+                    "window" => json!({"type": "sit_on_window", "window": 7, "seat": seat}),
+                    "belly" => json!({"type": "sit_on_window", "window": 7, "seat": seat, "lies": true}),
+                    "wall" => json!({"type": "lean_on_window", "window": 7, "at": {"x": 1000, "y": 1040}, "side": "right", "sits": true}),
+                    "meditation" | "back" | "front" | "side" => json!({"type": "lie_on_floor", "at": {"x": 1000, "y": 1040}, "pose": place}),
+                    activity => json!({"type": "start_activity", "activity": activity}),
+                })?;
+                s.play(12.0);
+                s.tell(json!({"type": "take_food", "food": food}))?;
+                s.play(at.parse::<f32>()?);
+                println!("{name}: eats {}", s.stage.ui().food.is_some());
+                cinema(&folder.join(format!("{name}.png")), &mut [&mut s])?;
+                continue;
+            }
             // "pushed_<activity>@x": the user drags it so many pixels to the right.
             // Before, while the button is down, and after it.
             pushed if pushed.starts_with("pushed_") => {

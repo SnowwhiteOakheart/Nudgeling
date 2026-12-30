@@ -13,6 +13,7 @@ use crate::gesture::{crossed_aim, crossed_arm, side};
 use crate::ik::{ARMS, LEGS, aim_hand, solve_limb, yaw_pitch};
 use crate::repose::{self, Side};
 use crate::rig::{Aabb, BodyState};
+use crate::rising::RISES_S;
 use crate::skeleton::Skeleton;
 use crate::yoga;
 
@@ -81,11 +82,22 @@ impl Lounging {
     }
 }
 
+impl Lounging {
+    pub(crate) const fn lies(self) -> bool {
+        matches!(
+            self,
+            Self::Belly | Self::Flat | Self::Front | Self::Aside(_)
+        )
+    }
+}
+
 /// How far it is in which pose.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Lounge {
     pose: Option<Lounging>,
     share: f32,
+    /// It sits up from this pose or lies down again, and what is left of it.
+    before: Option<(Lounging, f32)>,
     time: f32,
     /// Seconds in this pose.
     lasts: f32,
@@ -97,18 +109,39 @@ pub(crate) struct Lounge {
 }
 
 impl Lounge {
-    /// `ahead`: where it faces, positive to the right.
-    pub(crate) fn update(&mut self, wanted: Option<Lounging>, ahead: f32, delta: f32) {
+    /// `ahead`: where it faces, positive to the right. Is it to sit up, or to lie
+    /// down again? Then it is there at once, see [`crate::rising`].
+    pub(crate) fn update(&mut self, wanted: Option<Lounging>, ahead: f32, delta: f32) -> bool {
         self.time = (self.time + delta) % (PI * 2000.0);
         self.lasts += delta;
+        let rises = match (self.pose, wanted) {
+            (Some(now), Some(next)) => {
+                now.lies() != next.lies()
+                    && [now, next].contains(&Lounging::Crossed(false))
+                    && self.share > 0.5
+            }
+            _ => false,
+        };
+        if rises {
+            self.before = self.pose.map(|pose| (pose, 1.0));
+            self.pose = wanted;
+            self.share = 1.0;
+            self.lasts = 0.0;
+            self.is_mirrored = ahead > 0.0;
+        }
         let is_in = wanted == self.pose;
         let goal = if is_in && wanted.is_some() { 1.0 } else { 0.0 };
         self.share = move_toward(self.share, goal, delta / TAKES_S);
+        self.before = self
+            .before
+            .map(|(pose, left)| (pose, move_toward(left, 0.0, delta / RISES_S)))
+            .filter(|(_, left)| *left > 0.0);
         if self.share <= 0.0 && !is_in {
             self.pose = wanted;
             self.lasts = 0.0;
             self.is_mirrored = ahead > 0.0;
         }
+        rises
     }
 
     /// On its side it props itself up, or curls up.
@@ -140,17 +173,57 @@ impl Lounge {
         self.pose.map(|p| (p, weight)).filter(|(_, w)| *w > 0.001)
     }
 
+    /// The same for what follows the pose slowly, with what is left of the one
+    /// before.
+    fn both(&self) -> impl Iterator<Item = (Lounging, f32)> {
+        let before = (self.before).map(|(pose, left)| (pose, smoothstep(0.0, 1.0, left)));
+        let left = before.map_or(0.0, |(_, left)| left);
+        let now = self
+            .now()
+            .map(|(pose, weight)| (pose, weight * (1.0 - left)));
+        before.into_iter().chain(now)
+    }
+
+    /// The pose in which it lies, if it does.
+    fn lying(&self) -> Option<(Lounging, f32)> {
+        self.both().find(|(pose, _)| pose.lies())
+    }
+
     /// How far its skirt lies as on a seat.
     pub(crate) fn seated(&self) -> f32 {
+        let sits = |pose: &Lounging| {
+            matches!(
+                pose,
+                Lounging::Floor | Lounging::Back | Lounging::Crossed(_)
+            )
+        };
+        let sits = self.both().find(|(pose, _)| sits(pose));
+        let weight = sits.map_or(0.0, |(_, weight)| weight);
+        if self.before.is_some() {
+            // Down on the legs before they open, and until they are closed.
+            // Over the belly it would go through the ground.
+            let (from, to) = if self.on_belly() > 0.0 {
+                (0.4, 0.8)
+            } else {
+                (0.0, 0.35)
+            };
+            smoothstep(from, to, weight)
+        } else {
+            weight
+        }
+    }
+
+    /// How far a knee is drawn up in front of it.
+    pub(crate) fn knee_up(&self) -> f32 {
         match self.now() {
-            Some((Lounging::Floor | Lounging::Back | Lounging::Crossed(_), weight)) => weight,
+            Some((Lounging::Floor, weight)) => weight,
             _ => 0.0,
         }
     }
 
     /// How far it lies on its belly.
     pub(crate) fn on_belly(&self) -> f32 {
-        match self.now() {
+        match self.lying() {
             Some((Lounging::Belly | Lounging::Front, weight)) => weight,
             _ => 0.0,
         }
@@ -184,13 +257,7 @@ impl Lounge {
 
     /// How far it lies on something, on whatever side.
     pub(crate) fn lies(&self) -> f32 {
-        match self.now() {
-            Some((
-                Lounging::Belly | Lounging::Flat | Lounging::Front | Lounging::Aside(_),
-                weight,
-            )) => weight,
-            _ => 0.0,
-        }
+        self.lying().map_or(0.0, |(_, weight)| weight)
     }
 
     /// Turns the whole figure over: on its belly, the head ahead, or on its
@@ -217,7 +284,18 @@ impl Lounge {
     /// it faces, `-1.0..=1.0` to the right.
     /// Also how far it has got there, `0.0..=1.0`.
     pub(crate) fn bounds(&self, height: f32, ahead: f32) -> Option<(Aabb, f32)> {
-        let (pose, weight) = self.now()?;
+        let mut boxes = self
+            .both()
+            .filter_map(|(pose, weight)| Some((self.space(pose, height, ahead)?, weight)));
+        let (low, weight) = boxes.next()?;
+        let Some((next, share)) = boxes.next() else {
+            return Some((low, weight.clamp(0.0, 1.0)));
+        };
+        // Room for both on the way.
+        Some((low.merge(next), (weight + share).clamp(0.0, 1.0)))
+    }
+
+    fn space(&self, pose: Lounging, height: f32, ahead: f32) -> Option<Aabb> {
         let (behind, before, up) = match pose {
             Lounging::Floor => (0.16, 0.5, 0.56),
             Lounging::Belly => (0.36, 0.5, 0.4),
@@ -235,7 +313,7 @@ impl Lounge {
             min: Vec3::new(a.min(b), 0.0, -0.1) * height,
             max: Vec3::new(a.max(b), up, 0.1) * height,
         };
-        Some((low, weight.clamp(0.0, 1.0)))
+        Some(low)
     }
 
     /// Trunk and legs.
@@ -277,6 +355,23 @@ impl Lounge {
     /// Breathes in and out slowly, `-1.0..=1.0`.
     fn breath(&self) -> f32 {
         (self.lasts * 0.9).sin()
+    }
+
+    /// The left hand holds the skirt down between open legs. The right one is
+    /// free to eat.
+    fn hold_skirt(&self, skeleton: &mut Skeleton, height: f32, weight: f32) {
+        let at = |bone| skeleton.bone(bone).map(|node| skeleton.at(node));
+        let (Some(hips), Some(left), Some(right)) =
+            (at(B::Hips), at(B::LeftLowerLeg), at(B::RightLowerLeg))
+        else {
+            return;
+        };
+        let wrist = hips.lerp((left + right) * 0.5, 0.75) + Vec3::new(0.03, 0.106, 0.0) * height;
+        let arm = ARMS[usize::from(true)];
+        solve_limb(skeleton, arm, wrist, weight, Vec3::new(1.0, -0.2, -0.6));
+        let fingers = Vec3::new(-0.35, -0.42, 0.8).normalize();
+        let palm = Vec3::new(-0.1, -0.85, -0.5).normalize();
+        aim_hand(skeleton, true, fingers, palm, weight);
     }
 
     /// Hands that nothing else needs.
@@ -361,6 +456,10 @@ impl Lounge {
                     let Some(knee) = bone(skeleton, LEGS[usize::from(is_left)][1]) else {
                         continue;
                     };
+                    if is_left && self.has_skirt && !meditates {
+                        self.hold_skirt(skeleton, height, weight);
+                        continue;
+                    }
                     let on = knee + Vec3::new(-out * 0.02, 0.05, 0.0) * height;
                     solve_limb(skeleton, arm, on, weight, Vec3::new(out, -0.4, -0.5));
                     let fingers = Vec3::new(out * 0.5, -0.1, 0.8).normalize();
