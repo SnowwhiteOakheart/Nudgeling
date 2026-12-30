@@ -209,6 +209,21 @@ fn it_sits_up_to_eat_and_stays_on_the_ground() {
                         "{name} {state:?}: jumps {time}"
                     );
                     before = head;
+                    let touches = [
+                        B::Hips,
+                        B::LeftLowerLeg,
+                        B::RightLowerLeg,
+                        B::LeftFoot,
+                        B::RightFoot,
+                        B::LeftToes,
+                        B::RightToes,
+                    ];
+                    let lowest = touches.map(|bone| up(&avatar, bone));
+                    let lowest = lowest.into_iter().fold(f32::MAX, f32::min);
+                    assert!(
+                        lowest < 0.085,
+                        "{name} {state:?}: floats {lowest} at {time}"
+                    );
                     for bone in [B::Hips, B::LeftLowerLeg, B::RightLowerLeg] {
                         let above = up(&avatar, bone);
                         // A knee is drawn up while its foot goes over the other shin.

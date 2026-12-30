@@ -114,6 +114,12 @@ impl Rising {
             skeleton.set_turn(*node, turn);
         }
         let share = smoothstep(self.steps.0, self.steps.1, self.age / RISES_S);
+        // Feet in the air come down behind it first, and go up last.
+        let down_by = if self.faced.y < faces.y {
+            smoothstep(0.0, 0.4, self.age / RISES_S)
+        } else {
+            1.0 - smoothstep(0.6, 1.0, self.age / RISES_S)
+        };
         let ahead = skeleton.turn(hips) * skeleton.rest_turns[hips].inverse() * Vec3::Z;
         let across = skeleton.turn(hips) * skeleton.rest_turns[hips].inverse() * Vec3::X;
         // The feet go straight over the ground, the knees with them.
@@ -124,16 +130,28 @@ impl Rising {
             let foot = skeleton
                 .bone(bones[2])
                 .map(|node| (node, skeleton.turn(node)));
-            let ankle = in_model + to_model * from.1.lerp(to.1, share);
+            let mut ankle = from.1.lerp(to.1, share);
             // Knees bend to where the hips face, not wide open.
             let half = (std::f32::consts::PI * share).sin();
+            let in_air = (from.1.y - from.0.y).max(to.1.y - to.0.y);
+            let in_air = smoothstep(0.1, 0.2, in_air);
             // Aside, not in through the skirt, or low and together when it kneels.
-            let down = to_model * Vec3::NEG_Y * kneels * 0.5 * half;
+            let down = to_model * Vec3::NEG_Y * kneels * lerp(0.5, 1.2, in_air) * half;
             let aside = if i == 1 { across } else { -across };
             let aside = aside * lerp(0.9, -0.3, kneels) * half;
             let bends = ahead * (0.02 + 0.3 * half) + down + aside;
             let knee = to_model * from.0.lerp(to.0, share) + bends;
-            solve_limb(skeleton, bones, ankle, 1.0, knee);
+            solve_limb(skeleton, bones, in_model + to_model * ankle, 1.0, knee);
+            // Kneeling, the shins lie on the ground.
+            if let Some(at) = skeleton.bone(bones[1]).filter(|_| in_air > 0.0) {
+                let level = (seen * (skeleton.at(at) - in_model)).y;
+                ankle.y = lerp(
+                    ankle.y,
+                    ankle.y.min(level + 0.08),
+                    kneels * down_by * in_air,
+                );
+                solve_limb(skeleton, bones, in_model + to_model * ankle, 1.0, knee);
+            }
             if let Some((node, turn)) = foot {
                 skeleton.set_turn(node, turn);
             }
@@ -146,11 +164,11 @@ impl Rising {
 }
 
 impl Rising {
-    /// Up onto the ground again, after something else moved the legs a little.
+    /// Onto the ground again, up or down, after something else moved the legs a little.
     pub(crate) fn lift(&self, skeleton: &Skeleton, seen: &mut Affine3A) {
         let sinks = self.floor - lowest(skeleton, seen);
         let ends = smoothstep(0.75, 1.0, self.age / RISES_S);
-        seen.translation.y += sinks.max(0.0) * (1.0 - ends);
+        seen.translation.y += sinks * (1.0 - ends);
     }
 }
 
