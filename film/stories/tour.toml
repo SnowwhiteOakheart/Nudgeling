@@ -62,12 +62,12 @@ do = [[0.4, "face", "smirk"], [3.6, "gesture", "cheer"]]
 name = "push"
 chapter = "Where the fun begins"
 title = "Moves your windows"
-windows = [["photos", 820, 690, 620, 330]]
-stand = 560
-camera = [1010, 640, 1.2]
-tall = [1000, 640, 1.0]
-before = [[0.5, "push", 1, 330, 2.6]]
-do = [[0.1, "tall", 1290, 640, 1.0, 2.6]]
+windows = [["photos", 640, 690, 620, 330]]
+stand = 380
+camera = [1000, 640, 1.2]
+tall = [820, 640, 1.0]
+before = [[0.5, "push", 1, 540, 5.2]]
+do = [[0.1, "tall", 1290, 640, 1.0, 5.0]]
 settle = 1.6
 after = 0.8
 [[part.line]]
@@ -1129,7 +1129,7 @@ after = 0.2
 how = "cheerful, a little cheeky"
 en = ["Can your desktop dance? Mine can!"]
 de = ["Kann dein Desktop tanzen? Meiner schon!"]
-do = [[0.1, "face", "smirk", 1.0], [0.9, "gesture", "hands_on_hips"]]
+do = [[0.1, "face", "smirk", 1.0], [1.4, "gesture", "cheer"]]
 
 [[part]]
 name = "hook-friend"

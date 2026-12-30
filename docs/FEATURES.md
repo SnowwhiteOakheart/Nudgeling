@@ -2,7 +2,7 @@
 
 [Back to Nudgeling](../README.md) · [On your windows](#on-your-windows) · [Together](#together) · [Talking](#talking) · [Everyday help](#everyday-help) · [A character of its own](#a-character-of-its-own) · [Looks](#looks) · [What it needs](#what-it-needs) · [User guide](GUIDE.md)
 
-**[Watch the seven-minute demo](videos/nudgeling-demo.mp4)** (1080p, with sound). Snowwhite explains it herself, in one of the voices that come with the local speech model.
+**[Watch the eight-minute demo](videos/nudgeling-demo.mp4)** (1080p, with sound). Snowwhite explains it herself, in one of the voices that come with the local speech model.
 
 <sub>Most clips were recorded in the running program on a real desktop. Waiting times are cut out, some actions were started with a
 command instead of waiting for them, the taskbar is blurred, and the background is a picture of our own. The figure is Snowwhite, the visitor is Finn.
@@ -16,6 +16,7 @@ Your companion treats windows as furniture. It knows where they are, which one i
 | | |
 | --- | --- |
 | ![Snowwhite leans against a window and pushes it across the desktop.](videos/push.webp) | **Nudges windows.** It walks up to a window and really pushes it aside. This is off at first: switch it on under Settings → Behavior → Nudge windows. |
+| ![Snowwhite walks backwards in front of a window that is dragged into her.](videos/shoved.webp) | **Gives way.** Drag a window into it, and it braces itself and walks along. Behind your windows it always does that; in front of them once you switch on Settings → Behavior → Windows push it aside. |
 | ![Snowwhite sits on the title bar of a window.](videos/sit.webp) | **Sits on title bars.** Drag it above a window and let go, or say "Sit down". |
 | ![Snowwhite jumps onto the title bar that was clicked.](videos/title.webp) | **Comes to you.** Click the title bar of a window and it hops up there. |
 | ![A window is dragged while Snowwhite sits on it.](videos/ride.webp) | **Rides along** when you drag the window it sits on. |
@@ -34,7 +35,9 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 
 | | |
 | --- | --- |
-| ![Snowwhite enjoys a pat on the head.](videos/pet.webp) | **Pet it** by clicking its head or wiggling the pointer over it, and carry it around by a hand or foot. It feels where you touch it: its feet are ticklish, its knee jerks, and it enjoys a stroke over its back. |
+| ![Snowwhite enjoys a pat on the head.](videos/pet.webp) | **Pet it** by clicking its head or wiggling the pointer over it, and carry it around by a hand or foot. |
+| ![A hand tickles Snowwhite's foot, and she pulls it away.](videos/tickle.webp) | **It feels where you touch it.** Its feet are ticklish, its knee jerks, and it enjoys a stroke over its back or shoulders. |
+| ![Snowwhite stands right in front of the user.](videos/near.webp) | **Comes really close**, if you say "Come closer", so that you can talk eye to eye. Petting, snacks and small games work there as well. |
 | ![Snowwhite reaches for the mouse pointer.](videos/wave.webp) | **Catches the pointer.** Wiggle the mouse in front of its face and it tries to grab it. |
 | ![Snowwhite eats a snack out of her hand.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
 | ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch, or guessing a number. It also flips coins and rolls dice. Just say "Let's play hide and seek". |

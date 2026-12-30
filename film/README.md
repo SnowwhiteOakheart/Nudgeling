@@ -79,6 +79,8 @@ With `guest.` before it, an action is for the visitor. A mistake in the story is
 * Look at a part as pictures (`look`) before it is filmed; that takes seconds.
 * The voice puts sighs into words like "phew" and into feelings like "relieved". Change the text rather than try again.
 * What is said has to match what is drawn: who has the crosses, which way somebody goes.
+* What looks best comes first: moving windows, dancing, coming close. Settings and explanations come at the end.
+* Look at the legs, too, wherever the figure changes its place: a few pictures in a row show whether it walks or slides.
 * Handstand and cartwheel are shown by a figure in trousers. So are hops: a skirt flies up. A window that gets pushed stands low, or the
   figure floats up to it and drops down afterwards.
 * Cards: `start` without a place if it plays alone with the user, with the middle of the sofa if a visitor sits there too. The table and
