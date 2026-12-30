@@ -51,6 +51,7 @@ fn input(language: UiLanguage) -> UiInput {
             watches_games: true,
             notices_computer: true,
             looks_up: true,
+            raw_microphone: Some(false),
             looks_for_updates: true,
             makes_room: MakesRoom::Auto,
             starts_with_system: Some(false),

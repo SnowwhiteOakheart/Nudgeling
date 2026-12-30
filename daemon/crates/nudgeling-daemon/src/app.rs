@@ -1041,6 +1041,8 @@ impl Ctx {
         let (before, settings) = self.settings.change(change);
         self.hub
             .send(settings.for_stage(self.life.gifts(), self.starts_with_system()));
+        let microphone = self.audio.choices().of(AudioUse::Input);
+        microphone.set_raw(settings.raw_microphone);
         let shown = |s: &Settings| {
             let keys = (s.talk_key, s.layer_key, s.hides_with());
             (keys, s.is_behind, s.ui_language)
@@ -2551,6 +2553,8 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     let settings = SharedSettings::new(stored);
     let weather = Weather::new(memory.clone());
     let audio = AudioSettings::load(memory.clone());
+    let microphone = audio.choices().of(AudioUse::Input);
+    microphone.set_raw(settings.get().raw_microphone);
     let figure_voices = FigureVoices::load(memory.clone());
     let mut playtime = Playtime::default();
     let mut room = Room::default();
@@ -3227,6 +3231,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 mischief,
                 makes_room,
                 looks_up,
+                raw_microphone,
                 looks_for_updates,
                 figure_voice,
             } => {
@@ -3277,6 +3282,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.mischief = mischief.unwrap_or(s.mischief);
                     s.makes_room = makes_room.unwrap_or(s.makes_room);
                     s.looks_up = looks_up.unwrap_or(s.looks_up);
+                    s.raw_microphone = raw_microphone.unwrap_or(s.raw_microphone);
                     s.looks_for_updates = looks_for_updates.unwrap_or(s.looks_for_updates);
                     s.figure_voice = s.figure_voice.map(|now| figure_voice.unwrap_or(now));
                     *s = s.in_range();

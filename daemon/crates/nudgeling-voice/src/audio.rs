@@ -13,6 +13,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, SampleFormat, StreamConfig};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+use nudgeling_desktop::RawMicrophone;
 use nudgeling_protocol::AudioUse;
 
 use crate::devices::{DeviceChoice, Follower};
@@ -43,6 +44,10 @@ impl Lost {
             self.0.store(true, Ordering::Release);
         }
         !goes_on
+    }
+
+    fn set(&self) {
+        self.0.store(true, Ordering::Release);
     }
 
     pub(crate) fn is_set(&self) -> bool {
@@ -202,7 +207,12 @@ impl MicCapture {
             .name("nudgeling-mic".into())
             .spawn(move || {
                 let follower = Follower::new(AudioUse::Input, its_choice);
-                let open = || follower.open(|device| open_input(device, tx.clone()));
+                let open = || {
+                    follower.open(|device| {
+                        let (id, is_raw) = follower.wish(device);
+                        open_microphone(device, id.as_deref(), is_raw, &tx)
+                    })
+                };
                 let first = open()
                     .inspect_err(|err| tracing::warn!(%err, "no microphone yet"))
                     .ok();
@@ -235,6 +245,39 @@ impl Drop for MicCapture {
         // Closed, nobody knows: it is tried again when it is wanted.
         self.choice.found(true);
     }
+}
+
+/// An open microphone; closed when dropped.
+enum OpenMicrophone {
+    Usual { _stream: cpal::Stream },
+    Raw { _stream: RawMicrophone },
+}
+
+/// `id`: the device the user chose, none = that of the system.
+fn open_microphone(
+    device: &cpal::Device,
+    id: Option<&str>,
+    is_raw: bool,
+    tx: &UnboundedSender<Vec<f32>>,
+) -> Result<(OpenMicrophone, Lost), AudioError> {
+    if is_raw {
+        let (lost, tx) = (Lost::default(), tx.clone());
+        let loss = lost.clone();
+        let hear = move |data: &[f32], channels: usize, rate: u32| {
+            let mono = mix_to_mono(data, channels, |s| s);
+            let _ = tx.send(resample(&mono, rate, VAD_SAMPLE_RATE));
+        };
+        match RawMicrophone::open(id, hear, move || loss.set()) {
+            Ok(stream) => {
+                tracing::info!("microphone open, unprocessed");
+                return Ok((OpenMicrophone::Raw { _stream: stream }, lost));
+            }
+            // Not every driver can do it, and hearing at all matters more.
+            Err(err) => tracing::warn!(%err, "no unprocessed sound, the usual one instead"),
+        }
+    }
+    let (stream, lost) = open_input(device, tx.clone())?;
+    Ok((OpenMicrophone::Usual { _stream: stream }, lost))
 }
 
 fn open_input(

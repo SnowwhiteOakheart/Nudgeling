@@ -2990,6 +2990,7 @@ version = "0.13.0"
 dependencies = [
  "bytes",
  "cpal",
+ "nudgeling-desktop",
  "nudgeling-protocol",
  "reqwest",
  "serde",

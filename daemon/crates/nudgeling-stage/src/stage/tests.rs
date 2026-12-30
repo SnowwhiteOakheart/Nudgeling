@@ -113,6 +113,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         mischief: false,
         makes_room: nudgeling_protocol::MakesRoom::Auto,
         looks_up: true,
+        raw_microphone: None,
         looks_for_updates: true,
         figure_voice: None,
     }

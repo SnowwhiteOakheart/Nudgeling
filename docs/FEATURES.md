@@ -141,6 +141,7 @@ Nudgeling runs on Windows without any model. Models are optional and add the fol
 | Timers, to-do list, weather, everyday requests | yes, in fixed phrases and similar wordings | yes, in your own words |
 | Sums and units, notes, remembering, quiz and riddles, looking up what something is | yes, in German and English | yes, in your own words |
 | Opening programs, pushing and resizing windows | yes, in German and English | yes, in your own words |
+| Showing where a button is, telling when a download is finished (Windows) | yes, in German and English | yes, in your own words |
 | Reading dropped files aloud | yes, with a voice; the text in pictures on Windows | yes |
 | Conversations | short fixed answers | open-ended |
 | Writing texts, searching the internet | no | yes |

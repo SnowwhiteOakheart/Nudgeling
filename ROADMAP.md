@@ -26,9 +26,12 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 **Without a language model**
 - opening programs and pushing windows by fixed phrases, with real programs and windows
 - whether "Do you mean …?" comes at the right moments, and how often a spoken sentence is taken for an errand by mistake
+- showing a button and watching a progress bar in everyday programs (reading the labels is tried with the taskbar only), and whether
+  the frame and the figure beside it look right
 - understanding by meaning with a real embedding model: the limits in `gist.rs` are chosen, not measured
 
 **Sound, voice and camera**
+- the unfiltered microphone: whether the speech recognition really does better with it, and with which drivers it works
 - being called by names in Chinese, Japanese and Korean speech
 - the feeling of each sentence in face and voice, and whether the moments when it asks how something went are good ones
 - the voices and the translated lines of the ten languages, judged by people who speak them

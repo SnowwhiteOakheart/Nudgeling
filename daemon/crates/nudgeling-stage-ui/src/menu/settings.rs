@@ -580,6 +580,12 @@ impl Menu {
             self.set(events, |c| c.microphone = Some(!settings.microphone));
         }
         self.device_link(ui, view, AudioUse::Input, events);
+        if let Some(raw) = settings.raw_microphone {
+            let words = (T::RawMicrophone, T::RawMicrophoneHelp);
+            if self.switch(ui, view, words, raw, listens && settings.microphone) {
+                self.set(events, |c| c.raw_microphone = Some(!raw));
+            }
+        }
         shortcut(&mut self.search, ui, view, KeyUse::Talk, events);
         // Without an open microphone there is nothing to switch.
         let open = listens && settings.microphone;

@@ -145,6 +145,9 @@ settings!(
     ;
     /// Starts with the session; `None` where that is impossible.
     starts_with_system: bool,
+    /// Hears the microphone as it is, without what the driver does to it; `None`
+    /// where that is impossible.
+    raw_microphone: bool,
     /// Looks at everything without asking; `None` where a model on the internet
     /// could hear of it.
     full_access: bool,
@@ -198,6 +201,7 @@ impl Default for Settings {
             looks_up: true,
             looks_for_updates: true,
             starts_with_system: None,
+            raw_microphone: None,
             full_access: None,
             blossom: None,
             blossom_color: None,
@@ -916,6 +920,7 @@ mod tests {
             mischief: false,
             makes_room: MakesRoom::Always,
             looks_up: false,
+            raw_microphone: Some(true),
             looks_for_updates: false,
         };
         let settings = Settings::from_message(&message).unwrap_or_default();

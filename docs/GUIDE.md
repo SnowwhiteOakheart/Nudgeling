@@ -181,6 +181,8 @@ of installing it, and on Linux, it offers to open the page with the download.
 
 If you plug in a headset or choose another output, the sound follows by itself. Windows often leaves the microphone as it was, though: choose the
 playback and the recording device yourself under "Settings" → "Voice and sound". While a chosen device is unplugged, that of the system is used.
+If the driver of your microphone swallows the beginnings of words, try **Unfiltered microphone** there (Windows): the sound then comes without
+the noise and echo removal of the driver, so use headphones. If the driver cannot do that, the microphone is opened as always.
 
 None of this is required. Without a language model (`enabled = false` under `[llm]`, or nothing configured) the buddy still
 lives, plays and obeys fixed phrases, typed or spoken: "Timer 10 minutes", "Sit down", "Read a book",
@@ -194,6 +196,16 @@ In German and English it can do more without a model: "Open Spotify", "Push the 
 days until Christmas?", "What is an axolotl?" (from Wikipedia, if looking things up is allowed), "Cancel the alarm at 7",
 "Let's play a quiz", "Tell me a riddle" or "Tell me a story in which I decide". If it is not sure what you mean, it asks.
 Drop a text, a PDF or a picture with words onto it to have it read aloud.
+
+On Windows it also finds its way around in other programs, with or without a model, in the window you used last:
+* "Where is the save button?", "Where do I find the settings?": it draws a frame around it for a few seconds, goes there and points at it. It
+  only finds what is visible right now, not what is inside a closed menu, and it never clicks.
+* "Let me know when the download is finished": it looks for a progress bar every five seconds and tells you once it is done. Without such a bar
+  name the words to wait for: "Tell me when Ready appears", "Tell me when Please wait is gone". It watches up to three windows for
+  up to six hours; "Stop watching" ends it.
+
+It reads the labels only when you ask for this, keeps none of them and gives none to a language model. What you typed into a field it does
+not read. Some programs do not tell what they show. Switching off window titles switches this off too.
 
 "What song is playing?" gets the name of the song, whether it plays in a music program or on a page like YouTube. It takes the
 name from the media display of the system, so nothing is recorded. If it says nothing about a song, the title did

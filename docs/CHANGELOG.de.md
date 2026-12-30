@@ -12,9 +12,13 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Neu zum Spielen ohne Sprachmodell: ein Quiz, Rätsel und Geschichten, in denen du entscheidest, wie es weitergeht. Es gibt auch mehr Witze und Geschichten.
 - Zieh einen Text, ein Dokument oder ein Bild mit Text auf deine Figur und wähl „Vorlesen“. Unter Windows kann sie den Text in einem Bild auch dann lesen, wenn sie keine Augen für Bilder hat, und ihn auch auf den Notizblock setzen oder Aufgaben daraus machen.
 - Ist deine Figur nicht sicher, was du meinst, fragt sie jetzt „Meinst du …?“, und du sagst einfach ja oder suchst dir etwas aus.
+- Frag „Wo ist der Knopf zum Speichern?“, und deine Figur zeigt ihn dir unter Windows: Sie zeichnet einen Rahmen um den Knopf, geht hin und zeigt darauf. Sie klickt nichts an, und was im Fenster steht, bleibt auf deinem Rechner.
+- Sag „Sag Bescheid, wenn der Download fertig ist“, und deine Figur behält das vordere Fenster im Auge und meldet sich. Sie kann auch warten, bis dort ein bestimmtes Wort erscheint oder verschwindet. Das geht unter Windows und braucht kein Sprachmodell.
+- Neu in den Einstellungen bei Stimme und Ton, nur unter Windows: „Mikrofon ungefiltert“ hilft, wenn der Treiber deines Mikrofons Wortanfänge verschluckt. Es ist zuerst aus und am besten mit Kopfhörern zu benutzen.
 
 ### Changed
 
+- Deine Figur findet Programme und Fenster auch dann, wenn die Spracherkennung ihre Namen so schreibt, wie sie klingen, etwa „Diskort“ für Discord.
 - Du kannst einen einzelnen Wecker löschen, nach seiner Uhrzeit, seinem Anlass oder seiner Stelle in der Liste, und nicht nur alle auf einmal.
 
 ### Fixed

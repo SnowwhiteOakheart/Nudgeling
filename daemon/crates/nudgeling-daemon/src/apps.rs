@@ -195,7 +195,7 @@ const FILLERS: &[&str] = &[
 ];
 
 /// Small letters and digits, one space between words.
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     let lower = name.to_lowercase();
     lower
         .split(|c: char| !c.is_alphanumeric())
@@ -227,7 +227,7 @@ fn is_program(entry: &StartMenuEntry) -> bool {
 }
 
 /// How badly `name` fits `wanted`, both [`plain`]; `None` = not at all.
-fn misfit(name: &str, wanted: &str) -> Option<u8> {
+pub(crate) fn misfit(name: &str, wanted: &str) -> Option<u8> {
     let (solid, wanted_solid) = (name.replace(' ', ""), wanted.replace(' ', ""));
     if solid == wanted_solid {
         return Some(0);
@@ -253,7 +253,59 @@ fn misfit(name: &str, wanted: &str) -> Option<u8> {
         let length = name.chars().count().min(wanted_solid.chars().count());
         slips_between(name, &wanted_solid) * 5 <= length
     };
-    (is_close(&solid) || is_close(&beginning)).then_some(4)
+    if sounds_like(&solid, &wanted_solid) || sounds_like(&beginning, &wanted_solid) {
+        return Some(4);
+    }
+    (is_close(&solid) || is_close(&beginning)).then_some(5)
+}
+
+/// Whether two names, both [`plain`], are spoken alike: "Diskort" and
+/// "Discord". Short ones are too often another word, as "Wort" and "Word".
+fn sounds_like(a: &str, b: &str) -> bool {
+    const LEAST: usize = 5;
+    a.chars().count().max(b.chars().count()) >= LEAST && sound(a) == sound(b)
+}
+
+/// Roughly how a name sounds to a German or an English ear: spellings of the
+/// same sound become the same letters.
+fn sound(name: &str) -> String {
+    /// The longer ones first.
+    #[rustfmt::skip]
+    const SPELLINGS: &[(&str, &str)] = &[
+        ("sch", "s"), ("tsch", "s"), ("sh", "s"), ("ph", "f"), ("th", "t"), ("ck", "k"), ("qu", "kf"),
+        ("tz", "s"), ("ce", "se"), ("ci", "si"), ("ch", "k"), ("x", "ks"),
+        ("ei", "i"), ("ey", "i"), ("ai", "i"), ("ay", "i"), ("ie", "i"), ("ee", "i"), ("ea", "i"),
+        ("oo", "u"), ("ou", "u"), ("ä", "e"), ("ö", "o"), ("ü", "u"), ("ß", "s"),
+        ("b", "p"), ("c", "k"), ("d", "t"), ("g", "k"), ("q", "k"), ("v", "f"), ("w", "f"), ("y", "i"),
+        ("z", "s"),
+    ];
+    let mut rest = name;
+    let mut heard = String::with_capacity(name.len());
+    while let Some(first) = rest.chars().next() {
+        let spelled = SPELLINGS.iter().find(|(from, _)| rest.starts_with(from));
+        let own = &rest[..first.len_utf8()];
+        let (from, to) = spelled.map_or((own, own), |(from, to)| (*from, *to));
+        for letter in to.chars() {
+            // Double letters sound like one.
+            if !heard.ends_with(letter) {
+                heard.push(letter);
+            }
+        }
+        rest = &rest[from.len()..];
+    }
+    heard
+}
+
+/// Whether `wanted` sounds like some words of `title`.
+pub(crate) fn is_heard_in(title: &str, wanted: &str) -> bool {
+    let (title, wanted) = (plain(title), plain(wanted));
+    let words: Vec<&str> = title.split(' ').collect();
+    let (count, solid) = (wanted.split(' ').count(), wanted.replace(' ', ""));
+    // "Foto Shop" may be one word in the title, and the other way round.
+    (1..=count + 1).any(|n| {
+        let mut parts = words.windows(n);
+        parts.any(|part| sounds_like(&part.concat(), &solid))
+    })
 }
 
 /// How many letters have to be changed, added or left out.
@@ -319,6 +371,10 @@ mod tests {
             ("Blender 5.3", "blender.5.3"),
             ("Space Game® II", "steam://rungameid/1"),
             ("Word", "Some.Word"),
+            ("Discord", "Some.Discord"),
+            ("Spotify", "Some.Spotify"),
+            ("Adobe Photoshop 2026", "Some.Photoshop"),
+            ("Excel", "Some.Excel"),
         ]
         .map(|(name, id)| StartMenuEntry {
             name: name.into(),
@@ -337,11 +393,30 @@ mod tests {
             ("Blender", "Blender 5.3"),
             ("Blendr", "Blender 5.3"),
             ("space game", "Space Game® II"),
+            ("Diskort", "Discord"),
+            ("Spotifei", "Spotify"),
+            ("Exzel", "Excel"),
+            ("Adobe Fotoschopp", "Adobe Photoshop 2026"),
         ] {
             assert_eq!(find(wanted), Some(name), "{wanted}");
         }
-        for nothing in ["Musik", "", "ab", "das Programm", "Excel", "Wort"] {
+        for nothing in ["Musik", "", "ab", "das Programm", "Paint", "Wort"] {
             assert_eq!(find(nothing), None, "{nothing}");
+        }
+    }
+
+    #[test]
+    fn hears_names_in_titles() {
+        for (title, wanted, is_there) in [
+            ("#general - Discord", "Diskort", true),
+            ("Entwurf.psd @ 50 % - Photoshop", "Foto Shop", true),
+            ("Visual Studio Code", "Wischual", true),
+            ("Der erste Schritt.docx - Word", "Schrift", false),
+            ("Brief.docx - Word", "Wort", false),
+            ("", "Discord", false),
+            ("Discord", "", false),
+        ] {
+            assert_eq!(is_heard_in(title, wanted), is_there, "{title}: {wanted}");
         }
     }
 

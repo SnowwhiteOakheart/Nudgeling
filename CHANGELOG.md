@@ -13,9 +13,13 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - New to play without a language model: a quiz, riddles and stories in which you decide how they go on. There are also more jokes and stories.
 - Drop a text, a document or a picture with words onto your companion and choose “Read it aloud”. On Windows it can read the words in a picture even if it has no eyes for pictures, and also put them on the notepad or make tasks of them.
 - If your companion is not sure what you mean, it now asks “Do you mean …?”, and you just say yes or pick one.
+- Ask “Where is the save button?”, and your companion shows you on Windows: it draws a frame around the button, goes there and points at it. It clicks nothing, and what the window says stays on your computer.
+- Say “Let me know when the download is finished”, and your companion keeps an eye on the window in front and tells you. It can also wait until a certain word appears there or is gone. This works on Windows and needs no language model.
+- New in the settings under Voice and sound, on Windows: “Unfiltered microphone” helps if the driver of your microphone swallows the beginnings of words. It is off at first, and best used with headphones.
 
 ### Changed
 
+- Your companion finds programs and windows even if the speech recognition spells their names the way they sound, like “Diskort” for Discord.
 - You can cancel a single alarm by its time, by what it is for or by its place in the list, and not only all of them at once.
 
 ### Fixed

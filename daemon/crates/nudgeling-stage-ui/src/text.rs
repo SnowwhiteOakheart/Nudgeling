@@ -448,6 +448,8 @@ texts! {
     Microphone: "Mikrofon", "Microphone", "麦克风";
     MicrophoneHelp: "Aus heißt: Das Gerät ist geschlossen.", "Off means: the device is closed.", "关闭表示：设备没有打开。";
     Speakers: "Wiedergabegerät", "Playback device", "播放设备";
+    RawMicrophone: "Mikrofon ungefiltert", "Unfiltered microphone", "未经处理的麦克风";
+    RawMicrophoneHelp: "Hilft, wenn der Treiber Wortanfänge verschluckt. Er entfernt dann aber auch kein Echo mehr: Am besten mit Kopfhörern.", "Helps if the driver swallows the beginnings of words. But then it does not remove echo either: best with headphones.", "如果驱动程序吞掉了词的开头，可以试试这个。但它也不再消除回声，最好使用耳机。";
     MicrophoneDevice: "Aufnahmegerät", "Recording device", "录音设备";
     DeviceOfSystem: "Wie im System", "As in the system", "跟随系统";
     DeviceGone: "Dieses Gerät ist gerade nicht da. So lange gilt das des Systems.", "This device is not there right now. Until it is back, that of the system is used.", "这个设备现在不在。在它回来之前，使用系统的设备。";

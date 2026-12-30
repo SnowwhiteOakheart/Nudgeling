@@ -3,6 +3,7 @@
 //! in for it.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -26,6 +27,7 @@ const GIVES_UP_AFTER: Duration = Duration::from_secs(3);
 pub struct DeviceChoice {
     wanted: Arc<Mutex<Option<AudioDevice>>>,
     is_there: Arc<watch::Sender<bool>>,
+    is_raw: Arc<AtomicBool>,
 }
 
 impl Default for DeviceChoice {
@@ -33,6 +35,7 @@ impl Default for DeviceChoice {
         Self {
             wanted: Arc::default(),
             is_there: Arc::new(watch::Sender::new(true)),
+            is_raw: Arc::default(),
         }
     }
 }
@@ -50,6 +53,18 @@ impl DeviceChoice {
     /// Uses `device` from now on.
     pub fn set(&self, device: Option<AudioDevice>) {
         *self.wanted.lock().unwrap_or_else(PoisonError::into_inner) = device;
+    }
+
+    /// Only for a microphone: its sound comes without what the driver does to
+    /// it, where the system can do that.
+    pub fn set_raw(&self, is_raw: bool) {
+        self.is_raw.store(is_raw, Ordering::Release);
+    }
+
+    /// See [`Self::set_raw`].
+    #[must_use]
+    pub fn is_raw(&self) -> bool {
+        self.is_raw.load(Ordering::Acquire)
     }
 
     /// Whether there is any device, as far as anybody tried.
@@ -74,6 +89,7 @@ impl DeviceChoice {
     pub(crate) fn apart(&self) -> Self {
         Self {
             wanted: Arc::clone(&self.wanted),
+            is_raw: Arc::clone(&self.is_raw),
             ..Self::default()
         }
     }
@@ -147,6 +163,7 @@ fn of_system(what: AudioUse) -> Result<cpal::Device, AudioError> {
 #[derive(Debug)]
 struct Opened {
     wanted: Option<String>,
+    is_raw: bool,
     /// The wanted one was not there.
     is_missing: bool,
     next_look: Instant,
@@ -192,6 +209,7 @@ impl Follower {
             choice,
             opened: RefCell::new(Opened {
                 wanted: None,
+                is_raw: false,
                 is_missing: false,
                 next_look: Instant::now(),
             }),
@@ -235,8 +253,19 @@ impl Follower {
         *self.opened.borrow_mut() = Opened {
             is_missing: wanted.is_some() && !is_there,
             wanted,
+            is_raw: self.choice.is_raw(),
             next_look: Instant::now() + LOOK_EVERY,
         };
+    }
+
+    /// The id of `device` as the system names it if the user chose exactly that
+    /// one, and whether it is to be opened without what its driver does.
+    pub(crate) fn wish(&self, device: &cpal::Device) -> (Option<String>, bool) {
+        let opened = self.opened.borrow();
+        let id = device.id().ok().map(|id| id.to_string());
+        let chosen = id.filter(|id| opened.wanted.as_ref() == Some(id));
+        let bare = chosen.and_then(|id| Some(id.split_once(':')?.1.to_owned()));
+        (bare, opened.is_raw)
     }
 
     /// The user chose another device, or the chosen one is back.
@@ -246,7 +275,7 @@ impl Follower {
 
     fn is_outdated_at(&self, now: Instant, is_there: impl FnOnce(&str) -> bool) -> bool {
         let mut opened = self.opened.borrow_mut();
-        if self.choice.id() != opened.wanted {
+        if self.choice.id() != opened.wanted || self.choice.is_raw() != opened.is_raw {
             return true;
         }
         if !opened.is_missing || now < opened.next_look {

@@ -90,6 +90,7 @@ pub mod session_token;
 
 pub mod settings;
 pub mod shortcuts;
+mod showing;
 pub mod song_info;
 pub mod songs;
 pub mod stage_process;
@@ -106,6 +107,7 @@ pub mod voice_config;
 pub mod voice_tools;
 pub mod wake_word;
 pub mod wardrobe;
+mod watching;
 pub mod weather;
 pub mod web;
 pub mod web_search;

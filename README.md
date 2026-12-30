@@ -163,6 +163,8 @@ Nudgeling has no account, no advertising and no server of its own.
 * **Activity awareness** counts typing activity without identifying keys. You can switch off window title and song detection
   and separately decide whether titles may be stored. If you enable title history, Nudgeling keeps titles
   and durations for 30 days and can share them with your chosen language model, including a remote provider.
+* **What windows show** (labels of buttons and texts, never what is typed into a field) is read only when you ask where something is or
+  want to be told when something is finished. Nothing of it is stored or given to a language model.
 * **App launches** are limited to your start menu and your own list, and happen only when you ask. Only install [plugins](docs/GUIDE.md#plugins)
   you trust. They run with your permissions.
 * **Quiet hours and fullscreen apps** can silence your companion. If a game is using one monitor,

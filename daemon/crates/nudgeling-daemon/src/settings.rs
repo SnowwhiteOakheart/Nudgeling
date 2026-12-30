@@ -115,6 +115,8 @@ pub struct Settings {
     pub makes_room: MakesRoom,
     /// It may look up a song on the internet when the user asks about it.
     pub looks_up: bool,
+    /// It hears the microphone without what the driver does to the sound.
+    pub raw_microphone: bool,
     /// It looks for newer versions of Nudgeling, llama.cpp and CrispASR and asks whether to load them.
     pub looks_for_updates: bool,
     /// Its voice; `None` if the speech server has none to choose from.
@@ -238,6 +240,7 @@ impl Default for Settings {
             mischief: false,
             makes_room: MakesRoom::default(),
             looks_up: true,
+            raw_microphone: false,
             looks_for_updates: true,
             figure_voice: None,
             shortcut: true,
@@ -487,6 +490,8 @@ impl Settings {
             mischief: self.mischief,
             makes_room: self.makes_room,
             looks_up: self.looks_up,
+            raw_microphone: nudgeling_desktop::RawMicrophone::is_supported()
+                .then_some(self.raw_microphone),
             looks_for_updates: self.looks_for_updates,
             figure_voice: self.figure_voice,
         }
@@ -600,6 +605,7 @@ mod tests {
             mischief: true,
             makes_room: MakesRoom::Never,
             looks_up: false,
+            raw_microphone: true,
             looks_for_updates: false,
             figure_voice: Some(FigureVoice::Sohee),
             shortcut: false,

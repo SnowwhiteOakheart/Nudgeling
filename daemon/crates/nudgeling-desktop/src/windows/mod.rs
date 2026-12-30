@@ -12,6 +12,7 @@ pub(crate) mod camera;
 mod capture;
 mod child_job;
 pub(crate) mod computer;
+mod controls;
 pub(crate) mod graphics_priority;
 pub(crate) mod hot_key;
 mod icons;
@@ -22,6 +23,7 @@ pub(crate) mod location;
 mod media;
 mod message;
 mod process_start;
+pub(crate) mod raw_microphone;
 pub(crate) mod reading;
 mod readings;
 pub(crate) mod start_menu;
@@ -69,8 +71,8 @@ use windows::core::{BOOL, w};
 pub use test_window::TestWindow;
 
 use crate::{
-    BackendKind, Capabilities, DesktopAdapter, DesktopError, DesktopIcon, Hit, IconPicture,
-    Picture, Playing, Power, ProcessorTime, Result, WindowInfo,
+    BackendKind, Capabilities, Control, DesktopAdapter, DesktopError, DesktopIcon, Hit,
+    IconPicture, Picture, Playing, Power, ProcessorTime, Result, WindowInfo,
 };
 
 /// Window classes that belong to the shell and must never be touched.
@@ -354,6 +356,14 @@ impl DesktopAdapter for Win32Desktop {
             .filter(|info| !info.rect.is_empty())
             .collect();
         Ok(windows)
+    }
+
+    fn controls(&self, id: WindowId) -> Result<Vec<Control>> {
+        controls::of(id)
+    }
+
+    fn show_frame(&self, area: ScreenRect, time: Duration) -> Result<()> {
+        controls::frame(area, time)
     }
 
     fn window_info(&self, id: WindowId) -> Result<WindowInfo> {

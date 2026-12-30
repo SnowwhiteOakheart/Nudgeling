@@ -180,7 +180,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", with `from_corner` asked with a very large head from a corner until it is answered; answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `shoved_in_front`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `shoved_in_front`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `raw_microphone` (only where the system can do it), `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_posture` | how it holds itself from now on: sulky, confident, proud, tender or shy; after connecting and on change |
 | `set_attention` | its part in a talk while it says nothing: `free`, `listens`, `pauses` (the user may go on) or `thinks` |
@@ -583,6 +583,8 @@ More of it stands in modules of its own, all in German and English and only for 
 - `errands.rs`: opens programs, pushes and resizes windows, lists them, notes a line on the notepad, reads the top sheet aloud,
   remembers, finds and forgets what the user said, looks things up in Wikipedia (`song_info::Library`, only if looking up is allowed).
   It calls the same tools as a model does (`VoiceTools`), so the questions before a risky step and the private mode count here too.
+  Names of programs and windows are also found by their sound (`apps.rs`, `sound`): spellings of the same sound become the same letters.
+- `showing.rs`, `watching.rs`: see "Inside windows" below.
 - `reckon.rs`: sums, percentages, units, days until a date and weekdays.
 - `parlour.rs`: quiz, riddles and stories in which the user decides; the texts lie in `parlour/`.
 - One alarm can be cancelled by its time, its words or its place; if several fit, it asks which one.
@@ -615,6 +617,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Chosen devices** (`devices.rs`, `audio_devices.rs`): speakers and microphone can be chosen apart in the menu, because Windows often
   leaves the microphone as it was when the speakers change. While the chosen one is away that of the system stands in, and it is
   looked for every 3 s. The choice stands in the fact table (`audio_output`, `audio_input`).
+* **Unfiltered microphone** (`RawMicrophone` in `nudgeling-desktop`, setting `raw_microphone`, off at first): cpal cannot ask WASAPI for the sound
+  before the effects of the driver, so this stream is our own (`AUDCLNT_STREAMOPTIONS_RAW`). If the driver refuses, the usual one is opened.
 * **Small sounds** (`nudgeling-voice/src/foley.rs`, `foley.rs` in daemon and stage; off at first, volume of their own): steps, hammer, pages, splash,
   keys, cup, TV intros, the pen of tic-tac-toe and the discs of four in a row are computed from noise and dying tones, each time a little different. The stage tells the moment (`foley`), a step when the other
   foot becomes the higher one. The daemon leaves it out in the quiet hours, while the figure is hidden, muted or talks, while the user holds the key to talk and
@@ -751,7 +755,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   four right at 280–360 ms per sentence once warm.
 * **Tool calls** (`voice_tools.rs`, all `safe` tier): `move_window` (target `focused` or a title
   part, left/right, small/medium/large, push/pull → `ActionRunner` in the background, so the buddy
-  talks while walking over), `list_windows`, `now_playing` (name of the song or video), `remember` (long-term memory), `set_alarm`, `list_alarms`,
+  talks while walking over), `list_windows`, `show_control`, `watch_window`, `now_playing` (name of the song or video), `remember` (long-term memory), `set_alarm`, `list_alarms`,
   `cancel_alarm`, `add_appointment`, `list_appointments`, `cancel_appointment`, `pomodoro`, `use_body`. llama-server streams
   OpenAI-style `delta.tool_calls`; `sse::StreamDecoder` assembles them, the conversation runs up to
   2 tool rounds per turn and speaks a short acknowledgement ("Okay, mach ich!") as soon as a call
@@ -961,6 +965,14 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   the figure the beat; music above 156 beats a minute is danced at half its speed. The gesture `dance` uses the same moves with a
   beat of its own, or a `.vrma` file. Such a file is worked over while it is read (`clip/footwork.rs`): soles level, the lower
   foot on the ground, standing feet held in place, the way through the room cut down, the end blended into the beginning.
+* **Inside windows** (`DesktopAdapter::controls`, Windows only through UI Automation): labels, kinds and places of everything visible in a
+  window, never the contents of fields. One request with everything cached, 2.5 s for each answer of the program, 6 s altogether; browsers begin to tell only
+  when somebody asks, so a window with few controls is asked twice. Two tools use it, only on request and only with the switch for window titles:
+  `show_control` finds the best name (`showing.rs`), draws a frame (`show_frame`, a window of its own that clicks go through) and sends the
+  figure beside it; `watch_window` looks every 5 s until a progress bar is over, or words appear or are gone (`watching.rs`; twice the same before it
+  counts, minimized windows are waited for, at most three and six hours). The end comes as a reminder, so it reaches the user in a
+  meeting or while the figure is hidden, too. The model only hears whether something was found, never what a window says: a web page
+  could otherwise give it orders.
 * **Songs** (`songs.rs`, `DesktopAdapter::now_playing`): the system knows what the media keys act on, also for a page in a browser
   (Windows: media controls, Linux: MPRIS over D-Bus). A page like YouTube shows films and songs alike and browsers do not tell
   which, so `is_song` decides: a music player, an album, a channel "… - Topic" or "…VEVO", or words like "Official Video" and

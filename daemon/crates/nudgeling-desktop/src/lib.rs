@@ -25,6 +25,7 @@ mod autostart;
 mod camera;
 mod clipboard;
 mod computer;
+mod controls;
 mod error;
 mod keys;
 mod location;
@@ -35,6 +36,7 @@ mod types;
 
 mod icon_picture;
 mod picture;
+mod raw_microphone;
 mod reading;
 
 #[cfg(target_os = "linux")]
@@ -54,6 +56,7 @@ pub use computer::{
     GraphicsCard, GraphicsMemory, free_space, graphics_cards, graphics_memory, has_cpp_runtime,
     menu_language, set_aside,
 };
+pub use controls::{Control, ControlKind};
 pub use error::DesktopError;
 pub use icon_picture::IconPicture;
 pub use keys::{HotKey, KeyChord, can_watch_keys, is_held, pressed};
@@ -61,6 +64,7 @@ pub use location::{Location, LocationError, Locator, SystemLocator};
 pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
+pub use raw_microphone::RawMicrophone;
 pub use reading::{ReadingError, read_picture, reads_pictures};
 pub use start_menu::{StartMenuEntry, has_start_menu, start_entry, start_menu};
 pub use tray::{OnTrayEvent, Tray, TrayEntry, TrayEvent};
@@ -357,6 +361,36 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
     /// [`DesktopError::Os`] if another program holds it.
     fn copy_text(&self, text: &str) -> Result<()> {
         clipboard::copy(text)
+    }
+
+    /// What the window `id` shows: buttons, fields and texts, but never what is
+    /// written in a field. Only when the user asked about it; may block for
+    /// some seconds.
+    ///
+    /// # Errors
+    /// * [`DesktopError::WindowNotFound`] if it is closed.
+    /// * [`DesktopError::Unsupported`] if the backend cannot tell (default).
+    fn controls(&self, id: WindowId) -> Result<Vec<Control>> {
+        let _ = id;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "controls",
+            hint: "the buddy does not know what is inside a window",
+        })
+    }
+
+    /// Draws a frame around `area` for `time`, in front of all windows. Clicks
+    /// go through it.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default).
+    fn show_frame(&self, area: ScreenRect, time: Duration) -> Result<()> {
+        let _ = (area, time);
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "show_frame",
+            hint: "the buddy only walks there",
+        })
     }
 
     /// Picture of one window, taken only when the user agreed to it. May

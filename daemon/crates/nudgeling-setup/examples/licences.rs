@@ -33,8 +33,8 @@ const ALLOWED: [&str; 13] = [
     "OFL-1.1",
     "Ubuntu-font-1.0",
 ];
-/// Data inside the programs that is no crate.
-const DATA: [(&str, &str); 2] = [
+/// What is inside the programs and is no crate.
+const DATA: [(&str, &str); 3] = [
     (
         "Silero VAD (weights), Silero Team, https://github.com/snakers4/silero-vad",
         include_str!("../../nudgeling-voice/assets/README.md"),
@@ -42,6 +42,10 @@ const DATA: [(&str, &str); 2] = [
     (
         "Animations of the Universal Animation Library, Quaternius",
         include_str!("../../nudgeling-figure/assets/quaternius-ual/LICENSE.txt"),
+    ),
+    (
+        "Parts of BUA Dive (unprocessed microphone, controls of windows), https://github.com/AliSharjeell/BUADive",
+        include_str!("../../nudgeling-desktop/src/windows/LICENSE-buadive.txt"),
     ),
 ];
 

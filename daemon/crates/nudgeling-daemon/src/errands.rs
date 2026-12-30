@@ -15,6 +15,8 @@ use crate::reflexes::{has, words};
 use crate::settings::SharedSettings;
 use crate::song_info::Library;
 use crate::tools::VoiceTools;
+use crate::voice_tools::{SHOW_TOOL, WATCH_TOOL};
+use crate::watching::Until;
 use crate::web_search;
 
 /// Longer sentences ask for something else, unless they are to be kept.
@@ -60,6 +62,16 @@ pub(crate) enum Errand {
         size: Size,
     },
     Windows,
+    /// `is_sure`: they said that it is a button or the like.
+    Show {
+        name: String,
+        is_sure: bool,
+    },
+    Watch {
+        window: String,
+        until: Until,
+    },
+    StopWatching,
     Jot(String),
     ReadPad,
     Remember(String),
@@ -78,6 +90,8 @@ impl Errand {
         !matches!(
             self,
             Self::Launch { is_sure: false, .. }
+                | Self::Show { is_sure: false, .. }
+                | Self::Watch { .. }
                 | Self::Recall { .. }
                 | Self::Forget(_)
                 | Self::LookUp(_)
@@ -155,6 +169,19 @@ impl<'a> Said<'a> {
         self
     }
 
+    /// Without quotation marks around it.
+    fn unquoted(self) -> Self {
+        const QUOTES: &[char] = &['"', '„', '“', '”', '‚', '‘', '’', '\'', '»', '«'];
+        let text = self.text.trim_start_matches(QUOTES);
+        let from = self.text.len() - text.len();
+        let text = text.trim_end_matches(QUOTES);
+        Self {
+            text,
+            lower: &self.lower[from..from + text.len()],
+        }
+        .trimmed()
+    }
+
     /// A name: a few words that say something.
     fn name(self) -> Option<String> {
         let count = self.lower.split_whitespace().count();
@@ -182,6 +209,18 @@ const ARTICLES: &[&str] = &[
 const NO_THING: &[&str] = &[
     "dich", "dir", "mich", "mir", "uns", "sich", "yourself", "me", "you", "myself", "us", "tür", "augen",
     "mund", "door", "eyes", "mouth", "deine", "deinen", "dein", "your",
+];
+
+/// Such questions are about here and now, not about the world.
+#[rustfmt::skip]
+const NEAR: &[&str] = &[
+    "ich", "du", "er", "sie", "es", "wir", "ihr", "das", "dies", "dieses", "dieser", "da", "hier", "los",
+    "jetzt", "heute", "morgen", "gestern", "gerade", "passiert", "mein", "meine", "meinen", "dein", "deine",
+    "deinen", "sein", "seine", "unser", "unsere", "mit", "mich", "dich", "neu", "neues", "falsch", "wichtig",
+    "i", "you", "he", "she", "it", "we", "they", "this", "that", "here", "there", "now", "today", "up",
+    "wrong", "new", "my", "your", "his", "her", "our", "me", "important", "happening", "going", "besser",
+    "better", "denn", "so", "schon", "für", "schlimmer", "schöner", "wichtiger", "mehr", "worse", "more", "for",
+    "yourself",
 ];
 
 /// What `text` asks for.
@@ -215,6 +254,9 @@ pub(crate) fn hear(text: &str) -> Option<Errand> {
     while let Some(rest) = short.before_any(POLITE_ENDS) {
         short = rest;
     }
+    if let Some(errand) = watches(short) {
+        return Some(errand);
+    }
     let all = words(&lower);
     if !has(&all, &["nicht", "not", "don", "never", "nie"]) {
         let acts = pushes(short)
@@ -235,7 +277,130 @@ pub(crate) fn hear(text: &str) -> Option<Errand> {
             return Some(Errand::Windows);
         }
     }
-    asks(short)
+    shows(short).or_else(|| asks(short))
+}
+
+/// Where something is in a window.
+fn shows(said: Said<'_>) -> Option<Errand> {
+    #[rustfmt::skip]
+    const WHERE: &[&str] = &[
+        "wo finde ich", "wo kann ich", "wo steht", "wo ist", "wo sind", "where do i find", "where can i find",
+        "where can i", "where is", "where's", "where are",
+    ];
+    const SHOWS: &[&str] = &["zeige", "zeig", "show"];
+    #[rustfmt::skip]
+    const KNOBS: &[&str] = &[
+        "knopf", "button", "schaltfläche", "menüpunkt", "menü", "menu", "reiter", "tab", "feld", "field", "link",
+        "symbol", "icon", "schalter", "switch",
+    ];
+    #[rustfmt::skip]
+    const LITTLE: &[&str] = &[
+        "mir", "me", "hier", "here", "bitte", "mal", "denn", "der", "die", "das", "den", "dem", "the", "ein",
+        "eine", "einen", "an", "a",
+    ];
+    const FOR: &[&str] = &[
+        "zum", "zur", "für", "mit", "namens", "to", "for", "called", "named",
+    ];
+    let (rest, only_knobs) = match said.after_any(WHERE) {
+        Some(rest) => (rest, false),
+        None => {
+            let rest = said.after_any(SHOWS)?.without(LITTLE);
+            match rest.after_any(&["wo", "where"]) {
+                Some(rest) => (
+                    rest.before_any(&["ist", "sind", "steht", "is", "are"])?,
+                    false,
+                ),
+                None => (rest, true),
+            }
+        }
+    };
+    let rest = rest.without(LITTLE);
+    let knob = rest
+        .after_any(KNOBS)
+        .map(|rest| rest.without(FOR).without(LITTLE))
+        .or_else(|| rest.before_any(KNOBS));
+    let is_sure = knob.is_some();
+    let rest = knob.unwrap_or(rest);
+    let rest = rest.before_any(&["hier", "here", "denn"]).unwrap_or(rest);
+    if !is_sure && (only_knobs || has(&words(rest.lower), NEAR)) {
+        return None;
+    }
+    let name = rest.unquoted().name()?;
+    Some(Errand::Show { name, is_sure })
+}
+
+/// What it should tell the user as soon as it is so.
+fn watches(said: Said<'_>) -> Option<Errand> {
+    #[rustfmt::skip]
+    const STOPS: &[&str] = &[
+        "hör auf aufzupassen", "pass nicht mehr auf", "du musst nicht mehr aufpassen",
+        "du brauchst nicht mehr aufzupassen", "stop watching", "you can stop watching",
+    ];
+    #[rustfmt::skip]
+    const TELLS: &[&str] = &[
+        "sag mir bescheid", "sag bescheid", "sage mir bescheid", "sage bescheid", "gib mir bescheid",
+        "gib bescheid", "melde dich", "meld dich", "sag es mir", "sag mir", "let me know", "tell me", "notify me",
+    ];
+    const WHEN: &[&str] = &["wenn", "sobald", "when", "as soon as", "once"];
+    #[rustfmt::skip]
+    const FINISHED: &[&str] = &[
+        "fertig geladen ist", "fertig ist", "fertig sind", "abgeschlossen ist", "durch ist", "is finished",
+        "has finished", "finishes", "is done", "are done", "is complete", "is ready",
+    ];
+    #[rustfmt::skip]
+    const GONE: &[&str] = &[
+        "nicht mehr da steht", "nicht mehr da ist", "nicht mehr zu sehen ist", "weg ist", "verschwunden ist",
+        "verschwindet", "is gone", "disappears", "has disappeared",
+    ];
+    const APPEARS: &[&str] = &[
+        "zu sehen ist",
+        "da steht",
+        "erscheint",
+        "auftaucht",
+        "appears",
+        "shows up",
+    ];
+    /// They have no window of that name.
+    #[rustfmt::skip]
+    const WORK: &[&str] = &[
+        "download", "der download", "installation", "die installation", "update", "das update", "export",
+        "der export", "upload", "der upload", "kopieren", "das kopieren", "laden", "das laden", "rendern",
+        "das rendern", "das video", "die datei", "das", "the download", "the installation", "the update",
+        "the export", "the upload", "the copy", "copying", "rendering", "the file", "this", "that",
+    ];
+    #[rustfmt::skip]
+    const LITTLE: &[&str] = &["das wort", "der text", "die meldung", "the word", "the text", "the message"];
+    if STOPS.contains(&said.lower) {
+        return Some(Errand::StopWatching);
+    }
+    let rest = said
+        .after_any(TELLS)?
+        .without(&["bitte", "mal", "please"])
+        .after_any(WHEN)?;
+    if let Some(what) = rest.before_any(FINISHED) {
+        let window = if WORK.contains(&what.lower) {
+            "focused".into()
+        } else {
+            window(what)?
+        };
+        return Some(Errand::Watch {
+            window,
+            until: Until::Finished,
+        });
+    }
+    let named = |words: Said<'_>| words.without(LITTLE).unquoted().name();
+    let until = if let Some(words) = rest.before_any(GONE) {
+        Until::Gone(named(words)?)
+    } else {
+        let words = rest
+            .before_any(APPEARS)
+            .or_else(|| rest.after_any(&["da", "dort"])?.before("steht"))?;
+        Until::Appears(named(words)?)
+    };
+    Some(Errand::Watch {
+        window: "focused".into(),
+        until,
+    })
 }
 
 /// Something to write down or to remember, word for word.
@@ -436,17 +601,6 @@ fn asks(said: Said<'_>) -> Option<Errand> {
         ("who's", ""), ("who was", ""), ("who are", ""), ("who were", ""), ("what does", "mean"),
         ("tell me something about", ""), ("tell me about", ""), ("explain", ""), ("look up", ""),
     ];
-    /// Such questions are about here and now, not about the world.
-    #[rustfmt::skip]
-    const NEAR: &[&str] = &[
-        "ich", "du", "er", "sie", "es", "wir", "ihr", "das", "dies", "dieses", "dieser", "da", "hier", "los",
-        "jetzt", "heute", "morgen", "gestern", "gerade", "passiert", "mein", "meine", "meinen", "dein", "deine",
-        "deinen", "sein", "seine", "unser", "unsere", "mit", "mich", "dich", "neu", "neues", "falsch", "wichtig",
-        "i", "you", "he", "she", "it", "we", "they", "this", "that", "here", "there", "now", "today", "up",
-        "wrong", "new", "my", "your", "his", "her", "our", "me", "important", "happening", "going", "besser",
-        "better", "denn", "so", "schon", "für", "schlimmer", "schöner", "wichtiger", "mehr", "worse", "more", "for",
-        "yourself",
-    ];
     const ARTICLES: &[&str] = &[
         "einen", "einem", "einer", "eine", "ein", "der", "die", "den", "dem", "the", "an", "a",
     ];
@@ -626,6 +780,94 @@ impl Errands {
                     );
                 }
                 result
+            }
+            Errand::Show { name, is_sure } => {
+                let args = json!({"name": name, "strict": !is_sure});
+                let result = self.call(SHOW_TOOL, args).await?;
+                if result.starts_with("started") {
+                    return if result.contains("greyed out") {
+                        says(
+                            "Da ist es, aber gerade ist es ausgegraut.".into(),
+                            "There it is, but it is greyed out right now.".into(),
+                        )
+                    } else {
+                        says("Da ist es, schau!".into(), "There it is, look!".into())
+                    };
+                }
+                if !is_sure {
+                    // Maybe it was about something else in the world.
+                    return None;
+                }
+                if result.contains("nothing visible") {
+                    return says(
+                        format!(
+                            "{name} sehe ich in dem Fenster nicht. Vielleicht steckt es in einem Menü."
+                        ),
+                        format!("I do not see {name} in that window. It may be inside a menu."),
+                    );
+                }
+                return Some(Outcome::Says(cannot_look(&result, language)));
+            }
+            Errand::Watch { window, until } => {
+                let (kind, text) = match &until {
+                    Until::Finished => ("finished", ""),
+                    Until::Gone(words) => ("gone", words.as_str()),
+                    Until::Appears(words) => ("appears", words.as_str()),
+                };
+                let is_named = window != "focused";
+                let args = json!({
+                    "until": kind,
+                    "text": text,
+                    "window": self.window(&window).await,
+                });
+                let result = self.call(WATCH_TOOL, args).await?;
+                if result.starts_with("started") {
+                    return says(
+                        "Mach ich, ich behalte das Fenster im Auge.".into(),
+                        "Will do, I am keeping an eye on that window.".into(),
+                    );
+                }
+                // "Sag Bescheid, wenn das Essen fertig ist".
+                if result.contains("no visible window") && is_named {
+                    return None;
+                }
+                let line = if result.contains("no progress bar") {
+                    (
+                        "In dem Fenster sehe ich keinen Fortschrittsbalken. Sag mir lieber, welches \
+                         Wort am Ende da steht.",
+                        "I see no progress bar in that window. Better tell me which word will be \
+                         there in the end.",
+                    )
+                } else if result.contains("are not in that window") {
+                    (
+                        "Das sehe ich in dem Fenster gar nicht.",
+                        "I do not see that in the window at all.",
+                    )
+                } else if result.contains("in that window already") {
+                    ("Das steht doch schon da!", "That is there already!")
+                } else if result.contains("enough windows") {
+                    (
+                        "Ich passe schon auf drei Fenster auf, mehr schaffe ich nicht.",
+                        "I am watching three windows already, that is all I can do.",
+                    )
+                } else {
+                    return Some(Outcome::Says(cannot_look(&result, language)));
+                };
+                return says(line.0.into(), line.1.into());
+            }
+            Errand::StopWatching => {
+                let result = self.call(WATCH_TOOL, json!({"until": "stop"})).await?;
+                return if result.starts_with("done") {
+                    says(
+                        "Gut, ich passe nicht mehr auf.".into(),
+                        "Fine, I stopped watching.".into(),
+                    )
+                } else {
+                    says(
+                        "Ich passe gerade auf kein Fenster auf.".into(),
+                        "I am not watching any window.".into(),
+                    )
+                };
             }
             Errand::ReadPad => {
                 let result = self.call("read_notepad", json!({})).await?;
@@ -814,6 +1056,23 @@ impl Errands {
     }
 }
 
+/// Why it does not know what is inside a window.
+fn cannot_look(result: &str, language: PromptLanguage) -> String {
+    let (german, english) = if result.contains("does not want you to read") {
+        (
+            "Dafür müsste ich lesen dürfen, was in Fenstern steht. Das ist in den Einstellungen \
+             ausgeschaltet.",
+            "For that I would have to read what windows show. That is switched off in the settings.",
+        )
+    } else {
+        (
+            "Dieses Fenster verrät mir leider nicht, was darin steht.",
+            "That window does not tell me what is in it, sorry.",
+        )
+    };
+    language.pick(german, english).to_owned()
+}
+
 /// A memory as it can be said to the user.
 fn told(content: &str) -> String {
     let quote = SAID.iter().find_map(|start| content.strip_prefix(start));
@@ -954,6 +1213,82 @@ mod tests {
     }
 
     #[test]
+    fn hears_what_to_show() {
+        let show = |name: &str, is_sure| {
+            Some(Errand::Show {
+                name: name.into(),
+                is_sure,
+            })
+        };
+        for (text, wanted) in [
+            ("Wo ist Speichern?", show("Speichern", false)),
+            ("Wo ist der Knopf zum Speichern?", show("Speichern", true)),
+            (
+                "Wo finde ich hier die Einstellungen?",
+                show("Einstellungen", false),
+            ),
+            ("Zeig mir den Knopf „Senden“", show("Senden", true)),
+            ("Zeig mir bitte, wo Drucken ist", show("Drucken", false)),
+            ("Where is the save button?", show("save", true)),
+            ("Can you show me the Export menu?", show("Export", true)),
+            ("Wo ist mein Handy?", None),
+            ("Wo bist du?", None),
+            ("Wo ist der Knopf?", None),
+            ("Zeig mir einen Tanz", None),
+            ("Zeig dich", None),
+            ("Show me your moves", None),
+        ] {
+            assert_eq!(hear(text), wanted, "{text}");
+        }
+    }
+
+    #[test]
+    fn hears_what_to_watch() {
+        let watch = |window: &str, until| {
+            Some(Errand::Watch {
+                window: window.into(),
+                until,
+            })
+        };
+        let appears = |words: &str| Until::Appears(words.into());
+        for (text, wanted) in [
+            (
+                "Sag Bescheid, wenn der Download fertig ist",
+                watch("focused", Until::Finished),
+            ),
+            (
+                "Sag mir Bescheid, sobald es fertig ist!",
+                watch("focused", Until::Finished),
+            ),
+            (
+                "Sag mir Bescheid, wenn Blender fertig ist",
+                watch("Blender", Until::Finished),
+            ),
+            (
+                "Sag Bescheid, wenn „Bitte warten“ verschwindet",
+                watch("focused", Until::Gone("Bitte warten".into())),
+            ),
+            (
+                "Sag mir, wenn da Fertig steht",
+                watch("focused", appears("Fertig")),
+            ),
+            (
+                "Let me know when it is done",
+                watch("focused", Until::Finished),
+            ),
+            (
+                "Tell me when Ready appears",
+                watch("focused", appears("Ready")),
+            ),
+            ("Pass nicht mehr auf", Some(Errand::StopWatching)),
+            ("Sag mir Bescheid, wenn es regnet", None),
+            ("Sag mir, wie es dir geht", None),
+        ] {
+            assert_eq!(hear(text), wanted, "{text}");
+        }
+    }
+
+    #[test]
     fn hears_questions() {
         let up = |t: &str| Some(Errand::LookUp(t.into()));
         let recall = |about: &str, looks_up| {
@@ -1052,6 +1387,18 @@ mod tests {
             Some(Outcome::NotInPublic)
         );
         assert!(line(run("Welche Fenster sind offen?", "").await.0).contains("Notes, News"));
+        let nothing = "not done: nothing visible in that window is called that";
+        assert_eq!(run("Wo ist Berlin?", nothing).await.0, None);
+        assert!(line(run("Wo ist der Knopf Senden?", nothing).await.0).contains("Senden"));
+        let (outcome, calls) = run("Wo ist Speichern?", "started: you found it").await;
+        assert!(!line(outcome).is_empty());
+        assert_eq!(calls[0].1, json!({"name": "Speichern", "strict": true}));
+        let no_window = "error: no visible window matches 'Essen'";
+        let food = "Sag Bescheid, wenn das Essen fertig ist";
+        assert_eq!(run(food, no_window).await.0, None);
+        let no_bar = "not done: that window shows no progress bar";
+        let said = run("Sag Bescheid, wenn es fertig ist", no_bar).await.0;
+        assert!(line(said).contains("Fortschrittsbalken"));
         // Without tools nothing is claimed.
         let errand = hear("Öffne Spotify").expect("an errand");
         let settings = SharedSettings::default();

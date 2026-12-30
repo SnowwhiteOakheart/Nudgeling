@@ -460,6 +460,7 @@ fn stage_settings() {
             mischief: true,
             makes_room: MakesRoom::Auto,
             looks_up: true,
+            raw_microphone: Some(false),
             looks_for_updates: true,
             figure_voice: Some(FigureVoice::OnoAnna),
         },
@@ -472,7 +473,7 @@ fn stage_settings() {
             "remembers_titles": false, "kept_talk_days": 30, "dances_along": true, "comic_effects": true, "keepsakes": false, "watches_games": true, "comments_games": true, "full_access": false, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "mischief": true, "makes_room": "auto",
-            "looks_up": true,
+            "looks_up": true, "raw_microphone": false,
             "looks_for_updates": true,
             "figure_voice": "ono_anna"
         }),
@@ -519,6 +520,7 @@ fn stage_settings() {
             mischief: Some(true),
             makes_room: Some(MakesRoom::Never),
             looks_up: Some(false),
+            raw_microphone: Some(true),
             looks_for_updates: Some(false),
             figure_voice: Some(FigureVoice::Ryan),
         },
@@ -528,7 +530,7 @@ fn stage_settings() {
             "figure_language": "ja", "strict_needs": true,
             "notices_typing": false, "remembers_titles": true, "kept_talk_days": 7, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true, "full_access": true,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
-            "looks_up": false,
+            "looks_up": false, "raw_microphone": true,
             "looks_for_updates": false,
             "figure_voice": "ryan"
         }),

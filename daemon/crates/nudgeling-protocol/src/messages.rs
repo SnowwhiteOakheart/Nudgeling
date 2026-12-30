@@ -467,6 +467,10 @@ pub enum DaemonToStage {
         /// It may look up songs on the internet.
         #[serde(default)]
         looks_up: bool,
+        /// It hears the microphone without what its driver does to the sound.
+        /// Missing where the system cannot do that.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        raw_microphone: Option<bool>,
         /// It looks for newer versions of Nudgeling, llama.cpp and CrispASR and asks
         /// whether to load them.
         #[serde(default)]
@@ -2193,6 +2197,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         looks_up: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        raw_microphone: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         looks_for_updates: Option<bool>,

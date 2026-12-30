@@ -23,7 +23,7 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
     Activity, CardGame, DaemonToStage, Descent, Expression, FloorPose, Gesture, Language,
-    Locomotion, MoodLabel, Posture, PromptLanguage, ScreenPoint, StageGame,
+    Locomotion, LookTarget, MoodLabel, Posture, PromptLanguage, ScreenPoint, ScreenRect, StageGame,
 };
 use serde_json::json;
 
@@ -1172,6 +1172,59 @@ impl Body {
             speed_px_per_s: SPEED_PX,
         });
         Ok(())
+    }
+
+    /// Looks at `area` somewhere on the screen, goes beside it and points at it.
+    pub(crate) fn shows(&self, area: ScreenRect) {
+        const BESIDE_PX: i32 = 280;
+        const LOOKS: Duration = Duration::from_secs(10);
+        let at = ScreenPoint::new(area.x + area.width / 2, area.y + area.height / 2);
+        if let Some(life) = &self.life {
+            life.glance(LookTarget::Screen { point: at }, LOOKS);
+            // It leaves nobody standing there.
+            if life.has_company() {
+                return;
+            }
+        }
+        if self.view().close {
+            return;
+        }
+        self.pastimes.stop();
+        self.on_the_floor(move |body| {
+            let Some((ground, x)) = body.view().place() else {
+                return;
+            };
+            // On its own side, so that it does not stand in front of it.
+            let beside = if x <= at.x { -BESIDE_PX } else { BESIDE_PX };
+            let (from, to) = (ground.x + MARGIN_PX, ground.right() - MARGIN_PX);
+            let target = (at.x + beside).clamp(from.min(to), to.max(from));
+            let way = (target - x).abs();
+            if way >= LEAST_WALK_PX {
+                body.hub.send(DaemonToStage::MoveAvatar {
+                    action_id: 0,
+                    target: ScreenPoint::new(target, ground.bottom()),
+                    locomotion: Locomotion::Walk,
+                    speed_px_per_s: WALK_SPEED_PX,
+                });
+            }
+            let gesture = if target <= at.x {
+                Gesture::PointRight
+            } else {
+                Gesture::PointLeft
+            };
+            #[allow(clippy::cast_precision_loss)] // Pixels of a screen.
+            let walks = Duration::from_secs_f32(way as f32 / WALK_SPEED_PX + 0.6);
+            let games = Arc::clone(&body.games);
+            let turn = move || games.lock().unwrap_or_else(PoisonError::into_inner).turn;
+            let (mine, hub) = (turn(), body.hub.clone());
+            tokio::spawn(async move {
+                tokio::time::sleep(walks).await;
+                // Something else may be wanted by now.
+                if turn() == mine {
+                    hub.send(DaemonToStage::PlayGesture { gesture });
+                }
+            });
+        });
     }
 
     fn walk(&self, way: Way) -> Result<(), &'static str> {

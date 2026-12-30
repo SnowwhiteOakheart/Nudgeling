@@ -7,8 +7,8 @@ use std::time::Duration;
 use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 
 use crate::{
-    BackendKind, Capabilities, DesktopAdapter, DesktopError, DesktopIcon, Hit, Picture, Playing,
-    Power, ProcessorTime, Result, WindowInfo,
+    BackendKind, Capabilities, Control, DesktopAdapter, DesktopError, DesktopIcon, Hit, Picture,
+    Playing, Power, ProcessorTime, Result, WindowInfo,
 };
 
 #[derive(Debug, Default)]
@@ -32,6 +32,8 @@ struct MockState {
     icons: Vec<DesktopIcon>,
     arranges_icons: bool,
     is_pressed: bool,
+    controls: HashMap<WindowId, Vec<Control>>,
+    frames: Vec<ScreenRect>,
 }
 
 /// Fake desktop that stores windows in memory and records every move.
@@ -70,6 +72,17 @@ impl MockDesktop {
         let mut state = self.lock();
         state.windows.retain(|w| w.id != info.id);
         state.windows.push(info);
+    }
+
+    /// What the window `id` shows from now on.
+    pub fn set_controls(&self, id: WindowId, controls: Vec<Control>) {
+        self.lock().controls.insert(id, controls);
+    }
+
+    /// The frames that were drawn.
+    #[must_use]
+    pub fn frames(&self) -> Vec<ScreenRect> {
+        self.lock().frames.clone()
     }
 
     /// The window `id` is closed.
@@ -315,6 +328,16 @@ impl DesktopAdapter for MockDesktop {
 
     fn output_level(&self) -> Result<f32> {
         Ok(self.lock().output)
+    }
+
+    fn controls(&self, id: WindowId) -> Result<Vec<Control>> {
+        self.window_info(id)?;
+        Ok(self.lock().controls.get(&id).cloned().unwrap_or_default())
+    }
+
+    fn show_frame(&self, area: ScreenRect, _: Duration) -> Result<()> {
+        self.lock().frames.push(area);
+        Ok(())
     }
 
     fn copy_text(&self, text: &str) -> Result<()> {
