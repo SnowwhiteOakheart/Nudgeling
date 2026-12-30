@@ -56,6 +56,7 @@ impl Controller {
         if self.is_caught(0.0) {
             self.squeezed.walls = Some((left, right.max(left)));
             self.squeezed.shover = None;
+            self.stands_again();
         }
     }
 
@@ -98,6 +99,14 @@ impl Controller {
         self.squeezed.walls = None;
         if self.squeezed.shover.take().is_some() && !self.walk.is_moving {
             self.rig.set_facing(0.0);
+            self.stands_again();
+        }
+    }
+
+    /// Its feet rest; what it does by now stays as it is.
+    fn stands_again(&mut self) {
+        if self.is_let_go() && !(self.is_carried() || self.busy || self.is_seat_bound()) {
+            self.rig.set_body_state(BodyState::Idle);
         }
     }
 
@@ -117,6 +126,7 @@ impl Controller {
         if is_elsewhere || self.is_seat_bound() {
             self.squeezed.walls = None;
             self.squeezed.shover = None;
+            self.is_let_go();
         }
         let height = self.height_px();
         let mut goal = 1.0;
@@ -134,6 +144,8 @@ impl Controller {
                 self.anchor.y = layout.walk_height(layout.index_at(self.anchor), self.anchor.x);
                 self.sync_position();
             }
+            // It looks at the window, so it goes backwards.
+            self.step_along(-to, delta);
         }
         let is_held = self.is_held_by_windows();
         self.step_width(goal, if is_held { PRESSED } else { WOBBLES }, delta);

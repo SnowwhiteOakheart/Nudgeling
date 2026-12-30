@@ -34,7 +34,7 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 
 | | |
 | --- | --- |
-| ![Snowwhite enjoys a pat on the head.](videos/pet.webp) | **Pet it** by clicking its head or wiggling the pointer over it, and carry it around by a hand or foot. |
+| ![Snowwhite enjoys a pat on the head.](videos/pet.webp) | **Pet it** by clicking its head or wiggling the pointer over it, and carry it around by a hand or foot. It feels where you touch it: its feet are ticklish, its knee jerks, and it enjoys a stroke over its back. |
 | ![Snowwhite reaches for the mouse pointer.](videos/wave.webp) | **Catches the pointer.** Wiggle the mouse in front of its face and it tries to grab it. |
 | ![Snowwhite eats a snack out of her hand.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
 | ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch, or guessing a number. It also flips coins and rolls dice. Just say "Let's play hide and seek". |

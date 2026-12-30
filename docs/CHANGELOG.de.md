@@ -9,6 +9,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Deine Figur kann jetzt ganz nah kommen, sodass sie zum Reden direkt vor dir steht und Kopf und Schultern einen großen Teil des Bildschirms füllen. Wähl „Näher kommen“ im Rad oder sag „Komm näher“; mit „Geh zurück“ geht sie wieder an ihren Platz. Auch so nah kannst du sie streicheln und füttern, sie macht Gesten und spielt Schere, Stein, Papier, Münze, Würfel, Zahlenraten, Tic-Tac-Toe und Vier gewinnt. Für alles, was Beine oder Möbel braucht, muss sie erst zurückgehen.
 - Du kannst deine Figur jetzt samt ihren Möbeln nach links oder rechts schieben, wenn du den Platz brauchst: im Bett, auf dem Sofa, am Kartentisch, beim Tee oder im Sessel. Zieh sie mit der linken Maustaste, und sie macht dabei einfach weiter. Das geht auch, wenn sie das Sofa oder den Teetisch mit Besuch teilt.
+- Deine Figur spürt jetzt, wo du sie berührst, egal ob du klickst oder streichelst und auch im Sitzen oder Liegen. An den Füßen ist sie sehr kitzlig: Sie kichert, zieht den Fuß weg und hat irgendwann genug. Sie lacht, wenn du sie am Bauch oder Hals kitzelst, ihr Knie zuckt, wenn du es antippst, sie genießt es, wenn du ihr über Rücken oder Schultern streichst, und auch Nase, Wangen, Ohren, Arme und Hände haben ihre eigene Antwort. Eine Weile weiß sie auch noch, wo du sie berührt hast, wenn du mit ihr darüber redest.
+- Fenster können deine Figur jetzt auch dann beiseiteschieben, wenn sie davor steht. Schalte in den Einstellungen unter Verhalten „Lässt sich von Fenstern schieben“ ein, und sie stemmt sich gegen ein Fenster, das du in sie hineinziehst, und läuft mit. Bisher ging das nur, wenn sie hinter den Fenstern stand.
 
 ### Changed
 
@@ -16,6 +18,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Bei den Tänzen, die du zusätzlich laden kannst, stehen die Füße jetzt auf dem Boden, statt zu rutschen und zu schweben. Die Figur bewegt sich dabei ein wenig im Raum, und das Ende geht fließend in den Anfang über.
 - Deine Figur steht nicht mehr steif da. Sie verlagert ihr Gewicht auf ein Bein und nach einer Weile auf das andere, stellt sich ab und zu auf die Zehenspitzen und macht kleine Schritte, wenn sie sich dreht.
 - Beim Gehen drehen sich Hüfte und Schultern gegeneinander, und die Arme schwingen locker, mit offenen Händen statt Fäusten.
+- Wenn deine Figur ein Fenster schiebt oder zieht oder selbst von einem geschoben wird, laufen ihre Beine jetzt richtig mit, auch rückwärts. Vorher rutschte sie mit steifen Beinen über den Boden.
 - Bei ihren Gesten macht der ganze Körper mit. Sie winkt aus der Hand heraus und lehnt sich dabei mit, hüpft vor Freude, streckt sich auf den Zehenspitzen und steht verlegen da, wenn sie dir ein Herz zeigt.
 - Deine Figur hält ihr Essen jetzt richtig in der Hand und lässt sich beim Essen Zeit. Jeder Bissen hinterlässt eine Spur in Apfel, Kuchen und Onigiri. Das Kerngehäuse des Apfels wirft sie weg, und den Kuchen hält sie auf einem Teller, nimmt ihn für jeden Bissen in die Hand und legt den Rest zurück, bis nichts mehr übrig ist.
 - Liegt deine Figur, wenn du ihr etwas zu essen oder zu trinken gibst, setzt sie sich dafür auf und legt sich danach wieder hin. Lehnt sie am Bildschirmrand, isst sie nicht mehr durch ihr angezogenes Knie hindurch.

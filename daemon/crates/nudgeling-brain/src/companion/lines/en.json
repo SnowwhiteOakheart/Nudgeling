@@ -329,6 +329,19 @@
     "past_caught": ["{when} I caught something while fishing!"],
     "past_visit": ["{when} I had a visitor. That was fun!"],
     "past_fed": ["{when} you gave me something to eat. It was delicious!"],
-    "past_petted": ["{when} you petted me. That was nice."]
+    "past_petted": ["{when} you petted me. That was nice."],
+    "touch_foot": ["Hehehe! Not my feet, I'm so ticklish there!", "Haha, stop it, my foot!", "Eek, that tickles my toes!"],
+    "touch_foot_enough": ["Stop, haha, I can't breathe!", "Mercy! Leave my feet alone!"],
+    "touch_knee": ["Whoops! My knee does what it wants.", "Oh, that was a reflex!"],
+    "touch_leg": ["Hm? Is there something on my leg?", "Better not my leg. You may pat my head."],
+    "touch_belly": ["Hehe, my tummy! It's ticklish!", "Mmh, a tummy rub. Now I'm getting hungry."],
+    "touch_back": ["Oh yes, right there on my back.", "Mmh, I can never reach that spot myself."],
+    "touch_neck": ["Ooh, my neck is ticklish!", "Hehe, that tingles on my neck!"],
+    "touch_shoulder": ["Ahh, my shoulder was so tense.", "Mmh, a shoulder massage!"],
+    "touch_arm": ["That feels nice on my arm.", "Hehe, I'm getting goosebumps on my arm."],
+    "touch_hand": ["You're holding my hand? How nice.", "Hand in hand, I like that."],
+    "touch_nose": ["Boop! That's my nose!", "Achoo! … Almost. That tickles my nose."],
+    "touch_cheek": ["My cheek is getting all warm.", "Oh, so gentle on my cheek."],
+    "touch_ear": ["Hehe, my ear! That tickles.", "Psst, are you whispering something in my ear?"]
   }
 }

@@ -329,6 +329,19 @@
     "past_caught": ["{when} eu pesquei alguma coisa!"],
     "past_visit": ["{when} eu recebi uma visita. Foi divertido!"],
     "past_fed": ["{when} você me deu algo para comer. Estava delicioso!"],
-    "past_petted": ["{when} você me fez carinho. Foi bom."]
+    "past_petted": ["{when} você me fez carinho. Foi bom."],
+    "touch_foot": ["Hihihi! Nos pés não, sinto muita cócega!", "Haha, para, meu pé!", "Ai, que cócega nos dedos!"],
+    "touch_foot_enough": ["Para, haha, não consigo respirar!", "Piedade! Deixa meus pés em paz!"],
+    "touch_knee": ["Opa! Meu joelho faz o que quer.", "Nossa, foi um reflexo!"],
+    "touch_leg": ["Hm? Tem alguma coisa na minha perna?", "Melhor a perna não. Pode fazer carinho na minha cabeça."],
+    "touch_belly": ["Hihi, minha barriga! Faz cócegas!", "Hmm, carinho na barriga. Agora me deu fome."],
+    "touch_back": ["Ah, sim, bem aí nas costas.", "Hmm, aí eu nunca alcanço."],
+    "touch_neck": ["Ui, no pescoço faz cócegas!", "Hihi, que arrepio no pescoço!"],
+    "touch_shoulder": ["Ahh, meu ombro estava tão tenso.", "Hmm, uma massagem nos ombros!"],
+    "touch_arm": ["Que gostoso no braço.", "Hihi, meu braço ficou arrepiado."],
+    "touch_hand": ["Está segurando minha mão? Que bom.", "De mãos dadas, eu gosto disso."],
+    "touch_nose": ["Plim! Esse é o meu nariz!", "Atchim! … Quase. Isso faz cócegas no nariz."],
+    "touch_cheek": ["Minha bochecha está ficando quentinha.", "Oh, que carinho na bochecha."],
+    "touch_ear": ["Hihi, minha orelha! Faz cócegas.", "Psst, está cochichando no meu ouvido?"]
   }
 }

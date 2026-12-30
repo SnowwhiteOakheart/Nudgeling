@@ -512,6 +512,32 @@ topics! {
     PastFed,
     /// It was petted `{when}`.
     PastPetted,
+    /// Its foot is tickled.
+    TouchFoot,
+    /// Its foot was tickled for too long.
+    TouchFootEnough,
+    /// Its knee is touched.
+    TouchKnee,
+    /// Its leg is touched, where it would rather not.
+    TouchLeg,
+    /// Its belly is touched.
+    TouchBelly,
+    /// Its back is stroked.
+    TouchBack,
+    /// Its neck is touched.
+    TouchNeck,
+    /// Its shoulder is stroked.
+    TouchShoulder,
+    /// Its arm is stroked.
+    TouchArm,
+    /// Its hand is touched.
+    TouchHand,
+    /// Its nose is touched.
+    TouchNose,
+    /// Its cheek is touched.
+    TouchCheek,
+    /// Its ear is touched.
+    TouchEar,
 }
 
 /// The lines of one language. `{…}` are places for [`fill`]; of a list one is

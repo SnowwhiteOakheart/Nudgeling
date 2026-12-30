@@ -355,6 +355,9 @@ pub enum DaemonToStage {
         /// caught between two.
         #[serde(default = "yes")]
         follows_windows: bool,
+        /// A dragged window shoves it aside in front of the windows as well.
+        #[serde(default)]
+        shoved_in_front: bool,
         /// It comes closer, watches and jumps about by itself.
         #[serde(default = "yes")]
         lively: bool,
@@ -1736,6 +1739,10 @@ pub enum Gesture {
     ThumbsUp,
     /// Shows the user two fingers.
     Victory,
+    /// Pulls its left foot away, ticklish.
+    PullLeftFoot,
+    /// Pulls its right foot away, ticklish.
+    PullRightFoot,
 }
 
 impl Gesture {
@@ -1988,6 +1995,9 @@ pub enum StageToDaemon {
         touch: TouchKind,
         /// Where.
         zone: TouchZone,
+        /// On its own left side, for whatever it has two of.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_left: bool,
     },
 
     /// The user holds out a snack. Answered with [`DaemonToStage::TakeFood`] if
@@ -2067,6 +2077,8 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         follows_windows: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shoved_in_front: Option<bool>,
         /// See `stage_settings`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lively: Option<bool>,
@@ -3463,12 +3475,34 @@ impl Food {
 pub enum TouchZone {
     /// Head.
     Head,
-    /// Everything below.
+    /// Everything below that is nothing more definite.
     Body,
-    /// A shoulder. Only taps are reported there.
+    /// A shoulder.
     Shoulder,
-    /// Its side, at the waist. Only taps are reported there.
+    /// Its side, at the waist.
     Side,
+    /// The point of its nose.
+    Nose,
+    /// A cheek.
+    Cheek,
+    /// An ear.
+    Ear,
+    /// Its neck.
+    Neck,
+    /// An arm.
+    Arm,
+    /// A hand.
+    Hand,
+    /// Its belly.
+    Belly,
+    /// Its back, when it is turned away.
+    Back,
+    /// A leg.
+    Leg,
+    /// A knee.
+    Knee,
+    /// A foot.
+    Foot,
     /// Where nobody wants to be stroked: the hips, and the chest of a female
     /// figure. Only strokes are reported there, a tap counts as `body`.
     Private,

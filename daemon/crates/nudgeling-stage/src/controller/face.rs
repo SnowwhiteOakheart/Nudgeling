@@ -706,11 +706,13 @@ impl Controller {
 
     pub fn set_effort(&mut self, lean: f32, strain: f32) {
         self.rig.set_effort(lean, strain);
-        self.rig.set_body_state(if strain > 0.05 {
-            BodyState::Strain
-        } else {
-            BodyState::Idle
-        });
+        if !self.is_led() {
+            self.rig.set_body_state(if strain > 0.05 {
+                BodyState::Strain
+            } else {
+                BodyState::Idle
+            });
+        }
     }
 }
 

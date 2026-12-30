@@ -329,6 +329,19 @@
     "past_caught": ["{when} pesqué algo."],
     "past_visit": ["{when} tuve visita. ¡Fue divertido!"],
     "past_fed": ["{when} me diste algo de comer. ¡Estaba delicioso!"],
-    "past_petted": ["{when} me acariciaste. Fue muy agradable."]
+    "past_petted": ["{when} me acariciaste. Fue muy agradable."],
+    "touch_foot": ["¡Jijiji! ¡Los pies no, que tengo muchas cosquillas!", "¡Jaja, para, mi pie!", "¡Ay, qué cosquillas en los dedos!"],
+    "touch_foot_enough": ["¡Para, jaja, que no puedo respirar!", "¡Piedad! ¡Deja mis pies en paz!"],
+    "touch_knee": ["¡Uy! Mi rodilla hace lo que quiere.", "¡Anda, eso ha sido un reflejo!"],
+    "touch_leg": ["¿Mmm? ¿Tengo algo en la pierna?", "Mejor la pierna no. Puedes acariciarme la cabeza."],
+    "touch_belly": ["¡Jiji, mi barriga! ¡Tiene cosquillas!", "Mmm, mimos en la barriga. Ahora me entra hambre."],
+    "touch_back": ["Oh, sí, justo ahí en la espalda.", "Mmm, ahí no llego nunca."],
+    "touch_neck": ["¡Uh, en el cuello tengo cosquillas!", "¡Jiji, qué cosquilleo en el cuello!"],
+    "touch_shoulder": ["Ahh, tenía el hombro muy tenso.", "¡Mmm, un masaje en los hombros!"],
+    "touch_arm": ["Qué agradable en el brazo.", "Jiji, se me pone la piel de gallina en el brazo."],
+    "touch_hand": ["¿Me coges de la mano? Qué bonito.", "De la mano, así me gusta."],
+    "touch_nose": ["¡Pum! ¡Esa es mi nariz!", "¡Achís! … Casi. Me hace cosquillas en la nariz."],
+    "touch_cheek": ["Se me calienta la mejilla.", "Oh, qué suave en la mejilla."],
+    "touch_ear": ["¡Jiji, mi oreja! ¡Qué cosquillas!", "Psst, ¿me susurras algo al oído?"]
   }
 }

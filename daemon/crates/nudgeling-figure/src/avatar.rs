@@ -48,6 +48,8 @@ const HEAD_SHARE: f32 = 0.88;
 const SEAT_BELOW_HIPS: f32 = 0.05;
 /// The walk clip is never played slower or faster than this.
 const WALK_TEMPO: (f32, f32) = (0.6, 2.2);
+/// Against something heavy the steps may be that slow.
+const HEAVY_TEMPO: f32 = 0.25;
 /// Height the body hangs from while carried (share of the body height).
 const GRIP_HEIGHT: f32 = 0.85;
 /// What is around the bones (share of the body height).
@@ -570,7 +572,11 @@ impl Avatar {
             || sits
             || lounges.is_some();
         if self.state == BodyState::Walk {
-            (self.walk_speed / self.clip_walk_speed).clamp(WALK_TEMPO.0, WALK_TEMPO.1)
+            let pushes = self.ik.hands.weight > 0.5;
+            let slowest = if pushes { HEAVY_TEMPO } else { WALK_TEMPO.0 };
+            let tempo = self.walk_speed / self.clip_walk_speed;
+            // Negative: backwards.
+            tempo.abs().clamp(slowest, WALK_TEMPO.1).copysign(tempo)
         } else if calm {
             self.ik.posture.clip_speed
         } else {
@@ -775,6 +781,15 @@ impl Rig for Avatar {
             self.bone_position(B::LeftFoot)?,
             self.bone_position(B::RightFoot)?,
         ])
+    }
+
+    fn places(&self) -> Vec<crate::parts::Place> {
+        crate::parts::places(
+            &self.skeleton,
+            &self.ik.touch,
+            self.shown_root(),
+            self.height,
+        )
     }
 
     fn private_zones(&self) -> Vec<(Vec3, f32)> {

@@ -2,7 +2,8 @@
 //!
 //! * approach: walks or floats to the contact edge (stage only)
 //! * dock: puts the hands on the edge, then reports `window_contact_reached`
-//! * strain: follows `window_moved` at 60 Hz, leaning, with a strained face
+//! * strain: follows `window_moved` at 60 Hz, step by step, leaning, with a
+//!   strained face
 //! * release: on `release_window` it lets go, relaxes, back to idle
 //!
 //! The daemon owns the real window; nothing here moves windows. A click on the
@@ -28,6 +29,8 @@ const EDGE_MARGIN_PX: f32 = 24.0;
 /// Facing while docked: 1.0 = pure profile; 0.67 turns the body about 30°
 /// towards the camera so lean and strained face stay readable.
 const PUSH_FACING: f32 = 0.67;
+/// Turned further while it walks with the window, so that its steps go its way.
+const STEP_FACING: f32 = 0.85;
 /// It is happy this long about a window it moved (s).
 const HAPPY_S: f32 = 1.2;
 
@@ -184,7 +187,10 @@ impl Interaction {
             Phase::Approach => c.set_expression(Expression::Focused, 0.5, 300),
             // Push: faces the way it goes; pull: faces the window.
             Phase::Dock => c.turn_to(-side * PUSH_FACING),
-            Phase::Strain => c.set_expression(Expression::Strain, 0.4 + 0.6 * effort, 250),
+            Phase::Strain => {
+                c.set_expression(Expression::Strain, 0.4 + 0.6 * effort, 250);
+                c.turn_to(-side * STEP_FACING);
+            }
             Phase::Release => {
                 c.set_expression(Expression::Strain, 0.0, 300);
                 c.set_expression(Expression::Focused, 0.0, 300);
@@ -265,6 +271,8 @@ impl Interaction {
                 // Push: lean into the window; pull: lean back away from it.
                 let lean = (0.4 + 0.6 * strain) * if task.is_pull { -1.0 } else { 1.0 };
                 c.set_effort(lean, strain);
+                // Pulling it goes backwards.
+                c.step_along(-task.side(), delta);
             }
             Phase::Release => {
                 self.ik_weight = (self.ik_weight - delta / RELEASE_TIME).max(0.0);
@@ -323,7 +331,8 @@ fn ground_at(c: &Controller, rect: ScreenRect, x: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::controller::Event;
-    use crate::test_rig::{DT, controller};
+    use crate::test_rig::{DT, controller, controller_and_rig};
+    use nudgeling_figure::rig::BodyState;
     use nudgeling_protocol::HorizontalDirection;
 
     struct Scene {
@@ -401,6 +410,36 @@ mod tests {
         assert_eq!(s.i.phase(), Phase::Release);
         s.run(1.0);
         assert!(s.i.phase() == Phase::Idle && !s.c.busy && s.out.len() == 1);
+    }
+
+    #[test]
+    fn walks_with_the_window_backwards_when_it_pulls() {
+        for (kind, sign) in [(Kind::Push, 1.0), (Kind::Pull, -1.0)] {
+            let (c, seen) = controller_and_rig();
+            let mut s = Scene { c, ..Scene::new() };
+            s.begin(kind, 1, LOW);
+            s.run(6.0);
+            assert_eq!(seen.borrow().state, BodyState::Idle);
+            let before = seen.borrow().states;
+            for i in 1..=60 {
+                let rect = ScreenRect {
+                    x: LOW.x + i * 3,
+                    ..LOW
+                };
+                s.i.window_moved(1, rect, 180.0, &mut s.c);
+                s.run(DT * 1.5);
+            }
+            let (state, speed) = (seen.borrow().state, seen.borrow().walk_speed);
+            assert!(
+                state == BodyState::Walk && speed * sign > 0.1,
+                "{kind:?}: {state:?} {speed}"
+            );
+            // Every change begins the step anew.
+            assert!(seen.borrow().states - before <= 2, "goes on evenly");
+            s.i.release(1, ActionOutcome::Completed, &mut s.c);
+            assert_eq!(seen.borrow().state, BodyState::Idle);
+            s.run(2.0);
+        }
     }
 
     #[test]

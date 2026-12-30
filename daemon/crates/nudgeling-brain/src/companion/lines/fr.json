@@ -329,6 +329,19 @@
     "past_caught": ["{when}, j'ai attrapé quelque chose à la pêche !"],
     "past_visit": ["{when}, j'ai eu de la visite. C'était amusant !"],
     "past_fed": ["{when}, tu m'as donné à manger. C'était délicieux !"],
-    "past_petted": ["{when}, tu m'as fait des caresses. C'était agréable."]
+    "past_petted": ["{when}, tu m'as fait des caresses. C'était agréable."],
+    "touch_foot": ["Hihihi ! Pas les pieds, ça chatouille trop !", "Haha, arrête, mon pied !", "Hiii, ça chatouille les orteils !"],
+    "touch_foot_enough": ["Arrête, haha, je ne peux plus respirer !", "Pitié ! Laisse mes pieds tranquilles !"],
+    "touch_knee": ["Oups ! Mon genou fait ce qu'il veut.", "Oh, c'était un réflexe !"],
+    "touch_leg": ["Hm ? J'ai quelque chose sur la jambe ?", "Plutôt pas la jambe. Tu peux me caresser la tête."],
+    "touch_belly": ["Hihi, mon ventre ! Ça chatouille !", "Mmh, une caresse sur le ventre. Ça me donne faim."],
+    "touch_back": ["Oh oui, juste là, dans le dos.", "Mmh, je n'arrive jamais à atteindre cet endroit."],
+    "touch_neck": ["Ouh, ça chatouille dans le cou !", "Hihi, ça picote dans le cou !"],
+    "touch_shoulder": ["Ahh, mon épaule avait bien besoin de ça.", "Mmh, un massage des épaules !"],
+    "touch_arm": ["C'est agréable sur le bras.", "Hihi, j'ai la chair de poule sur le bras."],
+    "touch_hand": ["Tu me tiens la main ? C'est gentil.", "Main dans la main, j'aime bien ça."],
+    "touch_nose": ["Pouet ! C'est mon nez !", "Atchoum ! … Presque. Ça chatouille le nez."],
+    "touch_cheek": ["Ma joue devient toute chaude.", "Oh, quelle douceur sur la joue."],
+    "touch_ear": ["Hihi, mon oreille ! Ça chatouille.", "Psst, tu me chuchotes quelque chose à l'oreille ?"]
   }
 }

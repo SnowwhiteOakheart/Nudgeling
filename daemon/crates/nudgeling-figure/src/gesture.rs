@@ -108,6 +108,8 @@ gestures! {
     TouchToes "touch_toes" 4.0,
     WiggleFingers "wiggle_fingers" 3.2,
     Kick "kick" 2.0,
+    PullLeftFoot "pull_left_foot" 2.2,
+    PullRightFoot "pull_right_foot" 2.2,
     Pirouette "pirouette" 4.4,
     Backflip "backflip" 2.5,
     Frontflip "frontflip" 2.5,
@@ -232,6 +234,8 @@ impl Gesture {
                 | Self::CircleHips
                 | Self::TouchToes
                 | Self::Kick
+                | Self::PullLeftFoot
+                | Self::PullRightFoot
                 | Self::Pirouette
                 | Self::Backflip
                 | Self::Frontflip
@@ -334,6 +338,8 @@ impl Gesture {
                 | Self::TouchToes
                 | Self::WiggleFingers
                 | Self::Kick
+                | Self::PullLeftFoot
+                | Self::PullRightFoot
                 | Self::Pirouette
                 | Self::HandstandFront
                 | Self::HandstandFrontFails
@@ -987,6 +993,8 @@ impl Gesture {
             Self::Shoes => 0.45 * self.squat(t),
             Self::TouchKnees | Self::CatchBreath => 0.4 * self.bows_to_its_knees(t),
             Self::Kick => -0.1 * w,
+            // It doubles up with laughter.
+            Self::PullLeftFoot | Self::PullRightFoot => (0.2 + 0.02 * tremble(t)) * w,
             Self::Crouch | Self::Jump | Self::JumpUp => 0.22 * self.squat(t),
             _ => 0.0,
         }

@@ -10,6 +10,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - Your companion can now come very close, so that it stands right in front of you to talk, with its head and shoulders filling much of the screen. Choose “Come closer” in the wheel or say it, and “Step back” sends it to its place again. Close to you it can still be petted and fed, makes gestures and plays rock, paper, scissors, coin, dice, guessing a number, tic-tac-toe and four in a row. For everything that needs its legs or its furniture it has to step back first.
 - You can now push your companion to the left or right together with its furniture if you need the space: in its bed, on the sofa, at the card table, over tea or in its armchair. Drag it with the left mouse button, and it goes on with what it is doing. This also works while it shares the sofa or the tea table with a visitor.
+- Your companion now feels where you touch it, whether you click or stroke, and also while it sits or lies. Its feet are very ticklish: it giggles, pulls the foot away and has had enough at some point. It laughs when you tickle its belly or neck, its knee jerks when you tap it, it enjoys a stroke over its back or shoulders, and nose, cheeks, ears, arms and hands have an answer of their own too. For a while it also remembers where you touched it when you talk about it.
+- Windows can now push your companion aside while it stands in front of them, too. Turn on “Windows push it aside” in the settings under Behavior, and it braces itself against a window you drag into it and walks along. Before, only a companion behind the windows did that.
 
 ### Changed
 
@@ -17,6 +19,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - The dances you can load as well now have their feet on the floor instead of sliding and floating, move a little through the space and flow from their end back into their beginning.
 - Your companion no longer stands like a post. It puts its weight on one leg and after a while on the other one, goes up on its toes now and then and takes small steps when it turns.
 - When it walks, its hips and shoulders turn against each other and its arms swing loosely, with open hands instead of fists.
+- When your companion pushes or pulls a window, or is pushed by one, its legs now really walk along, backwards too. Before, it slid over the floor with stiff legs.
 - The whole body takes part in its gestures. It waves with its hand and leans into it, jumps for joy, stretches up on its toes and stands coyly when it shows you a heart.
 - Your companion now really holds its food in its hand and takes its time to eat. Every bite leaves a mark in the apple, the cake and the onigiri. It throws the core of the apple away, and it holds the cake on a plate, picks it up for each bite and puts the rest back until nothing is left.
 - If your companion is lying down when you give it something to eat or drink, it sits up for it and lies down again afterwards. Leaning against the edge of the screen, it no longer eats through its raised knee.

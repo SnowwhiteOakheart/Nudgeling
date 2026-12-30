@@ -451,6 +451,16 @@ impl Gesture {
                     knee: 1.8 * up,
                 }
             }
+            // The knee bends and the foot goes up behind, wriggling.
+            Self::PullLeftFoot | Self::PullRightFoot if is_left == (self == Self::PullLeftFoot) => {
+                let up = smoothstep(0.0, 0.28, t) * (1.0 - smoothstep(1.5, 2.1, t));
+                let wriggles = (t * 17.0).sin() * (1.0 - smoothstep(0.7, 1.4, t));
+                Leg {
+                    pitch: -0.22 * up,
+                    out: 0.05 * up,
+                    knee: (1.45 + 0.14 * wriggles) * up,
+                }
+            }
             Self::Kick if !is_left => {
                 let back = smoothstep(0.1, 0.45, t) * (1.0 - smoothstep(0.5, 0.7, t));
                 let up = smoothstep(0.55, 0.8, t) * (1.0 - smoothstep(1.05, 1.7, t));
@@ -655,6 +665,7 @@ impl Gesture {
             }
             Self::WiggleFingers => from_head(out * 0.17, -0.03, 0.12),
             Self::Kick => from_hips(out * 0.22, 0.14, 0.06),
+            Self::PullLeftFoot | Self::PullRightFoot => from_hips(out * 0.13, 0.19, 0.12),
             Self::TouchToes => Vec3::new(out * 0.06, 0.07, 0.1) * height,
             Self::Pirouette => {
                 let up = self.spins(t);

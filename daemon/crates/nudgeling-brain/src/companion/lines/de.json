@@ -329,6 +329,19 @@
     "past_caught": ["{when} habe ich beim Angeln etwas gefangen!"],
     "past_visit": ["{when} hatte ich Besuch. Das war lustig!"],
     "past_fed": ["{when} hast du mir etwas zu essen gegeben. Das war lecker!"],
-    "past_petted": ["{when} hast du mich gestreichelt. Das war schön."]
+    "past_petted": ["{when} hast du mich gestreichelt. Das war schön."],
+    "touch_foot": ["Hihihi! Nicht die Füße, da bin ich so kitzlig!", "Haha, hör auf, mein Fuß!", "Iiih, das kitzelt an den Zehen!"],
+    "touch_foot_enough": ["Aufhören, haha, ich krieg keine Luft mehr!", "Gnade! Lass meine Füße in Ruhe!"],
+    "touch_knee": ["Hoppla! Mein Knie macht, was es will.", "Huch, das war ein Reflex!"],
+    "touch_leg": ["Hm? Hab ich da was am Bein?", "Lieber nicht am Bein. Meinen Kopf darfst du streicheln."],
+    "touch_belly": ["Hihi, mein Bauch! Der ist kitzlig!", "Mmh, Bauch kraulen. Jetzt krieg ich Hunger."],
+    "touch_back": ["Oh ja, genau da am Rücken.", "Mmh, da komm ich selbst nie hin."],
+    "touch_neck": ["Uh, am Hals bin ich kitzlig!", "Hihi, das kribbelt im Nacken!"],
+    "touch_shoulder": ["Ahh, die Schulter war ganz verspannt.", "Mmh, eine Schultermassage!"],
+    "touch_arm": ["Das ist nett am Arm.", "Hihi, ich krieg Gänsehaut am Arm."],
+    "touch_hand": ["Du hältst meine Hand? Schön.", "Hand in Hand, das mag ich."],
+    "touch_nose": ["Stups! Das ist meine Nase!", "Hatschi! … Fast. Das kitzelt in der Nase."],
+    "touch_cheek": ["Meine Wange wird ganz warm.", "Oh, so sanft an der Wange."],
+    "touch_ear": ["Hihi, mein Ohr! Das kitzelt.", "Psst, flüsterst du mir was ins Ohr?"]
   }
 }

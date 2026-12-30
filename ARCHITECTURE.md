@@ -180,7 +180,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", with `from_corner` asked with a very large head from a corner until it is answered; answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `shoved_in_front`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_posture` | how it holds itself from now on: sulky, confident, proud, tender or shy; after connecting and on change |
 | `set_attention` | its part in a talk while it says nothing: `free`, `listens`, `pauses` (the user may go on) or `thinks` |
@@ -263,7 +263,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `open_sheet` / `drop_sheet` | puts a sheet on top, without `id` a new one / throws it away |
 | `read_sheet` / `stop_reading` | reads a sheet or a marked `part` of it aloud / stops that; `notepad` says with `is_reading` that it does |
 | `work_on_sheet` / `stop_sheet_work` / `undo_sheet_work` | a `wish` (`go_on`, `improve`, `shorten`, `tell` with words) for a sheet or a marked `part` of it / stops it / takes the figure's last change back |
-| `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on `head` / `body`, a `tap` also on `shoulder` / `side`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
+| `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on a `zone`: `head`, `nose`, `cheek`, `ear`, `neck`, `shoulder`, `arm`, `hand`, `side`, `belly`, `back`, `leg`, `knee`, `foot`, or `body` for anything else; a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`). `is_left`: on its own left side |
 | `seat_dragged` | the user drags the figure sideways on a seat shared with a friend, `by` pixels to the right; the daemon answers both stages with `move_seat`. Alone the stage moves the furniture itself |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
@@ -420,8 +420,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   every 5 minutes) and hops on when it rests. If the figure stands in the gap between that window and another one and the gap gets
   narrower than 62 % of its height, both edges go to the stage, whose `squeeze.rs` braces the hands and squashes the picture
   (`Rig::set_squash`). It ends with more room, with hardly any, after 20 s, or 6 s after the button is up.
-  Behind the windows (`is_behind`) a dragged window also shoves it along (`Shove`, `shove_aside`) and presses it against the end of the desktop. Only without any room left
-  it stays where it is, and the window covers it until it has left it once. Without
+  Behind the windows (`is_behind`), and in front of them with `shoved_in_front`, a dragged window also shoves it along (`Shove`, `shove_aside`; its feet go along, `Controller::step_along`) and presses it against the end of the desktop. Only without any room left
+  it stays where it is, and the window covers it, or passes behind it, until it has left it once. Without
   `primary_button` (Linux) nothing of this happens. No title is read and nothing is kept.
 * **Shadows and light**: `shadows.rs` puts soft ellipses (`PropShape::Soft`) just behind the figure where it touches
   something; `light.rs` turns `set_light` into the lights of the renderer and lights a lantern beside whoever reads in the
@@ -1019,6 +1019,10 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Notes** (`notes.rs` in daemon and `nudgeling-stage-ui`): every third short text goes by paper plane or sign instead of the bubble if it is not
   spoken: reminders, alarms and remarks, never a question or an answer.
 * **Watching its hands**: `Gesture::watches_hand` says when its eyes follow a hand of its own, `blinks_at` when it blinks.
+* **Body parts**: `Rig::places` (`parts.rs` in `nudgeling-figure`) gives every part as a line with a radius, from the bones as they are posed
+  right now, so it holds while sitting, lying and close up. `Touch` takes the part nearest to the viewer under the pointer, else the nearest
+  beside it (hair, sleeves, a skirt); private places come first. The answers are in `companion/parts.rs`, on top of the usual patience:
+  tickling feet, legs and sides counts as poking, anything else stroked as care. The model hears for three minutes where it was touched.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks. Stroked in a private place it is
   embarrassed and says no, sometimes with a gentle push at the pointer; then (in a bad mood at once) it says "hands off" and
   flings the pointer away, then it sulks. That never counts as care, brings no hearts and is not told to the language model.

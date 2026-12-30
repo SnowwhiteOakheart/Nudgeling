@@ -448,6 +448,12 @@ impl Menu {
         self.toggle(ui, view, events, follows, settings.follows_windows, |c| {
             &mut c.follows_windows
         });
+        let shoved = (T::ShovedInFront, T::ShovedInFrontHelp);
+        let on = settings.shoved_in_front;
+        // Only who joins in is pushed.
+        if self.switch(ui, view, shoved, on, settings.follows_windows) {
+            self.set(events, |c| c.shoved_in_front = Some(!on));
+        }
         let mischief = (T::Mischief, T::MischiefHelp);
         self.toggle(ui, view, events, mischief, settings.mischief, |c| {
             &mut c.mischief

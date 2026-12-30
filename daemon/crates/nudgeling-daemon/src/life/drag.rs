@@ -1,7 +1,8 @@
 //! The user drags a window: it runs after it and hops on, or it is caught
-//! between that window and another one. If the user has put it behind the
-//! windows, the window shoves it along as long as there is room. Only frames of windows are looked at,
-//! only while the button is held or it is squeezed, and nothing is kept.
+//! between that window and another one. Behind the windows, and in front of them
+//! if the user wants that, the window shoves it along as long as there is room.
+//! Only frames of windows are looked at, only while the button is held or it is
+//! squeezed, and nothing is kept.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -195,7 +196,7 @@ enum Push {
 #[derive(Debug, Default)]
 struct Shove {
     /// The window was beside it before, and where it has to go then; `None`:
-    /// the window covers it already, so it stays behind it.
+    /// the window is over it already, or below it, and stays there.
     to: Option<Option<HorizontalDirection>>,
     /// Where it is while it is shoved; quicker than its reports.
     stand: Option<Stand>,
@@ -251,7 +252,8 @@ impl Shove {
         (self.told.replace(push) != Some(push)).then_some(push)
     }
 
-    /// There is no room any more: from now on it is behind the window.
+    /// There is no room any more: from now on the window covers it, or passes
+    /// behind it.
     fn gives_up(&mut self) -> Option<Push> {
         self.to = None;
         self.lets_go()
@@ -299,7 +301,8 @@ impl Life {
         let (mut squeeze, mut run): (Option<Squeeze>, Option<Run>) = (None, None);
         // Not caught again before there was room, and asked once whether it runs.
         let (mut may_catch, mut was_asked) = (true, false);
-        let mut shove = self.settings().is_behind.then(Shove::default);
+        let settings = self.settings();
+        let mut shove = (settings.is_behind || settings.shoved_in_front).then(Shove::default);
         let mut tick = 0u32;
         loop {
             let is_moving = drag.moved.elapsed() < RESTS && drag.rect != first.rect;
@@ -695,8 +698,9 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn is_shoved_only_behind_the_windows() {
-        for is_behind in [true, false] {
+    async fn is_shoved_behind_the_windows_and_before_them_if_wanted() {
+        for (is_behind, shoved_in_front) in [(true, false), (false, true), (false, false)] {
+            let is_shoved = is_behind || shoved_in_front;
             let (life, desktop) = life_with(&[window(2, 1200, 700)], 3);
             let runner = Arc::new(crate::actions::ActionRunner::new(
                 Arc::clone(&desktop) as Arc<dyn DesktopAdapter>,
@@ -705,6 +709,7 @@ mod tests {
             ));
             let settings = crate::settings::Settings {
                 is_behind,
+                shoved_in_front,
                 ..Default::default()
             };
             let settings = crate::settings::SharedSettings::new(settings);
@@ -723,9 +728,9 @@ mod tests {
             let told: Vec<_> = std::iter::from_fn(|| stage.try_recv().ok()).collect();
             let shoves = |m: &&DaemonToStage| matches!(m, DaemonToStage::ShoveAside { .. });
             let count = told.iter().filter(shoves).count();
-            assert_eq!(count > 5, is_behind, "{told:?}");
+            assert_eq!(count > 5, is_shoved, "{told:?}");
             let ends = told.contains(&DaemonToStage::SqueezeEnds);
-            assert_eq!(ends, is_behind);
+            assert_eq!(ends, is_shoved);
         }
     }
 

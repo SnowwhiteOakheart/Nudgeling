@@ -409,6 +409,8 @@ texts! {
     MoreDancesHelp: "Acht weitere aus dem Internet.\nQuelle und Lizenz siehst du vorher.", "Eight more from the internet.\nYou see source and license first.", "从互联网再下载八支。\n下载前会显示来源和许可。";
     FollowWindows: "Bei gezogenen Fenstern mitmachen", "Join in when you drag windows", "拖动窗口时一起玩";
     FollowWindowsHelp: "Läuft ab und zu einem Fenster hinterher, das du ziehst, und springt auf.\nSchiebst du zwei Fenster zusammen, klemmt sie dazwischen fest.", "Now and then runs after a window you drag and hops on.\nPush two windows together and it gets caught in between.", "偶尔会追着你拖动的窗口跑，并跳上去。\n如果你把两个窗口推到一起，它会被夹在中间。";
+    ShovedInFront: "Lässt sich von Fenstern schieben", "Windows push it aside", "会被窗口推开";
+    ShovedInFrontHelp: "Ein Fenster, das du gegen sie ziehst, schiebt sie zur Seite, auch wenn sie vor den Fenstern steht.\nHinter den Fenstern ist das immer so.", "A window you drag against it pushes it aside, even when it stands in front of the windows.\nBehind the windows that is always so.", "你把窗口拖向它时，它会被推到一边，即使它站在窗口前面。\n在窗口后面时始终如此。";
     NudgeWindows: "Fenster anstupsen", "Nudge windows", "轻推窗口";
     NudgeWindowsHelp: "Schiebt ab und zu ein Fenster.\nManchmal macht es eins kurz schmaler oder lugt dahinter hervor. Höchstens zweimal pro Stunde.", "Pushes a window now and then.\nSometimes it makes one narrower for a while or peeks over it. At most twice an hour.", "偶尔会推一下窗口。\n有时它会把窗口暂时变窄，或者从后面探出头来。每小时最多两次。";
     Lively: "Lebhaft", "Lively", "活跃";

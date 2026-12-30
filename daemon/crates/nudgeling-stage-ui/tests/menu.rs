@@ -862,6 +862,41 @@ fn the_settings_keep_their_size() {
 }
 
 #[test]
+fn windows_push_it_only_if_it_joins_in() {
+    let mut h = open(input(), Page::Behaviour);
+    let _ = events(&mut h);
+    let name = "Lässt sich von Fenstern schieben";
+    use egui_kittest::kittest::NodeT as _;
+    let is_off = |h: &Harness<'static, State>| {
+        let node = h.get_by_role_and_label(Role::CheckBox, name);
+        node.accesskit_node().is_disabled()
+    };
+    assert!(is_off(&h), "it does not join in");
+    // A click in the middle would only unfold the help.
+    let toggle = |h: &mut Harness<'static, State>, label: &str| {
+        h.get_by_role_and_label(Role::CheckBox, label).focus();
+        h.run_ok();
+        h.key_press(egui::Key::Space);
+        h.run_ok();
+        h.run_steps(2);
+    };
+    toggle(&mut h, "Bei gezogenen Fenstern mitmachen");
+    assert!(!is_off(&h));
+    toggle(&mut h, name);
+    let changes = [
+        SettingsChange {
+            follows_windows: Some(true),
+            ..SettingsChange::default()
+        },
+        SettingsChange {
+            shoved_in_front: Some(true),
+            ..SettingsChange::default()
+        },
+    ];
+    assert_eq!(events(&mut h), changes.map(changed));
+}
+
+#[test]
 fn a_switch_stays_and_sends_only_itself() {
     let mut h = open(input(), Page::Behaviour);
     switch(&mut h, "Fenster anstupsen");

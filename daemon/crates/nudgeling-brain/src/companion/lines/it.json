@@ -329,6 +329,19 @@
     "past_caught": ["{when} ho pescato qualcosa!"],
     "past_visit": ["{when} ho avuto visite. È stato divertente!"],
     "past_fed": ["{when} mi hai dato qualcosa da mangiare. Era delizioso!"],
-    "past_petted": ["{when} mi hai fatto le carezze. È stato bello."]
+    "past_petted": ["{when} mi hai fatto le carezze. È stato bello."],
+    "touch_foot": ["Ihihih! I piedi no, soffro troppo il solletico!", "Haha, smettila, il mio piede!", "Ih, che solletico alle dita!"],
+    "touch_foot_enough": ["Basta, haha, non respiro più!", "Pietà! Lascia in pace i miei piedi!"],
+    "touch_knee": ["Ops! Il mio ginocchio fa quello che vuole.", "Oh, è stato un riflesso!"],
+    "touch_leg": ["Hm? Ho qualcosa sulla gamba?", "Meglio non la gamba. Puoi accarezzarmi la testa."],
+    "touch_belly": ["Hihi, la mia pancia! Che solletico!", "Mmh, coccole sulla pancia. Ora mi viene fame."],
+    "touch_back": ["Oh sì, proprio lì sulla schiena.", "Mmh, lì da qui non ci arrivo mai."],
+    "touch_neck": ["Uh, sul collo soffro il solletico!", "Hihi, che formicolio sul collo!"],
+    "touch_shoulder": ["Ahh, avevo la spalla così tesa.", "Mmh, un massaggio alle spalle!"],
+    "touch_arm": ["Che bello, sul braccio.", "Hihi, mi viene la pelle d'oca sul braccio."],
+    "touch_hand": ["Mi tieni la mano? Che bello.", "Mano nella mano, mi piace."],
+    "touch_nose": ["Bip! Quello è il mio naso!", "Etciù! … Quasi. Mi solletica il naso."],
+    "touch_cheek": ["Mi si scalda tutta la guancia.", "Oh, che dolce, sulla guancia."],
+    "touch_ear": ["Hihi, il mio orecchio! Che solletico.", "Psst, mi sussurri qualcosa all'orecchio?"]
   }
 }

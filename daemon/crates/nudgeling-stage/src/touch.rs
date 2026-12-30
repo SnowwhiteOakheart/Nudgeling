@@ -6,6 +6,7 @@
 //! about it is decided by the daemon (`avatar_touched`, `avatar_carried`).
 
 use glam::Vec2;
+use nudgeling_figure::parts::Part;
 use nudgeling_protocol::{CarryState, StageToDaemon, TouchKind, TouchZone};
 
 use crate::body::stroke::StrokeDetector;
@@ -38,6 +39,12 @@ const FACE_BELOW: f32 = 0.06;
 const SPEED_OVER_S: f32 = 0.15;
 /// Smallest petting swing, as a share of the body height.
 const STROKE_SWING_SHARE: f32 = 0.09;
+
+/// On a foot or a hand there is less room for it.
+const SMALL_SWING: f32 = 0.55;
+/// So far beside every part (body heights) it is still the nearest one: hair,
+/// a sleeve or a skirt.
+const NEAR_SHARE: f32 = 0.09;
 
 /// What the mouse does with the figure while the button is down.
 #[derive(Debug, Clone, Copy)]
@@ -179,7 +186,12 @@ impl Touch {
             self.slow.reset();
             return None;
         }
-        self.stroke.min_swing = c.hand_scale_px() * STROKE_SWING_SHARE;
+        let is_small = matches!(
+            place_of(c, self.middle).0,
+            TouchZone::Foot | TouchZone::Hand
+        );
+        self.stroke.min_swing =
+            c.hand_scale_px() * STROKE_SWING_SHARE * if is_small { SMALL_SWING } else { 1.0 };
         self.slow.min_swing = self.stroke.min_swing;
         self.middle = if self.middle.distance(pointer) > c.hand_scale_px() * 0.25 {
             pointer
@@ -191,13 +203,13 @@ impl Touch {
         let is_quick = self.stroke.moved(at, now);
         if is_quick {
             self.slow.reset();
-        } else if !is_slow || zone_of(c, pointer) != TouchZone::Head {
+        } else if !is_slow || !is_on_head(place_of(c, self.middle).0) {
             return None;
         }
-        let zone = if is_private(c, self.middle) {
-            TouchZone::Private
+        let (zone, is_left) = if is_private(c, self.middle) {
+            (TouchZone::Private, false)
         } else {
-            zone_of(c, pointer)
+            place_of(c, self.middle)
         };
         out.push(StageToDaemon::AvatarTouched {
             touch: if is_quick {
@@ -206,6 +218,7 @@ impl Touch {
                 TouchKind::Caress
             },
             zone,
+            is_left,
         });
         Some(zone)
     }
@@ -285,10 +298,14 @@ impl Touch {
                 });
             }
             Hold::Slides(_) => {}
-            Hold::Rests => out.push(StageToDaemon::AvatarTouched {
-                touch: TouchKind::Tap,
-                zone: tapped(c, press.at),
-            }),
+            Hold::Rests => {
+                let (zone, is_left) = tapped(c, press.at);
+                out.push(StageToDaemon::AvatarTouched {
+                    touch: TouchKind::Tap,
+                    zone,
+                    is_left,
+                });
+            }
         }
     }
 }
@@ -302,10 +319,84 @@ fn zone_of(c: &Controller, at: Vec2) -> TouchZone {
     }
 }
 
-/// Finer than [`zone_of`]: a tap may mean something else on each spot.
-fn tapped(c: &Controller, at: Vec2) -> TouchZone {
+const fn is_on_head(zone: TouchZone) -> bool {
+    matches!(
+        zone,
+        TouchZone::Head | TouchZone::Nose | TouchZone::Cheek | TouchZone::Ear
+    )
+}
+
+const fn zone_for(part: Part) -> TouchZone {
+    match part {
+        Part::Head => TouchZone::Head,
+        Part::Nose => TouchZone::Nose,
+        Part::Cheek => TouchZone::Cheek,
+        Part::Ear => TouchZone::Ear,
+        Part::Neck => TouchZone::Neck,
+        Part::Shoulder => TouchZone::Shoulder,
+        Part::Arm => TouchZone::Arm,
+        Part::Hand => TouchZone::Hand,
+        Part::Chest => TouchZone::Body,
+        Part::Side => TouchZone::Side,
+        Part::Belly => TouchZone::Belly,
+        Part::Back => TouchZone::Back,
+        Part::Leg => TouchZone::Leg,
+        Part::Knee => TouchZone::Knee,
+        Part::Foot => TouchZone::Foot,
+    }
+}
+
+/// The part of the body that is seen there, and whether it is a left one. If the
+/// figure does not know its parts, head or body.
+fn place_of(c: &Controller, at: Vec2) -> (TouchZone, bool) {
+    let scale = c.space.pixels_per_meter();
+    // The one nearest to the viewer, else the one nearest to the pointer.
+    let mut seen: Option<(f32, Part, bool)> = None;
+    let mut beside: Option<(f32, Part, bool)> = None;
+    for place in c.rig().places() {
+        let [from, to] = [place.from, place.to].map(|p| c.space.world_to_screen(p));
+        let along = to - from;
+        let share = ((at - from).dot(along) / along.length_squared().max(1.0)).clamp(0.0, 1.0);
+        let away = (from + along * share).distance(at) / scale;
+        let found = |value| Some((value, place.part, place.is_left));
+        let room = place.radius.powi(2) - away.powi(2);
+        if room >= 0.0 {
+            let front = place.from.z + (place.to.z - place.from.z) * share;
+            let near = front + room.sqrt() + place.ahead;
+            if seen.is_none_or(|(best, ..)| near > best) {
+                seen = found(near);
+            }
+        } else if !matches!(
+            place.part,
+            Part::Nose | Part::Cheek | Part::Ear | Part::Neck
+        ) && beside.is_none_or(|(best, ..)| away - place.radius < best)
+        {
+            beside = found(away - place.radius);
+        }
+    }
+    let beside = beside.filter(|(away, ..)| *away < NEAR_SHARE * c.height_px() / scale);
+    seen.or(beside)
+        .map_or((zone_of(c, at), false), |(_, part, is_left)| {
+            (zone_for(part), is_left)
+        })
+}
+
+/// What a tap means there. In a private place it may be meant for anything.
+fn tapped(c: &Controller, at: Vec2) -> (TouchZone, bool) {
+    if is_private(c, at) {
+        return (zone_of(c, at), false);
+    }
+    if c.rig().places().is_empty() {
+        (roughly(c, at), false)
+    } else {
+        place_of(c, at)
+    }
+}
+
+/// By the height on the picture only.
+fn roughly(c: &Controller, at: Vec2) -> TouchZone {
     let zone = zone_of(c, at);
-    if zone == TouchZone::Head || is_private(c, at) {
+    if zone == TouchZone::Head {
         return zone;
     }
     let bounds = Rect::from(c.screen_bounds());
@@ -385,7 +476,8 @@ mod tests {
                 out.pop(),
                 Some(StageToDaemon::AvatarTouched {
                     touch: TouchKind::Tap,
-                    zone
+                    zone,
+                    is_left: false,
                 })
             );
         }
@@ -401,7 +493,8 @@ mod tests {
             out,
             [StageToDaemon::AvatarTouched {
                 touch: TouchKind::Stroke,
-                zone: TouchZone::Head
+                zone: TouchZone::Head,
+                is_left: false,
             }]
         );
         out.clear();
@@ -430,5 +523,49 @@ mod tests {
         );
         run(&mut c, 3.0);
         assert_eq!(c.anchor.y, start.y);
+    }
+
+    /// Snowwhite after a while in this state.
+    fn snowwhite(state: nudgeling_figure::rig::BodyState) -> Controller {
+        use nudgeling_figure::avatar::Avatar;
+        use nudgeling_figure::rig::Rig as _;
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../avatars/snowwhite_oakheart.vrm");
+        let model = nudgeling_figure::load_file(&file).expect("bundled Snowwhite");
+        let mut avatar = Avatar::new(model).expect("rig");
+        avatar.set_body_state(state);
+        for _ in 0..180 {
+            avatar.update(1.0 / 60.0);
+        }
+        let mut space = crate::space::Space::new(crate::test_rig::two_screens(), 700.0, 30.0);
+        space.follow_with(vec2(892.0, 768.0), vec2(446.0, 1200.0));
+        Controller::new(space, Box::new(avatar), file)
+    }
+
+    #[test]
+    fn knows_every_part_of_its_body() {
+        use nudgeling_figure::Joint;
+        use nudgeling_figure::rig::BodyState;
+        for state in [BodyState::Idle, BodyState::Sit] {
+            let c = snowwhite(state);
+            let mut seen = 0;
+            for place in c.rig().places() {
+                let at = c.space.world_to_screen((place.from + place.to) * 0.5);
+                let (zone, is_left) = place_of(&c, at);
+                if matches!(place.part, Part::Head | Part::Leg | Part::Arm | Part::Chest) {
+                    // Something may be in front of those.
+                    continue;
+                }
+                assert_eq!(zone, zone_for(place.part), "{state:?} {place:?}");
+                assert_eq!(is_left, place.is_left, "{state:?} {place:?}");
+                seen += 1;
+            }
+            assert!(seen >= 16, "{state:?} {seen}");
+            let head = c.joint_px(Joint::HeadTop);
+            let hair = head + vec2(c.height_px() * 0.12, 0.0);
+            assert_eq!(place_of(&c, hair).0, TouchZone::Head);
+            let foot = c.joint_px(Joint::LFoot);
+            assert_eq!(tapped(&c, foot), (TouchZone::Foot, true));
+        }
     }
 }

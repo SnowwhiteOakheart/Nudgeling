@@ -26,6 +26,7 @@ use nudgeling_brain::companion::hello::{News, Wants};
 use nudgeling_brain::companion::keepsakes;
 use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::needs::{IdleAction, Lounge, Temperament};
+use nudgeling_brain::companion::parts;
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::progress::{First, Skill};
 use nudgeling_brain::companion::recurrence::Habit;
@@ -79,11 +80,11 @@ use crate::weather::{Stir, Weather};
 /// Shared handle to the companion's state.
 pub type SharedCompanion = Arc<Mutex<Companion>>;
 
-/// Key of the stored state in the memory's fact table.
 /// Two remarks about moves on the board are so far apart.
 const BOARD_REMARK_EVERY: Duration = Duration::from_secs(7);
 /// How often it finds words of its own for a special moment with the cards.
 const OWN_WORDS: f32 = 0.6;
+/// Key of the stored state in the memory's fact table.
 const STATE_KEY: &str = "companion_state";
 const TICK: Duration = Duration::from_secs(1);
 /// Input at most this long ago counts as "the user is active".
@@ -2230,8 +2231,9 @@ impl Life {
     }
 
     /// The user petted or poked the avatar.
-    pub fn touched(&self, touch: TouchKind, zone: TouchZone) {
-        let petted = touch != TouchKind::Tap || zone == TouchZone::Head;
+    /// `is_left`: on its own left side.
+    pub fn touched(&self, touch: TouchKind, zone: TouchZone, is_left: bool) {
+        let petted = parts::is_kind(touch, zone);
         let mood = self.lock_mood().snapshot().label;
         let sleepy = mood == MoodLabel::Sleepy;
         let spot = self.lock_stage().spot();
@@ -2245,21 +2247,25 @@ impl Life {
                 let is_shy = reaction.stimulus == Some(Stimulus::Startled);
                 (reaction, is_shy)
             } else {
-                let asks = (zone == TouchZone::Shoulder && !petted && !sleepy)
+                let asks_there = matches!(zone, TouchZone::Shoulder | TouchZone::Arm);
+                let asks = (asks_there && !petted && !sleepy)
                     .then(|| companion.tapped(now))
                     .flatten();
                 let reaction = asks.unwrap_or_else(|| {
                     let usual = companion.touched(now, petted, sleepy, spot);
-                    match (touch, zone) {
-                        (TouchKind::Caress, _) => companion.caressed(usual),
-                        (TouchKind::Tap, TouchZone::Side) => companion.side_poked(usual),
-                        _ => usual,
+                    if touch == TouchKind::Caress {
+                        companion.caressed(usual)
+                    } else {
+                        companion.touched_at(now, (touch, zone, is_left), usual)
                     }
                 });
                 let is_petted = reaction.stimulus == Some(Stimulus::Petted);
                 (companion.take_granted().unwrap_or(reaction), is_petted)
             }
         };
+        if blushes && parts::is_ticklish(zone) && reaction.line.is_none() {
+            self.makes(Noise::Giggle);
+        }
         self.react(reaction);
         if blushes && !self.is_hidden() {
             self.hub.send(BLUSH);
@@ -3741,7 +3747,7 @@ mod tests {
     async fn state_survives_a_restart() {
         let memory = memory();
         let first = life(Arc::new(MockDesktop::new()), Arc::clone(&memory));
-        first.touched(TouchKind::Tap, TouchZone::Head);
+        first.touched(TouchKind::Tap, TouchZone::Head, false);
         lock(first.companion())
             .add_alarm(AlarmWish::in_minutes(5), "Tee", &ZonedDateTime::now())
             .expect("alarm");
@@ -3947,7 +3953,7 @@ mod tests {
         assert!(!life.nudge_a_window(later));
 
         // Being touched counts as attention.
-        life.touched(TouchKind::Tap, TouchZone::Head);
+        life.touched(TouchKind::Tap, TouchZone::Head, false);
         assert_eq!(life.may_nudge(), Err(Gate::NotLonely));
     }
 
@@ -4305,7 +4311,7 @@ mod tests {
         assert!(life.sleep_or_wake(now, true, Some(Duration::ZERO)));
         assert_eq!(life.pastimes.doing(), Some(Activity::Sleep));
         assert!(life.sleep_or_wake(now, true, Some(Duration::ZERO)));
-        life.touched(TouchKind::Tap, TouchZone::Body);
+        life.touched(TouchKind::Tap, TouchZone::Body, false);
         assert_eq!(life.pastimes.doing(), None);
         assert!(!lock(life.companion()).is_asleep());
     }

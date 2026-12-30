@@ -27,6 +27,7 @@ pub mod lines;
 pub mod lives;
 pub mod needs;
 pub mod open_topics;
+pub mod parts;
 pub mod pastimes;
 pub mod play;
 pub mod presence;
@@ -278,6 +279,7 @@ pub struct Companion {
     temperament: Temperament,
     presence: Presence,
     touch: TouchMemory,
+    last_touch: Option<parts::LastTouch>,
     will: Will,
     rng: XorShift,
     speaker: Speaker,
@@ -345,6 +347,7 @@ impl Companion {
             temperament,
             presence: Presence::new(now.ms),
             touch: TouchMemory::default(),
+            last_touch: None,
             will: Will::default(),
             rng: XorShift::new(seed),
             met: false,
@@ -1528,6 +1531,10 @@ impl Companion {
         if let Some(snacks) = needs::snacks_note(&self.state.snacks, at, language) {
             note.push(' ');
             note.push_str(&snacks);
+        }
+        if let Some(touch) = self.touch_note(at, language) {
+            note.push(' ');
+            note.push_str(&touch);
         }
         if let Some(wish) = self.wish(at) {
             let label = if german {

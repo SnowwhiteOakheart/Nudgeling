@@ -3104,6 +3104,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ragdoll_falls,
                 nudges_windows,
                 follows_windows,
+                shoved_in_front,
                 lively,
                 microphone,
                 remembers_talks,
@@ -3152,6 +3153,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
                     s.nudges_windows = nudges_windows.unwrap_or(s.nudges_windows);
                     s.follows_windows = follows_windows.unwrap_or(s.follows_windows);
+                    s.shoved_in_front = shoved_in_front.unwrap_or(s.shoved_in_front);
                     s.lively = lively.unwrap_or(s.lively);
                     s.microphone = microphone.unwrap_or(s.microphone);
                     s.remembers_talks = remembers_talks.unwrap_or(s.remembers_talks);
@@ -3348,7 +3350,11 @@ async fn stage_event_loop(ctx: Ctx) {
                     tracing::warn!(%err, on, "clicks of the overlay not switched");
                 }
             }
-            StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
+            StageToDaemon::AvatarTouched {
+                touch,
+                zone,
+                is_left,
+            } => ctx.life.touched(touch, zone, is_left),
             StageToDaemon::FoodOffered { food } => ctx.life.offered(food),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::SeatShaken { how } => ctx.life.shaken(how),

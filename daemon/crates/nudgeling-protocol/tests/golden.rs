@@ -419,6 +419,7 @@ fn stage_settings() {
             ragdoll_falls: true,
             nudges_windows: false,
             follows_windows: false,
+            shoved_in_front: true,
             lively: true,
             microphone: true,
             remembers_talks: true,
@@ -463,7 +464,7 @@ fn stage_settings() {
             figure_voice: Some(FigureVoice::OnoAnna),
         },
         json!({
-            "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "follows_windows": false, "lively": true,
+            "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "follows_windows": false, "shoved_in_front": true, "lively": true,
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
             "volume": 80, "pace": 90, "foley": true, "foley_volume": 60, "noises": true, "noises_volume": 70, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
@@ -481,6 +482,7 @@ fn stage_settings() {
             ragdoll_falls: None,
             nudges_windows: None,
             follows_windows: Some(true),
+            shoved_in_front: Some(false),
             lively: None,
             microphone: Some(false),
             remembers_talks: None,
@@ -521,7 +523,7 @@ fn stage_settings() {
             figure_voice: Some(FigureVoice::Ryan),
         },
         json!({
-            "type": "change_settings", "follows_windows": true, "microphone": false, "quiet_hours": {"from": 0, "to": 0},
+            "type": "change_settings", "follows_windows": true, "shoved_in_front": false, "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "noises": false, "noises_volume": 20, "mischief": true, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "strict_needs": true,
             "notices_typing": false, "remembers_titles": true, "kept_talk_days": 7, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true, "full_access": true,
@@ -1579,6 +1581,8 @@ fn play_gesture_and_bubble() {
         (Gesture::TouchToes, "touch_toes"),
         (Gesture::WiggleFingers, "wiggle_fingers"),
         (Gesture::Kick, "kick"),
+        (Gesture::PullLeftFoot, "pull_left_foot"),
+        (Gesture::PullRightFoot, "pull_right_foot"),
         (Gesture::Pirouette, "pirouette"),
         (Gesture::Backflip, "backflip"),
         (Gesture::Frontflip, "frontflip"),
@@ -2071,7 +2075,11 @@ fn avatar_touched_and_carried() {
         (TouchKind::Stroke, TouchZone::Private, "stroke", "private"),
     ] {
         assert_stage(
-            &StageToDaemon::AvatarTouched { touch, zone },
+            &StageToDaemon::AvatarTouched {
+                touch,
+                zone,
+                is_left: false,
+            },
             json!({"type": "avatar_touched", "touch": t, "zone": z}),
         );
     }
@@ -2268,8 +2276,34 @@ fn playing_without_a_menu() {
         (TouchKind::Caress, TouchZone::Head, ("caress", "head")),
     ] {
         assert_stage(
-            &StageToDaemon::AvatarTouched { touch, zone },
+            &StageToDaemon::AvatarTouched {
+                touch,
+                zone,
+                is_left: false,
+            },
             json!({"type": "avatar_touched", "touch": names.0, "zone": names.1}),
+        );
+    }
+    for (zone, name) in [
+        (TouchZone::Nose, "nose"),
+        (TouchZone::Cheek, "cheek"),
+        (TouchZone::Ear, "ear"),
+        (TouchZone::Neck, "neck"),
+        (TouchZone::Arm, "arm"),
+        (TouchZone::Hand, "hand"),
+        (TouchZone::Belly, "belly"),
+        (TouchZone::Back, "back"),
+        (TouchZone::Leg, "leg"),
+        (TouchZone::Knee, "knee"),
+        (TouchZone::Foot, "foot"),
+    ] {
+        assert_stage(
+            &StageToDaemon::AvatarTouched {
+                touch: TouchKind::Stroke,
+                zone,
+                is_left: true,
+            },
+            json!({"type": "avatar_touched", "touch": "stroke", "zone": name, "is_left": true}),
         );
     }
 }

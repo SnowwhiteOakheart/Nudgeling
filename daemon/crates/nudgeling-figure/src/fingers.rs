@@ -106,7 +106,7 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
     match gesture {
         G::Wave | G::Stretch | G::Flinch | G::Bow | G::Paper | G::Clap | G::Shrug => Some(OPEN),
         _ if gesture.is_on_one_leg() => Some(OPEN),
-        G::Pirouette | G::CoverEyes => Some(OPEN),
+        G::Pirouette | G::CoverEyes | G::PullLeftFoot | G::PullRightFoot => Some(OPEN),
         G::Fan => Some(FIST),
         G::Shelter if gesture.umbrella(t) > 0.4 => Some(if is_left { OPEN } else { FIST }),
         G::Shelter | G::PushUps | G::TouchToes => Some(FLAT),

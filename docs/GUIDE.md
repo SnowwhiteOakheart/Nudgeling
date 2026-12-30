@@ -31,11 +31,15 @@ Uninstalling from Windows leaves your memories, settings and figures in place. Y
 **Pet it** by wiggling the pointer over it or clicking its head. Over it the pointer is a hand. It has private places too: stroke it there and it is embarrassed,
 says no and may gently push your pointer aside. Annoyed, it flings it to the edge of the screen.
 A tap on the shoulder makes it turn to you, a poke in the side tickles, slow strokes over its head calm it.
+It feels where you touch it, with a click or with strokes, and has its own answer for nose, cheeks, ears, neck, shoulders, arms, hands,
+belly, back, legs, knees and feet. Its feet are the most ticklish: it giggles and pulls the foot away. Go on and on, and it has had enough.
 **Play with it** without any menu: shake the window it sits on, wave the pointer in front of its nose, or click a free spot of the
 desktop, and it comes to look. A click on the title bar of a window brings it up there.
 It sits, lies and leans on your windows by itself, or when you ask. Pull the one away it leans on, and it
 stumbles or, after a hard jerk, falls over. Drag a window past it, and now and then it runs after it and hops on. Push two windows
 together with it in between, and it gets squashed until there is room again.
+With **Settings → Behavior → Windows push it aside** (off at first) a window you drag into it pushes it along, also while it stands in front
+of your windows. Behind them it always works like that, as long as **Join in when you drag windows** is on.
 **Carry it** by dragging: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. In its bed, on its sofa or in its armchair it stays where it is comfortable:
 dragging then pushes it to the left or right with its furniture, and it goes on with what it does. **Right-click** it (or click it with

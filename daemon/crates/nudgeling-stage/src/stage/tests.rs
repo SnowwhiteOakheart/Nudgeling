@@ -75,6 +75,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         ragdoll_falls: false,
         nudges_windows: true,
         follows_windows: true,
+        shoved_in_front: false,
         lively: true,
         microphone: false,
         remembers_talks: false,
@@ -1329,6 +1330,7 @@ fn pushes_the_pointer_off_a_private_place() {
     let stroke = StageToDaemon::AvatarTouched {
         touch: TouchKind::Stroke,
         zone: TouchZone::Private,
+        is_left: false,
     };
     assert!(stage.take_outgoing().contains(&stroke));
     assert!(

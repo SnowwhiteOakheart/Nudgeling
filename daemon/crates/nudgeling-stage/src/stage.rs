@@ -591,7 +591,8 @@ impl Stage {
                     && !self.corner.is_playing()
                     && !is_showing
                     && let Some(zone) = self.touch.hover(c, at, self.time, &mut self.outgoing)
-                    && zone != TouchZone::Private
+                    // No hearts for these.
+                    && !matches!(zone, TouchZone::Private | TouchZone::Leg | TouchZone::Foot)
                 {
                     self.commands
                         .extend(self.emotes.petted(c.space.to_local(at)));

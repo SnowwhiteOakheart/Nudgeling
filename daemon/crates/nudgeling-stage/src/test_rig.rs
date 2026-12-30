@@ -22,6 +22,8 @@ pub struct Seen {
     pub shoes: Option<Vec3>,
     pub position: Vec3,
     pub state: BodyState,
+    /// How often that changed.
+    pub states: usize,
     pub airborne: bool,
     pub facing: f32,
     pub crouch: f32,
@@ -109,7 +111,9 @@ impl Rig for TestRig {
     }
     fn set_effort(&mut self, _: f32, _: f32) {}
     fn set_body_state(&mut self, state: BodyState) {
-        self.seen.borrow_mut().state = state;
+        let mut seen = self.seen.borrow_mut();
+        seen.states += usize::from(seen.state != state);
+        seen.state = state;
     }
     fn set_walk_speed(&mut self, meters_per_s: f32) {
         self.seen.borrow_mut().walk_speed = meters_per_s;

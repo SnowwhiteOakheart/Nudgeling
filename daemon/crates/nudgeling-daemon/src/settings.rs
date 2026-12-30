@@ -30,6 +30,9 @@ pub struct Settings {
     pub nudges_windows: bool,
     /// It runs after windows the user drags, and is caught between two.
     pub follows_windows: bool,
+    /// A window the user drags against it shoves it aside in front of the
+    /// windows as well, not only behind them.
+    pub shoved_in_front: bool,
     /// It comes closer, watches and jumps about by itself.
     pub lively: bool,
     /// The microphone may listen (if `voice.toml` has one at all).
@@ -193,6 +196,7 @@ impl Default for Settings {
             ragdoll_falls: false,
             nudges_windows: false,
             follows_windows: true,
+            shoved_in_front: false,
             lively: true,
             microphone: true,
             remembers_talks: true,
@@ -441,6 +445,7 @@ impl Settings {
             ragdoll_falls: self.ragdoll_falls,
             nudges_windows: self.nudges_windows,
             follows_windows: self.follows_windows,
+            shoved_in_front: self.shoved_in_front,
             lively: self.lively,
             microphone: self.microphone,
             remembers_talks: self.remembers_talks,
@@ -557,6 +562,7 @@ mod tests {
             ragdoll_falls: true,
             nudges_windows: true,
             follows_windows: false,
+            shoved_in_front: true,
             lively: false,
             microphone: false,
             remembers_talks: false,

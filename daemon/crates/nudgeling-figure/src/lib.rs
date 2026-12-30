@@ -34,6 +34,7 @@ pub mod model;
 pub mod mood;
 mod moves;
 mod pajamas;
+pub mod parts;
 mod passing;
 pub mod placeholder;
 pub mod ragdoll;

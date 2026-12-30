@@ -16,7 +16,11 @@ shape = "wide"
 
 [film.short-windows]
 shape = "tall"
-parts = ["hook-windows", "push", "ride", "squeeze", "land", "rope", "cta"]
+parts = ["hook-windows", "push", "shoved", "ride", "squeeze", "land", "rope", "cta"]
+
+[film.short-dance]
+shape = "tall"
+parts = ["hook-dance", "dance", "near", "tickle", "feed", "cta"]
 
 [film.short-friend]
 shape = "tall"
@@ -52,11 +56,11 @@ en = ["Not in a browser tab. Right here, between your windows.", "Come on, I'll 
 de = ["Nicht in einem Browser-Tab, sondern genau hier, zwischen deinen Fenstern.", "Komm, ich zeige dir alles, was ich kann!"]
 do = [[0.4, "face", "smirk"], [3.6, "gesture", "cheer"]]
 
-# ---------------------------------------------------------------- Windows
+# ---------------------------------------------------------------- The best first
 
 [[part]]
 name = "push"
-chapter = "On your windows"
+chapter = "Where the fun begins"
 title = "Moves your windows"
 windows = [["photos", 820, 690, 620, 330]]
 stand = 560
@@ -77,20 +81,21 @@ de = ["Natürlich nur, wenn du mich lässt."]
 do = [[0.2, "look", "user"], [0.4, "face", "smirk"]]
 
 [[part]]
-name = "sit"
-title = "Sits on your title bars"
-windows = [["notes", 660, 640, 640, 300]]
-stand = 600
-mouse = [1240, 420]
-camera = [960, 620, 1.3]
-settle = 1
-after = 1.4
-do = [[0.1, "click", 960, 658, 0.6], [0.8, "sit", 1, 150]]
+name = "shoved"
+title = "Gives way to your windows"
+windows = [["photos", 1240, 690, 620, 330]]
+stand = 960
+mouse = [1440, 708]
+camera = [1060, 640, 1.2]
+tall = [1060, 640, 1.0]
+settle = 1.5
+after = 0.9
+do = [[0.4, "press"], [0.5, "shoved", 1], [0.5, "drag", 1, -620, 0, 3.8], [0.6, "camera", 860, 640, 1.2, 3.6], [0.6, "tall", 760, 640, 1.0, 3.6], [1.0, "face", "surprised", 0.9], [2.4, "face", "strain", 0.7], [4.6, "free"], [4.7, "release"]]
 [[part.line]]
 how = "playful, lively"
-en = ["Click a title bar, and I hop right up.", "Best seat in the house!"]
-de = ["Klick auf eine Titelleiste und schon hüpfe ich hinauf.", "Der beste Platz im ganzen Haus!"]
-do = [[3.2, "face", "happy"]]
+en = ["Now it's your turn. Push a window against me,", "and I step aside. On my own two feet!"]
+de = ["Jetzt du: Schieb ein Fenster gegen mich", "und ich gehe zur Seite. Auf meinen eigenen Füßen!"]
+do = [[3.6, "face", "smirk", 0.9]]
 
 [[part]]
 name = "ride"
@@ -111,350 +116,6 @@ de = ["Zieh das Fenster und ich fahre mit!", "Huiii! Schneller!"]
 do = [[0.2, "face", "happy", 1.0]]
 
 [[part]]
-name = "follow"
-title = "Runs after a window"
-windows = [["photos", 1140, 740, 480, 240]]
-stand = 1500
-mouse = [1300, 758]
-camera = [960, 640, 1.1]
-settle = 1.5
-after = 2.6
-do = [[0.3, "press"], [0.4, "drag", 1, -760, 0, 2.2], [0.9, "follow", 1], [2.7, "release"], [2.9, "sit", 1, 240]]
-[[part.line]]
-how = "excited, energetic"
-en = ["Drag one past me, and I may run after it.", "Wait, I'm coming too!"]
-de = ["Zieh eins an mir vorbei und vielleicht laufe ich hinterher.", "Warte, ich komme mit!"]
-
-[[part]]
-name = "land"
-title = "Lands on the next window"
-windows = [["notes", 640, 880, 700, 150], ["photos", 720, 620, 560, 300]]
-stand = 1000
-mouse = [1450, 760]
-camera = [960, 640, 1.3]
-tall = [1000, 640, 1.15]
-before = [[0.2, "sit", 2, 280]]
-settle = 9
-after = 0.7
-do = [[0.3, "click", 1258, 639, 1.4], [1.95, "close", 2], [1.95, "gone", 2], [1.97, "sit", 1, 360], [2.0, "face", "surprised", 1.0]]
-[[part.line]]
-en = ["Close my window,"]
-de = ["Schließ mein Fenster"]
-[[part.line]]
-wait = 0.5
-how = "surprised, a little offended, playful"
-en = ["and I land on the next one!", "Hey! Somebody was sitting there!"]
-de = ["und ich lande auf dem nächsten!", "He! Da saß jemand!"]
-
-[[part]]
-name = "stumble"
-title = "Loses her balance"
-windows = [["mail", 1000, 560, 460, 380]]
-stand = 780
-mouse = [1200, 578]
-camera = [960, 640, 1.3]
-before = [[0.2, "lean", 1, "right"]]
-settle = 8
-after = 0.6
-do = [[2.6, "press"], [2.7, "drag", 1, 260, 0, 0.8], [2.85, "gone", 1, "stumbles"], [2.85, "face", "surprised", 1.0], [3.8, "release"]]
-[[part.line]]
-en = ["I lean on your windows, too.", "But please don't pull them aw... whoa!"]
-de = ["Ich lehne mich auch an deine Fenster.", "Aber zieh sie bitte nicht w... huch!"]
-[[part.line]]
-how = "relieved, lively"
-wait = 0.8
-en = ["Oh wow, that was close!"]
-de = ["Puh. Das war knapp!"]
-do = [[0.1, "face", "relaxed"]]
-
-[[part]]
-name = "squeeze"
-title = "Pushes back"
-windows = [["notes", 440, 560, 440, 380], ["mail", 1240, 560, 460, 380]]
-stand = 1010
-mouse = [1420, 578]
-camera = [1000, 640, 1.3]
-tall = [1010, 640, 1.15]
-settle = 1.5
-after = 0.9
-do = [[0.2, "between", 1, 2], [0.3, "press"], [0.4, "drag", 2, -245, 0, 1.6], [2.3, "face", "strain", 1.0], [3.4, "drag", 2, 40, 0, 0.3], [3.8, "drag", 2, -50, 0, 0.3], [4.9, "drag", 2, 330, 0, 0.6], [5.0, "face", "surprised", 1.0], [5.6, "release"]]
-[[part.line]]
-how = "playful, with effort"
-en = ["Two windows, and me in between?", "Hey! I'm pushing back!"]
-de = ["Zwei Fenster und ich dazwischen?", "He! Ich drücke zurück!"]
-
-[[part]]
-name = "behind"
-title = "Makes room"
-windows = [["browser", 60, 500, 640, 440]]
-stand = 960
-mouse = [400, 518]
-camera = [960, 640, 1.15]
-settle = 1.5
-after = 0.8
-do = [[0.1, "behind"], [0.2, "tell", { type = "shortcuts", is_behind = true }], [1.6, "press"], [1.7, "shoved", 1], [1.7, "drag", 1, 560, 0, 3.0], [5.0, "release"]]
-[[part.line]]
-en = ["Am I in the way? Send me behind your windows.", "Then they just nudge me aside. Gently, please!"]
-de = ["Bin ich im Weg? Schick mich hinter deine Fenster.", "Dann schieben sie mich einfach zur Seite. Aber sanft, bitte!"]
-
-[[part]]
-name = "rope"
-title = "Climbs down on a rope"
-windows = [["browser", 560, 480, 720, 460]]
-stand = 900
-camera = [1040, 580, 1.1]
-before = [[0.2, "sit", 1, 560], [8.0, "down", 1, "rope", 560]]
-settle = 12
-after = 3.8
-[[part.line]]
-how = "playful, lively"
-en = ["And how do I get down again?", "With a hook, and a rope. Obviously!"]
-de = ["Und wie komme ich wieder runter?", "Mit Haken und Seil. Ist doch klar!"]
-
-[[part]]
-name = "peek"
-title = "Peeks over the top"
-windows = [["notes", 640, 560, 640, 380]]
-stand = 700
-camera = [960, 600, 1.5]
-before = [[0.2, "peek", 1, 320]]
-settle = 9
-after = 0.8
-[[part.line]]
-how = "playful, a little secretive"
-en = ["Sometimes I hide behind a window,", "and check if you're still working."]
-de = ["Manchmal verstecke ich mich hinter einem Fenster", "und schaue nach, ob du noch arbeitest."]
-
-[[part]]
-name = "corner"
-title = "Looks in from the corner"
-windows = [["code", 560, 260, 760, 480]]
-stand = 960
-camera = [960, 540, 1.0]
-before = [[0.2, "tell", { type = "peek_from_corner" }]]
-settle = 1.2
-after = 0.9
-[[part.line]]
-how = "playful, a little secretive"
-wait = 1.2
-en = ["And sometimes, only my head looks in.", "Peekaboo!"]
-de = ["Und manchmal schaut nur mein Kopf herein.", "Kuckuck!"]
-
-# ---------------------------------------------------------------- Together
-
-[[part]]
-name = "wheel"
-chapter = "Together"
-title = "Everything in one wheel"
-stand = 960
-mouse = [1240, 560]
-camera = [960, 700, 1.35]
-settle = 1.5
-after = 0.8
-do = [[0.2, "right_click", "head", 0.8], [2.4, "mouse", 1100, 800, 1.0], [3.8, "mouse", 960, 640, 0.9]]
-[[part.line]]
-en = ["Click me with the right button, and a wheel opens.", "It holds everything we can do together."]
-de = ["Klick mich mit der rechten Maustaste an und ein Rad geht auf.", "Darin ist alles, was wir zusammen machen können."]
-
-[[part]]
-name = "pet"
-title = "Enjoys a head pat"
-stand = 960
-mouse = [1180, 600]
-camera = [960, 760, 1.7]
-settle = 1.2
-after = 0.8
-do = [[0.2, "mouse", "head", 0.6], [0.9, "mouse", 925, 650, 0.35], [1.3, "mouse", 995, 650, 0.35], [1.7, "mouse", 925, 650, 0.35], [2.1, "mouse", 995, 650, 0.35], [2.5, "mouse", 925, 650, 0.35], [2.9, "mouse", 995, 650, 0.35], [3.3, "mouse", 930, 650, 0.4], [3.8, "mouse", 990, 650, 0.4]]
-[[part.line]]
-how = "happy, warm"
-wait = 0.7
-en = ["Mmm, a head pat. That feels nice.", "Please don't stop!"]
-de = ["Mmh, Kopfkraulen. Das tut gut.", "Bitte nicht aufhören!"]
-do = [[0.0, "face", "relaxed", 1.0]]
-
-[[part]]
-name = "pointer"
-title = "Catches your pointer"
-stand = 960
-mouse = [1200, 620]
-camera = [960, 740, 1.45]
-settle = 1.2
-after = 0.9
-do = [[0.1, "tell", { type = "chase_pointer", seconds = 8, swats = true }], [0.3, "mouse", 1080, 700, 0.5], [0.9, "mouse", 1160, 640, 0.4], [1.4, "mouse", 1060, 720, 0.4], [1.9, "mouse", 1150, 660, 0.4], [2.5, "mouse", 820, 640, 0.7], [3.4, "mouse", 780, 720, 0.4], [3.9, "mouse", 850, 650, 0.5]]
-[[part.line]]
-how = "playful, lively"
-en = ["Wiggle your pointer in front of me,", "and I try to catch it. Got you!"]
-de = ["Wackel mit dem Mauszeiger vor mir herum", "und ich versuche ihn zu fangen. Hab dich!"]
-
-[[part]]
-name = "feed"
-title = "Loves snacks"
-stand = 960
-camera = [960, 700, 2.0]
-settle = 1.2
-after = 1.6
-do = [[0.2, "food", "cake"]]
-[[part.line]]
-how = "excited, happy"
-en = ["Cake? For me?"]
-de = ["Kuchen? Für mich?"]
-do = [[0.1, "face", "surprised"]]
-[[part.line]]
-wait = 1.0
-how = "cheerful, friendly"
-en = ["I also take apples, onigiri, and tea.", "Just so you know."]
-do = [[0.7, "food", "apple"], [3.2, "food", "tea"]]
-de = ["Ich nehme auch Äpfel, Onigiri und Tee.", "Nur damit du es weißt."]
-
-[[part]]
-name = "hands"
-title = "Rock, paper, scissors"
-stand = 960
-camera = [960, 740, 1.5]
-before = [[0.2, "tell", { type = "play_hands" }]]
-settle = 2
-after = 0.6
-do = [[1.7, "tell", { type = "hand_round", user = "paper", buddy = "scissors", count = ["Rock", "Paper", "Scissors!"], wins = [0, 1], is_last = false }]]
-[[part.line]]
-how = "playful, lively"
-en = ["How about rock, paper, scissors?"]
-de = ["Wie wäre es mit Schere, Stein, Papier?"]
-[[part.line]]
-wait = 1.4
-how = "triumphant, playful"
-en = ["Ha! I win. And I never cheat. Promise!"]
-de = ["Ha! Gewonnen. Und ich schummle nie. Versprochen!"]
-do = [[0.1, "face", "smirk", 1.0]]
-
-[[part]]
-name = "games"
-title = "Many more games"
-stand = 820
-mouse = [1300, 500]
-camera = [1010, 700, 1.4]
-before = [[0.2, "page", "Four"]]
-settle = 1.5
-after = 0.9
-do = [[0.1, "click", 553, 690, 0.7], [2.4, "click", 595, 690, 0.4], [4.4, "click", 510, 690, 0.5]]
-[[part.line]]
-en = ["We can play four in a row, tic-tac-toe,", "hide and seek, catch, or guess a number."]
-de = ["Wir können Vier gewinnt spielen, Tic-Tac-Toe,", "Verstecken, Fangen oder Zahlenraten."]
-
-[[part]]
-name = "cards"
-title = "Plays cards with you"
-stand = 960
-mouse = [1500, 980]
-camera = [1060, 760, 1.5]
-tall = [1082, 760, 1.12]
-before = [[0.1, "start", "cards"], [0.2, "tell", { type = "card_table", table = { game = "mau_mau", seats = [{ who = "host", cards = 4 }, { who = "user", cards = 4 }], turn = "user", top = { kind = "suited", suit = "hearts", rank = "nine" }, stock = 20, step = 1, last = { by = "host", act = { kind = "deals" } }, round = 1, rounds = 1, is_over = false, hand = { cards = [{ card = { kind = "suited", suit = "hearts", rank = "seven" }, fits = true }, { card = { kind = "suited", suit = "clubs", rank = "ten" }, fits = false }, { card = { kind = "suited", suit = "diamonds", rank = "ace" }, fits = false }, { card = { kind = "suited", suit = "spades", rank = "queen" }, fits = false }], may_draw = 1, may_pass = false, may_hit = false } } }]]
-settle = 5
-after = 1.0
-do = [[1.2, "click", 1220, 945, 0.9], [2.25, "tell", { type = "card_table", table = { game = "mau_mau", seats = [{ who = "host", cards = 4 }, { who = "user", cards = 3 }], turn = "host", top = { kind = "suited", suit = "hearts", rank = "seven" }, stock = 20, step = 2, last = { by = "user", act = { kind = "plays", card = { kind = "suited", suit = "hearts", rank = "seven" } } }, round = 1, rounds = 1, is_over = false, hand = { cards = [{ card = { kind = "suited", suit = "clubs", rank = "ten" }, fits = false }, { card = { kind = "suited", suit = "diamonds", rank = "ace" }, fits = false }, { card = { kind = "suited", suit = "spades", rank = "queen" }, fits = false }], may_draw = 1, may_pass = false, may_hit = false } } }]]
-[[part.line]]
-how = "cheerful, playful"
-en = ["Let's play cards! You go first."]
-de = ["Lass uns Karten spielen! Du fängst an."]
-[[part.line]]
-wait = 1.0
-how = "outraged, playful"
-en = ["A seven? Now I have to draw two!", "And I thought we were friends."]
-de = ["Eine Sieben? Jetzt muss ich zwei ziehen!", "Und ich dachte, wir wären Freunde."]
-do = [[0.0, "face", "surprised", 1.0], [1.0, "tell", { type = "card_table", table = { game = "mau_mau", seats = [{ who = "host", cards = 6 }, { who = "user", cards = 3 }], turn = "user", top = { kind = "suited", suit = "hearts", rank = "seven" }, stock = 18, step = 3, last = { by = "host", act = { kind = "draws", count = 2 } }, round = 1, rounds = 1, is_over = false, hand = { cards = [{ card = { kind = "suited", suit = "clubs", rank = "ten" }, fits = false }, { card = { kind = "suited", suit = "diamonds", rank = "ace" }, fits = false }, { card = { kind = "suited", suit = "spades", rank = "queen" }, fits = false }], may_draw = 1, may_pass = false, may_hit = false } } }], [2.4, "face", "smirk", 1.0]]
-
-[[part]]
-name = "charades"
-title = "Charades"
-stand = 960
-camera = [960, 740, 1.45]
-settle = 1
-after = 0.8
-do = [[0.2, "gesture", "shelter"], [0.2, "tell", { type = "charades", choices = ["Waving", "Hiding from rain", "Push-ups", "Getting a fright"], wrong = [], round = 2, rounds = 5, score = 1 }], [3.4, "gesture", "shelter"]]
-[[part.line]]
-how = "playful, lively"
-en = ["Or charades! I act something out,", "and you guess what it is. Any idea?"]
-de = ["Oder Scharade! Ich spiele dir etwas vor", "und du errätst, was es ist. Eine Idee?"]
-
-[[part]]
-name = "coin"
-title = "Flips coins and rolls dice"
-stand = 960
-camera = [960, 760, 1.5]
-settle = 1
-after = 1.0
-do = [[0.2, "tell", { type = "toss_coin", heads = true }]]
-[[part.line]]
-en = ["Can't decide? I flip a coin for you.", "Heads! There you go."]
-de = ["Kannst du dich nicht entscheiden? Ich werfe eine Münze.", "Kopf! Bitte sehr."]
-
-[[part]]
-name = "firefly"
-title = "Chases fireflies"
-stand = 960
-mouse = [1040, 640]
-camera = [960, 540, 1.0]
-before = [[0.1, "tell", { type = "chase_pointer", seconds = 40, firefly = true }]]
-settle = 0.8
-do = [[0.2, "mouse", 1120, 600, 0.9], [1.2, "mouse", 1010, 560, 0.8], [2.1, "mouse", 860, 600, 0.9], [3.1, "mouse", 780, 660, 0.7]]
-after = 1.6
-[[part.line]]
-how = "excited, energetic"
-en = ["Ooh, a firefly! Wait for me!"]
-de = ["Oh, ein Glühwürmchen! Warte auf mich!"]
-
-[[part]]
-name = "fish"
-title = "Goes fishing"
-windows = [["browser", 520, 560, 760, 380]]
-stand = 800
-camera = [980, 600, 1.4]
-before = [[0.2, "sit", 1, 420], [8.5, "start", "fish"]]
-settle = 14
-after = 1.4
-[[part.line]]
-how = "relaxed, playful"
-en = ["Now and then I go fishing, on your browser."]
-de = ["Ab und zu gehe ich angeln, auf deinem Browser."]
-[[part.line]]
-how = "excited, energetic"
-wait = 0.3
-en = ["Oh! A bite! I'm winding it in!"]
-de = ["Oh! Da beißt was an! Ich hole es ein!"]
-do = [[0.0, "tell", { type = "land_catch", catch = "boot" }], [0.0, "face", "surprised", 0.9]]
-[[part.line]]
-how = "playful, lively"
-wait = 2.6
-en = ["An old boot, again? I need more practice!"]
-de = ["Schon wieder ein alter Stiefel? Ich muss noch üben!"]
-
-[[part]]
-name = "work"
-title = "Works along while you work"
-windows = [["code", 300, 330, 620, 400]]
-stand = 1120
-camera = [900, 680, 1.35]
-tall = [1120, 760, 1.4]
-before = [[0.2, "start", "work"]]
-settle = 5
-after = 0.8
-[[part.line]]
-en = ["When you work, I get out my laptop, and work along."]
-de = ["Wenn du arbeitest, hole ich meinen Laptop raus und arbeite mit."]
-
-[[part]]
-name = "read"
-title = "Reads and drinks tea"
-stand = 960
-camera = [960, 780, 1.7]
-before = [[0.2, "start", "read"]]
-settle = 5
-after = 0.6
-[[part.line]]
-how = "relaxed, calm"
-en = ["Or I read a good book. Shh, it's getting exciting!"]
-de = ["Oder ich lese ein gutes Buch. Pst, es wird gerade spannend!"]
-
-[[part]]
 name = "dance"
 title = "Dances to your music"
 windows = [["music", 300, 640, 460, 230]]
@@ -462,7 +123,7 @@ stand = 1060
 camera = [900, 720, 1.35]
 tall = [1060, 720, 1.15]
 settle = 1
-after = 0.9
+after = 4.5
 do = [[0.0, "gesture", "dance"]]
 [[part.line]]
 how = "excited, energetic"
@@ -470,16 +131,74 @@ en = ["Play some music, and I dance along!", "Just look at those moves!"]
 de = ["Mach Musik an und ich tanze mit!", "Schau dir nur diese Moves an!"]
 
 [[part]]
-name = "weather"
-title = "Knows the weather"
+name = "near"
+title = "Comes really close"
 stand = 960
-camera = [960, 740, 1.5]
-settle = 1
-after = 0.7
-do = [[0.3, "gesture", "shelter"], [4.6, "gesture", "fan"]]
+mouse = [1560, 420]
+camera = [960, 540, 1.0]
+tall = [960, 540, 1.0]
+settle = 1.2
+after = 1.4
+do = [[0.1, "tell", { type = "come_close", on = true }], [4.6, "mouse", 910, 330, 0.7], [5.4, "mouse", 1010, 320, 0.4], [5.9, "mouse", 910, 330, 0.4], [6.4, "mouse", 1010, 320, 0.4], [6.9, "mouse", 910, 330, 0.4], [7.4, "mouse", 1010, 320, 0.4]]
 [[part.line]]
-en = ["Tell me your town, and I know the weather.", "Umbrella for the rain, a fan for the heat."]
-de = ["Sag mir deinen Ort und ich kenne das Wetter.", "Schirm bei Regen, Fächer bei Hitze."]
+wait = 0.9
+how = "warm, a little secretive"
+en = ["Want to talk face to face?", "Then I come really close!"]
+de = ["Willst du mir beim Reden in die Augen sehen?", "Dann komme ich ganz nah!"]
+do = [[1.2, "face", "happy", 0.9]]
+[[part.line]]
+wait = 0.8
+how = "happy, warm"
+en = ["Oh, and head pats work up here, too."]
+de = ["Oh, und Kopfkraulen geht hier auch."]
+do = [[0.2, "face", "relaxed", 1.0]]
+
+[[part]]
+name = "tickle"
+title = "Knows where you touch her"
+stand = 960
+mouse = [1240, 860]
+camera = [960, 760, 1.55]
+tall = [960, 740, 1.3]
+settle = 1.2
+after = 0.7
+do = [[0.6, "mouse", 975, 1022, 0.7], [1.3, "mouse", 1000, 1022, 0.18], [1.5, "mouse", 975, 1022, 0.18], [1.7, "mouse", 1000, 1022, 0.18], [1.9, "mouse", 975, 1022, 0.18], [2.0, "gesture", "pull_left_foot"], [2.0, "face", "happy", 1.0], [2.2, "mouse", 1000, 1022, 0.18], [2.6, "mouse", 1240, 860, 0.8]]
+[[part.line]]
+wait = 1.7
+how = "giggling, very ticklish, laughing"
+en = ["Hehehe! Not my feet, I'm so ticklish there!"]
+de = ["Hihihi! Nicht die Füße, da bin ich so kitzlig!"]
+[[part.line]]
+wait = 0.3
+how = "playful, amused"
+en = ["I always know where you touch me."]
+de = ["Ich merke immer, wo du mich berührst."]
+do = [[0.0, "face", "smirk", 0.9], [0.4, "gesture", "touch_nose"]]
+
+[[part]]
+name = "feed"
+title = "Eats bite by bite"
+stand = 960
+camera = [960, 738, 2.9]
+tall = [960, 755, 2.4]
+settle = 1.2
+after = 0.5
+do = [[1.3, "food", "cake"]]
+[[part.line]]
+how = "excited, happy"
+en = ["Cake? For me?"]
+de = ["Kuchen? Für mich?"]
+do = [[0.1, "face", "surprised"]]
+[[part.line]]
+wait = 2.4
+how = "delighted, happy"
+en = ["Mmm! So good!"]
+de = ["Mmh! So lecker!"]
+[[part.line]]
+wait = 1.9
+how = "cheerful, friendly"
+en = ["I take apples, onigiri, and tea, too."]
+de = ["Ich nehme auch Äpfel, Onigiri und Tee."]
 
 # ---------------------------------------------------------------- Visitors
 
@@ -784,6 +503,378 @@ do = [[0.8, "tell", { type = "ask_confirmation", id = 1, text = "May I look at t
 en = ["Ask me about a window, a picture, or a file.", "I look at it, but I ask you first."]
 de = ["Frag mich nach einem Fenster, einem Bild oder einer Datei.", "Ich sehe es mir an, aber vorher frage ich dich."]
 
+# ---------------------------------------------------------------- Windows
+
+[[part]]
+name = "sit"
+chapter = "On your windows"
+title = "Sits on your title bars"
+windows = [["notes", 660, 640, 640, 300]]
+stand = 600
+mouse = [1240, 420]
+camera = [960, 620, 1.3]
+settle = 1
+after = 1.4
+do = [[0.1, "click", 960, 658, 0.6], [0.8, "sit", 1, 150]]
+[[part.line]]
+how = "playful, lively"
+en = ["Click a title bar, and I hop right up.", "Best seat in the house!"]
+de = ["Klick auf eine Titelleiste und schon hüpfe ich hinauf.", "Der beste Platz im ganzen Haus!"]
+do = [[3.2, "face", "happy"]]
+
+[[part]]
+name = "follow"
+title = "Runs after a window"
+windows = [["photos", 1140, 740, 480, 240]]
+stand = 1500
+mouse = [1300, 758]
+camera = [960, 640, 1.1]
+settle = 1.5
+after = 2.6
+do = [[0.3, "press"], [0.4, "drag", 1, -760, 0, 2.2], [0.9, "follow", 1], [2.7, "release"], [2.9, "sit", 1, 240]]
+[[part.line]]
+how = "excited, energetic"
+en = ["Drag one past me, and I may run after it.", "Wait, I'm coming too!"]
+de = ["Zieh eins an mir vorbei und vielleicht laufe ich hinterher.", "Warte, ich komme mit!"]
+
+[[part]]
+name = "land"
+title = "Lands on the next window"
+windows = [["notes", 640, 880, 700, 150], ["photos", 720, 620, 560, 300]]
+stand = 1000
+mouse = [1450, 760]
+camera = [960, 640, 1.3]
+tall = [1000, 640, 1.15]
+before = [[0.2, "sit", 2, 280]]
+settle = 9
+after = 0.7
+do = [[0.3, "click", 1258, 639, 1.4], [1.95, "close", 2], [1.95, "gone", 2], [1.97, "sit", 1, 360], [2.0, "face", "surprised", 1.0]]
+[[part.line]]
+en = ["Close my window,"]
+de = ["Schließ mein Fenster"]
+[[part.line]]
+wait = 0.5
+how = "surprised, a little offended, playful"
+en = ["and I land on the next one!", "Hey! Somebody was sitting there!"]
+de = ["und ich lande auf dem nächsten!", "He! Da saß jemand!"]
+
+[[part]]
+name = "stumble"
+title = "Loses her balance"
+windows = [["mail", 1000, 560, 460, 380]]
+stand = 780
+mouse = [1200, 578]
+camera = [960, 640, 1.3]
+before = [[0.2, "lean", 1, "right"]]
+settle = 8
+after = 0.6
+do = [[2.6, "press"], [2.7, "drag", 1, 260, 0, 0.8], [2.85, "gone", 1, "stumbles"], [2.85, "face", "surprised", 1.0], [3.8, "release"]]
+[[part.line]]
+en = ["I lean on your windows, too.", "But please don't pull them aw... whoa!"]
+de = ["Ich lehne mich auch an deine Fenster.", "Aber zieh sie bitte nicht w... huch!"]
+[[part.line]]
+how = "relieved, lively"
+wait = 0.8
+en = ["Oh wow, that was close!"]
+de = ["Puh. Das war knapp!"]
+do = [[0.1, "face", "relaxed"]]
+
+[[part]]
+name = "squeeze"
+title = "Pushes back"
+windows = [["notes", 440, 560, 440, 380], ["mail", 1240, 560, 460, 380]]
+stand = 1010
+mouse = [1420, 578]
+camera = [1000, 640, 1.3]
+tall = [1010, 640, 1.15]
+settle = 1.5
+after = 0.9
+do = [[0.2, "between", 1, 2], [0.3, "press"], [0.4, "drag", 2, -245, 0, 1.6], [2.3, "face", "strain", 1.0], [3.4, "drag", 2, 40, 0, 0.3], [3.8, "drag", 2, -50, 0, 0.3], [4.9, "drag", 2, 330, 0, 0.6], [5.0, "face", "surprised", 1.0], [5.6, "release"]]
+[[part.line]]
+how = "playful, with effort"
+en = ["Two windows, and me in between?", "Hey! I'm pushing back!"]
+de = ["Zwei Fenster und ich dazwischen?", "He! Ich drücke zurück!"]
+
+[[part]]
+name = "behind"
+title = "Makes room"
+windows = [["browser", 60, 500, 640, 440]]
+stand = 960
+mouse = [400, 518]
+camera = [960, 640, 1.15]
+settle = 1.5
+after = 0.8
+do = [[0.1, "behind"], [0.2, "tell", { type = "shortcuts", is_behind = true }], [1.6, "press"], [1.7, "shoved", 1], [1.7, "drag", 1, 560, 0, 3.0], [5.0, "release"]]
+[[part.line]]
+en = ["Am I in the way? Send me behind your windows.", "Then they just nudge me aside. Gently, please!"]
+de = ["Bin ich im Weg? Schick mich hinter deine Fenster.", "Dann schieben sie mich einfach zur Seite. Aber sanft, bitte!"]
+
+[[part]]
+name = "rope"
+title = "Climbs down on a rope"
+windows = [["browser", 560, 480, 720, 460]]
+stand = 900
+camera = [1040, 580, 1.1]
+before = [[0.2, "sit", 1, 560], [8.0, "down", 1, "rope", 560]]
+settle = 12
+after = 3.8
+[[part.line]]
+how = "playful, lively"
+en = ["And how do I get down again?", "With a hook, and a rope. Obviously!"]
+de = ["Und wie komme ich wieder runter?", "Mit Haken und Seil. Ist doch klar!"]
+
+[[part]]
+name = "peek"
+title = "Peeks over the top"
+windows = [["notes", 640, 560, 640, 380]]
+stand = 700
+camera = [960, 600, 1.5]
+before = [[0.2, "peek", 1, 320]]
+settle = 9
+after = 0.8
+[[part.line]]
+how = "playful, a little secretive"
+en = ["Sometimes I hide behind a window,", "and check if you're still working."]
+de = ["Manchmal verstecke ich mich hinter einem Fenster", "und schaue nach, ob du noch arbeitest."]
+
+[[part]]
+name = "corner"
+title = "Looks in from the corner"
+windows = [["code", 560, 260, 760, 480]]
+stand = 960
+camera = [960, 540, 1.0]
+before = [[0.2, "tell", { type = "peek_from_corner" }]]
+settle = 1.2
+after = 0.9
+[[part.line]]
+how = "playful, a little secretive"
+wait = 1.2
+en = ["And sometimes, only my head looks in.", "Peekaboo!"]
+de = ["Und manchmal schaut nur mein Kopf herein.", "Kuckuck!"]
+
+# ---------------------------------------------------------------- Together
+
+[[part]]
+name = "wheel"
+chapter = "Together"
+title = "Everything in one wheel"
+stand = 960
+mouse = [1240, 560]
+camera = [960, 700, 1.35]
+settle = 1.5
+after = 0.8
+do = [[0.2, "right_click", "head", 0.8], [2.4, "mouse", 1100, 800, 1.0], [3.8, "mouse", 960, 640, 0.9]]
+[[part.line]]
+en = ["Click me with the right button, and a wheel opens.", "It holds everything we can do together."]
+de = ["Klick mich mit der rechten Maustaste an und ein Rad geht auf.", "Darin ist alles, was wir zusammen machen können."]
+
+[[part]]
+name = "pet"
+title = "Enjoys a head pat"
+stand = 960
+mouse = [1180, 600]
+camera = [960, 760, 1.7]
+settle = 1.2
+after = 0.8
+do = [[0.2, "mouse", "head", 0.6], [0.9, "mouse", 925, 650, 0.35], [1.3, "mouse", 995, 650, 0.35], [1.7, "mouse", 925, 650, 0.35], [2.1, "mouse", 995, 650, 0.35], [2.5, "mouse", 925, 650, 0.35], [2.9, "mouse", 995, 650, 0.35], [3.3, "mouse", 930, 650, 0.4], [3.8, "mouse", 990, 650, 0.4]]
+[[part.line]]
+how = "happy, warm"
+wait = 0.7
+en = ["Mmm, a head pat. That feels nice.", "Please don't stop!"]
+de = ["Mmh, Kopfkraulen. Das tut gut.", "Bitte nicht aufhören!"]
+do = [[0.0, "face", "relaxed", 1.0]]
+
+[[part]]
+name = "pointer"
+title = "Catches your pointer"
+stand = 960
+mouse = [1200, 620]
+camera = [960, 740, 1.45]
+settle = 1.2
+after = 0.9
+do = [[0.1, "tell", { type = "chase_pointer", seconds = 8, swats = true }], [0.3, "mouse", 1080, 700, 0.5], [0.9, "mouse", 1160, 640, 0.4], [1.4, "mouse", 1060, 720, 0.4], [1.9, "mouse", 1150, 660, 0.4], [2.5, "mouse", 820, 640, 0.7], [3.4, "mouse", 780, 720, 0.4], [3.9, "mouse", 850, 650, 0.5]]
+[[part.line]]
+how = "playful, lively"
+en = ["Wiggle your pointer in front of me,", "and I try to catch it. Got you!"]
+de = ["Wackel mit dem Mauszeiger vor mir herum", "und ich versuche ihn zu fangen. Hab dich!"]
+
+[[part]]
+name = "hands"
+title = "Rock, paper, scissors"
+stand = 960
+camera = [960, 740, 1.5]
+before = [[0.2, "tell", { type = "play_hands" }]]
+settle = 2
+after = 0.6
+do = [[1.7, "tell", { type = "hand_round", user = "paper", buddy = "scissors", count = ["Rock", "Paper", "Scissors!"], wins = [0, 1], is_last = false }]]
+[[part.line]]
+how = "playful, lively"
+en = ["How about rock, paper, scissors?"]
+de = ["Wie wäre es mit Schere, Stein, Papier?"]
+[[part.line]]
+wait = 1.4
+how = "triumphant, playful"
+en = ["Ha! I win. And I never cheat. Promise!"]
+de = ["Ha! Gewonnen. Und ich schummle nie. Versprochen!"]
+do = [[0.1, "face", "smirk", 1.0]]
+
+[[part]]
+name = "games"
+title = "Many more games"
+stand = 820
+mouse = [1300, 500]
+camera = [1010, 700, 1.4]
+before = [[0.2, "page", "Four"]]
+settle = 1.5
+after = 0.9
+do = [[0.1, "click", 553, 690, 0.7], [2.4, "click", 595, 690, 0.4], [4.4, "click", 510, 690, 0.5]]
+[[part.line]]
+en = ["We can play four in a row, tic-tac-toe,", "hide and seek, catch, or guess a number."]
+de = ["Wir können Vier gewinnt spielen, Tic-Tac-Toe,", "Verstecken, Fangen oder Zahlenraten."]
+
+[[part]]
+name = "cards"
+title = "Plays cards with you"
+stand = 960
+mouse = [1500, 980]
+camera = [1060, 760, 1.5]
+tall = [1082, 760, 1.12]
+before = [[0.1, "start", "cards"], [0.2, "tell", { type = "card_table", table = { game = "mau_mau", seats = [{ who = "host", cards = 4 }, { who = "user", cards = 4 }], turn = "user", top = { kind = "suited", suit = "hearts", rank = "nine" }, stock = 20, step = 1, last = { by = "host", act = { kind = "deals" } }, round = 1, rounds = 1, is_over = false, hand = { cards = [{ card = { kind = "suited", suit = "hearts", rank = "seven" }, fits = true }, { card = { kind = "suited", suit = "clubs", rank = "ten" }, fits = false }, { card = { kind = "suited", suit = "diamonds", rank = "ace" }, fits = false }, { card = { kind = "suited", suit = "spades", rank = "queen" }, fits = false }], may_draw = 1, may_pass = false, may_hit = false } } }]]
+settle = 5
+after = 1.0
+do = [[1.2, "click", 1220, 945, 0.9], [2.25, "tell", { type = "card_table", table = { game = "mau_mau", seats = [{ who = "host", cards = 4 }, { who = "user", cards = 3 }], turn = "host", top = { kind = "suited", suit = "hearts", rank = "seven" }, stock = 20, step = 2, last = { by = "user", act = { kind = "plays", card = { kind = "suited", suit = "hearts", rank = "seven" } } }, round = 1, rounds = 1, is_over = false, hand = { cards = [{ card = { kind = "suited", suit = "clubs", rank = "ten" }, fits = false }, { card = { kind = "suited", suit = "diamonds", rank = "ace" }, fits = false }, { card = { kind = "suited", suit = "spades", rank = "queen" }, fits = false }], may_draw = 1, may_pass = false, may_hit = false } } }]]
+[[part.line]]
+how = "cheerful, playful"
+en = ["Let's play cards! You go first."]
+de = ["Lass uns Karten spielen! Du fängst an."]
+[[part.line]]
+wait = 1.0
+how = "outraged, playful"
+en = ["A seven? Now I have to draw two!", "And I thought we were friends."]
+de = ["Eine Sieben? Jetzt muss ich zwei ziehen!", "Und ich dachte, wir wären Freunde."]
+do = [[0.0, "face", "surprised", 1.0], [1.0, "tell", { type = "card_table", table = { game = "mau_mau", seats = [{ who = "host", cards = 6 }, { who = "user", cards = 3 }], turn = "user", top = { kind = "suited", suit = "hearts", rank = "seven" }, stock = 18, step = 3, last = { by = "host", act = { kind = "draws", count = 2 } }, round = 1, rounds = 1, is_over = false, hand = { cards = [{ card = { kind = "suited", suit = "clubs", rank = "ten" }, fits = false }, { card = { kind = "suited", suit = "diamonds", rank = "ace" }, fits = false }, { card = { kind = "suited", suit = "spades", rank = "queen" }, fits = false }], may_draw = 1, may_pass = false, may_hit = false } } }], [2.4, "face", "smirk", 1.0]]
+
+[[part]]
+name = "charades"
+title = "Charades"
+stand = 960
+camera = [960, 740, 1.45]
+settle = 1
+after = 0.8
+do = [[0.2, "gesture", "shelter"], [0.2, "tell", { type = "charades", choices = ["Waving", "Hiding from rain", "Push-ups", "Getting a fright"], wrong = [], round = 2, rounds = 5, score = 1 }], [3.4, "gesture", "shelter"]]
+[[part.line]]
+how = "playful, lively"
+en = ["Or charades! I act something out,", "and you guess what it is. Any idea?"]
+de = ["Oder Scharade! Ich spiele dir etwas vor", "und du errätst, was es ist. Eine Idee?"]
+
+[[part]]
+name = "coin"
+title = "Flips coins and rolls dice"
+stand = 960
+camera = [960, 760, 1.5]
+settle = 1
+after = 1.0
+do = [[0.2, "tell", { type = "toss_coin", heads = true }]]
+[[part.line]]
+en = ["Can't decide? I flip a coin for you.", "Heads! There you go."]
+de = ["Kannst du dich nicht entscheiden? Ich werfe eine Münze.", "Kopf! Bitte sehr."]
+
+[[part]]
+name = "firefly"
+title = "Chases fireflies"
+stand = 960
+mouse = [1040, 640]
+camera = [960, 540, 1.0]
+before = [[0.1, "tell", { type = "chase_pointer", seconds = 40, firefly = true }]]
+settle = 0.8
+do = [[0.2, "mouse", 1120, 600, 0.9], [1.2, "mouse", 1010, 560, 0.8], [2.1, "mouse", 860, 600, 0.9], [3.1, "mouse", 780, 660, 0.7]]
+after = 1.6
+[[part.line]]
+how = "excited, energetic"
+en = ["Ooh, a firefly! Wait for me!"]
+de = ["Oh, ein Glühwürmchen! Warte auf mich!"]
+
+[[part]]
+name = "fish"
+title = "Goes fishing"
+windows = [["browser", 520, 560, 760, 380]]
+stand = 800
+camera = [980, 600, 1.4]
+before = [[0.2, "sit", 1, 420], [8.5, "start", "fish"]]
+settle = 14
+after = 1.4
+[[part.line]]
+how = "relaxed, playful"
+en = ["Now and then I go fishing, on your browser."]
+de = ["Ab und zu gehe ich angeln, auf deinem Browser."]
+[[part.line]]
+how = "excited, energetic"
+wait = 0.3
+en = ["Oh! A bite! I'm winding it in!"]
+de = ["Oh! Da beißt was an! Ich hole es ein!"]
+do = [[0.0, "tell", { type = "land_catch", catch = "boot" }], [0.0, "face", "surprised", 0.9]]
+[[part.line]]
+how = "playful, lively"
+wait = 2.6
+en = ["An old boot, again? I need more practice!"]
+de = ["Schon wieder ein alter Stiefel? Ich muss noch üben!"]
+
+[[part]]
+name = "work"
+title = "Works along while you work"
+windows = [["code", 300, 330, 620, 400]]
+stand = 1120
+camera = [900, 680, 1.35]
+tall = [1120, 760, 1.4]
+before = [[0.2, "start", "work"]]
+settle = 5
+after = 0.8
+[[part.line]]
+en = ["When you work, I get out my laptop, and work along."]
+de = ["Wenn du arbeitest, hole ich meinen Laptop raus und arbeite mit."]
+
+[[part]]
+name = "read"
+title = "Reads and drinks tea"
+stand = 960
+camera = [960, 780, 1.7]
+before = [[0.2, "start", "read"]]
+settle = 5
+after = 0.6
+[[part.line]]
+how = "relaxed, calm"
+en = ["Or I read a good book. Shh, it's getting exciting!"]
+de = ["Oder ich lese ein gutes Buch. Pst, es wird gerade spannend!"]
+
+[[part]]
+name = "slide"
+title = "Push her aside, armchair and all"
+windows = [["browser", 1060, 300, 720, 460]]
+stand = 960
+mouse = [1240, 560]
+camera = [960, 640, 1.15]
+tall = [860, 700, 1.0]
+before = [[0.2, "start", "read"]]
+settle = 6
+after = 1.0
+do = [[0.2, "mouse", "head", 0.8], [1.3, "press"], [1.4, "mouse", 560, 800, 2.4], [4.2, "release"]]
+[[part.line]]
+how = "playful, lively"
+en = ["Do you need the space?", "Just push me aside, armchair and all!"]
+de = ["Brauchst du den Platz?", "Schieb mich einfach zur Seite, samt Sessel!"]
+
+[[part]]
+name = "weather"
+title = "Knows the weather"
+stand = 960
+camera = [960, 740, 1.5]
+settle = 1
+after = 0.7
+do = [[0.3, "gesture", "shelter"], [4.6, "gesture", "fan"]]
+[[part.line]]
+en = ["Tell me your town, and I know the weather.", "Umbrella for the rain, a fan for the heat."]
+de = ["Sag mir deinen Ort und ich kenne das Wetter.", "Schirm bei Regen, Fächer bei Hitze."]
+
 # ---------------------------------------------------------------- Everyday help
 
 [[part]]
@@ -1026,6 +1117,19 @@ how = "cheerful, energetic"
 en = ["Your windows? I live on them!"]
 de = ["Deine Fenster? Ich wohne darauf!"]
 do = [[0.1, "face", "smirk", 1.0], [0.3, "gesture", "wave"]]
+
+[[part]]
+name = "hook-dance"
+extra = true
+title = "A desktop pet that really dances"
+stand = 960
+tall = [960, 760, 1.6]
+after = 0.2
+[[part.line]]
+how = "cheerful, a little cheeky"
+en = ["Can your desktop dance? Mine can!"]
+de = ["Kann dein Desktop tanzen? Meiner schon!"]
+do = [[0.1, "face", "smirk", 1.0], [0.9, "gesture", "hands_on_hips"]]
 
 [[part]]
 name = "hook-friend"

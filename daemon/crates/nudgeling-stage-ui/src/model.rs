@@ -75,6 +75,7 @@ settings!(
     nudges_windows: bool,
     /// Runs after windows the user drags, or is caught between them.
     follows_windows: bool,
+    shoved_in_front: bool,
     /// Comes closer, watches and jumps about by itself.
     lively: bool,
     /// The microphone is open.
@@ -162,6 +163,7 @@ impl Default for Settings {
             ragdoll_falls: false,
             nudges_windows: false,
             follows_windows: false,
+            shoved_in_front: false,
             lively: false,
             microphone: false,
             remembers_talks: false,
@@ -873,6 +875,7 @@ mod tests {
             ragdoll_falls: true,
             nudges_windows: false,
             follows_windows: false,
+            shoved_in_front: false,
             lively: true,
             microphone: true,
             remembers_talks: false,

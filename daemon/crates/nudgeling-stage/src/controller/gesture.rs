@@ -159,6 +159,8 @@ pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::TouchToes => Gesture::TouchToes,
         P::WiggleFingers => Gesture::WiggleFingers,
         P::Kick => Gesture::Kick,
+        P::PullLeftFoot => Gesture::PullLeftFoot,
+        P::PullRightFoot => Gesture::PullRightFoot,
         P::Pirouette => Gesture::Pirouette,
         P::Backflip => Gesture::Backflip,
         P::Frontflip => Gesture::Frontflip,
@@ -316,7 +318,11 @@ impl Controller {
                 self.rig.set_facing(0.0);
             }
         } else if motion.is_standing_only() {
-            motion = Gesture::Cheer;
+            // A leg cannot come up there: it only draws it in.
+            motion = match motion {
+                Gesture::PullLeftFoot | Gesture::PullRightFoot | Gesture::Kick => Gesture::Flinch,
+                _ => Gesture::Cheer,
+            };
         }
         if !fate.gets_up {
             motion = motion.failing();

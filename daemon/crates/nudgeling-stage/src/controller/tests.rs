@@ -1177,6 +1177,20 @@ fn a_window_shoves_it_along_but_never_pulls_it_back() {
     c.shove_aside(x - half, 1.0);
     run(&mut c, 0.3);
     assert!((c.anchor.x - x - 100.0).abs() < 1.0, "stays there");
+    assert_eq!(seen.borrow().state, BodyState::Idle);
+    // Dragged on it goes along on its feet, backwards.
+    let mut steps = 0;
+    for i in 0..60 {
+        c.shove_aside(x + 100.0 - half + i as f32 * 4.0, 1.0);
+        c.update(DT);
+        let seen = seen.borrow();
+        steps += u32::from(seen.state == BodyState::Walk && seen.walk_speed < 0.0);
+        assert!(i < 20 || c.is_stepping());
+    }
+    assert!(steps > 45, "{steps}");
+    run(&mut c, 0.6);
+    assert_eq!(seen.borrow().state, BodyState::Idle, "stands again");
+    let x = c.anchor.x - 100.0;
     // Another window on the other side: now it is caught.
     c.squeeze_between(x + 60.0, x + 60.0 + 0.2 * height);
     run(&mut c, 0.5);

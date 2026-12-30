@@ -20,6 +20,11 @@ const AIM_WAY: f32 = 0.6;
 const AIM_S: f32 = 0.25;
 /// The clip of the steps is never asked to be slower than this (m/s).
 const SLOWEST_CLIP: f32 = 0.1;
+/// Moved along by something else it takes steps from this speed on, and stands
+/// again below the second one (body heights per second).
+const LED: (f32, f32) = (0.06, 0.03);
+/// How long it takes to notice a new speed then (s).
+const LED_S: f32 = 0.08;
 
 #[derive(Debug, Default)]
 pub(super) struct Walk {
@@ -35,6 +40,17 @@ pub(super) struct Walk {
     faces: f32,
     /// Still looks where it is going to go (s).
     aim_s: f32,
+    led: Option<Led>,
+}
+
+/// Something else moves it along: a window that it pushes, or that pushes it.
+#[derive(Debug, Clone, Copy)]
+struct Led {
+    /// Where it was before.
+    x: f32,
+    /// Smoothed (px/s), to the right is positive.
+    speed: f32,
+    steps: bool,
 }
 
 impl Controller {
@@ -96,6 +112,7 @@ impl Controller {
             speed *= self.pace();
         }
         let floats = locomotion == Locomotion::Float;
+        self.walk.led = None;
         let dx = to.x - self.anchor.x;
         let stood = !self.walk.is_moving;
         if stood || self.walk.floats != floats {
@@ -139,11 +156,49 @@ impl Controller {
             && !self.walk.floats
             && self.walk.aim_s <= 0.0
             && self.is_on_walkway();
-        self.visible && (walks || self.walks_on_window())
+        self.visible && (walks || self.is_led() || self.walks_on_window())
+    }
+
+    /// Once per frame while something else moves it over the floor: its feet go
+    /// along, backwards if it looks the other way. `faces`: -1 left, 1 right.
+    pub(crate) fn step_along(&mut self, faces: f32, delta: f32) {
+        let x = self.anchor.x;
+        let mut led = self.walk.led.unwrap_or(Led {
+            x,
+            speed: 0.0,
+            steps: false,
+        });
+        if delta > 0.0 {
+            let speed = (x - led.x) / delta;
+            led.speed += (speed - led.speed) * (delta / LED_S).min(1.0);
+            led.x = x;
+        }
+        let stepped = led.steps;
+        let from = if stepped { LED.1 } else { LED.0 };
+        led.steps = led.speed.abs() > from * self.height_px() && self.is_on_walkway();
+        self.walk.led = Some(led);
+        if led.steps {
+            let speed = led.speed * faces.signum() / self.space.pixels_per_meter();
+            self.rig.set_walk_speed(speed);
+            self.rig.set_body_state(BodyState::Walk);
+        } else if stepped {
+            self.rig.set_body_state(BodyState::Idle);
+        }
+    }
+
+    /// Something moves it along, and its feet go with it.
+    pub(super) fn is_led(&self) -> bool {
+        self.walk.led.is_some_and(|led| led.steps)
+    }
+
+    /// Nothing moves it along any more; `true`: something did.
+    pub(super) fn is_let_go(&mut self) -> bool {
+        self.walk.led.take().is_some()
     }
 
     pub fn stop_moving(&mut self) {
         self.walk.is_moving = false;
+        self.walk.led = None;
         self.rig.set_body_state(BodyState::Idle);
     }
 

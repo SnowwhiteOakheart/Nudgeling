@@ -129,7 +129,7 @@ From the repository root, run this in PowerShell with the Rust toolchain install
 ## First steps
 
 1. **Say hello.** Right-click your companion, type “Come here” below the wheel and press **Enter**. Use **Shift+Enter** for a new line.
-2. **Find a perch.** Drag your companion by a hand or foot and let go just above a window. Click their head to pet them.
+2. **Find a perch.** Drag your companion by a hand or foot and let go just above a window. Click their head to pet them, or tickle their feet.
 3. **Try a game.** Right-click your companion and pick **Play** in the wheel, or **Feed** to hand over a snack.
 4. **Try a nudge.** Open **Settings → Behavior → Nudge windows** to let your companion occasionally
    move a window or peek out from behind it. This is off by default.

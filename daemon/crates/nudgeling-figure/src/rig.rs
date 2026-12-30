@@ -220,6 +220,11 @@ pub trait Rig {
         None
     }
 
+    /// Where every part of its body is; empty if nobody knows.
+    fn places(&self) -> Vec<crate::parts::Place> {
+        Vec::new()
+    }
+
     /// Where nobody wants to be stroked: middles and radii, world space.
     fn private_zones(&self) -> Vec<(Vec3, f32)> {
         let h = self.height();
@@ -265,7 +270,7 @@ pub trait Rig {
     fn lies(&self) -> bool {
         false
     }
-    /// So that the steps match the way (m/s).
+    /// So that the steps match the way (m/s); negative: it goes backwards.
     fn set_walk_speed(&mut self, meters_per_s: f32);
     /// About -1 (out) .. 1 (in).
     fn set_breath(&mut self, breath: f32);
