@@ -47,6 +47,8 @@ const EYES_MS: u32 = 700;
 // desktop is; on the left all of it is mirrored), y up, z to the user.
 const LENGTH: f32 = 1.24;
 const DEPTH: f32 = 0.46;
+/// The posts stick out at both ends.
+const POST: f32 = 0.04;
 /// Upper side of the mattress.
 const MATTRESS: f32 = 0.27;
 /// Where the feet of the lying figure are, and how high its middle lies.
@@ -178,6 +180,32 @@ impl Bedtime {
     #[must_use]
     pub fn is_playing(&self) -> bool {
         self.is_wanted || !matches!(self.phase, Phase::Off | Phase::BedGoes)
+    }
+
+    /// It is in its bed or on the way in or out, and the user can push both.
+    #[must_use]
+    pub fn can_slide(&self) -> bool {
+        matches!(self.phase, Phase::LiesDown | Phase::Sleeps | Phase::GetsUp)
+    }
+
+    /// The bed on the desktop.
+    #[must_use]
+    pub fn extent(&self, c: &Controller) -> Rect {
+        let half = c.height_px() * (LENGTH * 0.5 + POST);
+        Rect {
+            min: self.bed - vec2(half, c.height_px() * 0.55),
+            max: self.bed + vec2(half, 0.0),
+        }
+    }
+
+    /// The user pushes the bed so many pixels to the right, and it sleeps on.
+    pub fn slide(&mut self, by: f32, c: &mut Controller) {
+        self.bed.x += by;
+        // It may be on the next monitor now.
+        let layout = &c.space.layout;
+        let screen = layout.screens()[layout.index_at(self.bed)];
+        self.edge = edge_of(&screen, self.side);
+        c.teleport(c.anchor + Vec2::X * by);
     }
 
     /// Every frame counts.

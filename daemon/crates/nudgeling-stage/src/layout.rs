@@ -200,6 +200,26 @@ impl Layout {
         height
     }
 
+    /// How far furniture that covers `area` around `p` can move if it is asked
+    /// to go `by` pixels to the right: it stays on the monitors beside each other
+    /// whose floor is at the same height. What sticks out already may only come
+    /// back.
+    #[must_use]
+    pub fn slides_by(&self, p: Vec2, area: &Rect, by: f32) -> f32 {
+        let own = self.index_at(p);
+        let is_level = |i: usize| (self.screens[i].floor - self.screens[own].floor).abs() < 1.0;
+        let chain = self.walkway(own);
+        let at = chain.iter().position(|i| *i == own).unwrap_or(0);
+        let last = (chain[at..].iter().take_while(|i| is_level(**i)).last()).map_or(own, |i| *i);
+        let first = (chain[..=at].iter().rev())
+            .take_while(|i| is_level(**i))
+            .last()
+            .map_or(own, |i| *i);
+        let left = self.screens[first].rect.x as f32 - area.min.x;
+        let right = self.screens[last].rect.right() as f32 - area.max.x;
+        by.clamp(left.min(0.0), right.max(0.0))
+    }
+
     /// Area in which something at `p` can move sideways: its monitor, widened
     /// over neighbours that are visible at that height too.
     #[must_use]
@@ -262,6 +282,31 @@ mod tests {
             0.0,
             "no way below the smaller monitor"
         );
+    }
+
+    #[test]
+    fn furniture_stays_on_its_floor() {
+        let screen = |x, floor| Screen {
+            rect: ScreenRect::new(x, 0, 1000, 800),
+            floor,
+        };
+        // The third floor is lower.
+        let three = Layout::new(vec![
+            screen(0, 760.0),
+            screen(1000, 760.0),
+            screen(2000, 780.0),
+        ])
+        .expect("screens");
+        let (at, sofa) = (vec2(500.0, 760.0), Rect::new(400.0, 600.0, 200.0, 160.0));
+        assert_eq!(three.slides_by(at, &sofa, 50.0), 50.0);
+        assert_eq!(three.slides_by(at, &sofa, -900.0), -400.0);
+        assert_eq!(three.slides_by(at, &sofa, 5000.0), 1400.0);
+        let low = Rect::new(2400.0, 600.0, 200.0, 160.0);
+        assert_eq!(three.slides_by(vec2(2500.0, 780.0), &low, -5000.0), -400.0);
+        // Half outside it can only come back.
+        let out = Rect::new(-50.0, 600.0, 200.0, 160.0);
+        assert_eq!(three.slides_by(at, &out, -10.0), 0.0);
+        assert_eq!(three.slides_by(at, &out, 80.0), 80.0);
     }
 
     #[test]

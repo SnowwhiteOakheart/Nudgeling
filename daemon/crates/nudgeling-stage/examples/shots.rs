@@ -1049,6 +1049,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     _ => 75.0,
                 });
             }
+            // "pushed_<activity>@x": the user drags it so many pixels to the right.
+            // Before, while the button is down, and after it.
+            pushed if pushed.starts_with("pushed_") => {
+                let (activity, by) = pushed[7..].split_once('@').unwrap_or((&pushed[7..], "-300"));
+                s.tell(json!({"type": "start_activity", "activity": activity}))?;
+                if activity == "cards" {
+                    s.tell(cards(&|part| part == "user", true))?;
+                }
+                s.play(if activity == "sleep" { 26.0 } else { CARDS_DEALT });
+                cinema(&folder.join(format!("{name}_0.png")), &mut [&mut s])?;
+                let foot = s.stage.anchor();
+                let at = s.stage.ui().figure.center();
+                let window = s.stage.window();
+                let at = Vec2::new(at.x + window.x as f32, at.y + window.y as f32);
+                let left = nudgeling_protocol::MouseButton::Left;
+                s.stage.on_pointer(PointerEvent::Pressed(left), at);
+                let to = at + Vec2::new(by.parse()?, -120.0);
+                for i in 1..=20 {
+                    s.stage.on_pointer(PointerEvent::Moved, at.lerp(to, i as f32 / 20.0));
+                    s.stage.update(1.0 / 60.0, Some(at.lerp(to, i as f32 / 20.0)));
+                }
+                cinema(&folder.join(format!("{name}_1.png")), &mut [&mut s])?;
+                s.stage.on_pointer(PointerEvent::Released(left), to);
+                s.play(2.0);
+                println!("moved by {}", s.stage.anchor() - foot);
+            }
             "fish" | "book" => {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;
                 s.play(8.0);

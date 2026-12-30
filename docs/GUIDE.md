@@ -37,7 +37,8 @@ It sits, lies and leans on your windows by itself, or when you ask. Pull the one
 stumbles or, after a hard jerk, falls over. Drag a window past it, and now and then it runs after it and hops on. Push two windows
 together with it in between, and it gets squashed until there is room again.
 **Carry it** by dragging: it dangles from the hand or foot you
-hold, and let go above a window it sits down there. **Right-click** it (or click it with
+hold, and let go above a window it sits down there. In its bed, on its sofa or in its armchair it stays where it is comfortable:
+dragging then pushes it to the left or right with its furniture, and it goes on with what it does. **Right-click** it (or click it with
 the middle button) and a wheel opens around it, with a field to write in below. Just type: Enter sends, Shift+Enter starts a new line.
 
 * **Feed**, **Play** and **Keep busy** open a second ring with foods, games and things to do

@@ -5,6 +5,14 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Added
+
+- Du kannst deine Figur jetzt samt ihren Möbeln nach links oder rechts schieben, wenn du den Platz brauchst: im Bett, auf dem Sofa, am Kartentisch, beim Tee oder im Sessel. Zieh sie mit der linken Maustaste, und sie macht dabei einfach weiter. Das geht auch, wenn sie das Sofa oder den Teetisch mit Besuch teilt.
+
+### Changed
+
+- Solange deine Figur auf ihren Möbeln sitzt oder im Bett liegt, hebst du sie beim Ziehen nicht mehr heraus. Sag ihr, dass sie aufhören soll, oder klick sie mit der rechten Maustaste an, wenn sie aufstehen soll.
+
 ## [0.12.0] - 2026-12-29
 
 ### Added

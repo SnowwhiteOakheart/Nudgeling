@@ -347,11 +347,28 @@ impl Sofa {
         frame
     }
 
+    /// What this stage draws of it.
     pub(super) fn area(&self, c: &Controller) -> Rect {
+        self.around(self.has_set(), c)
+    }
+
+    /// All of it, the television and the half of a friend as well.
+    pub(super) fn extent(&self, c: &Controller) -> Rect {
+        self.around(!self.is_for_cards, c)
+    }
+
+    /// The user pushes a shared one so many pixels to the right.
+    pub(super) fn slide(&mut self, by: f32) {
+        if let Some(middle) = &mut self.shared {
+            middle.x += by;
+        }
+    }
+
+    fn around(&self, has_set: bool, c: &Controller) -> Rect {
         let unit = self.unit * c.space.pixels_per_meter();
         let middle = c.anchor.x + self.to_middle * unit;
         let (near, far) = (OUTSIDE + 0.08, SET_AT.x + SET_WIDE * 0.5 + 0.055);
-        let far = if self.has_set() { far } else { near };
+        let far = if has_set { far } else { near };
         let (left, right) = if self.side() < 0.0 {
             (far, near)
         } else {

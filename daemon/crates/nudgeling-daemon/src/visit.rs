@@ -423,7 +423,7 @@ impl Visits {
             subjects: Mutex::default(),
         };
         tokio::select! {
-            () = stay::listen(self.life.body().hub, &heard) => {}
+            () = stay::listen(self.life.body().hub, &heard, &self.guests) => {}
             _ = timeout(LONGEST_VISIT, stay.go()) => {}
         }
         Ok(())
@@ -597,6 +597,7 @@ impl Visits {
                     button: MouseButton::Right,
                     ..
                 } => return,
+                StageToDaemon::SeatDragged { by } => self.life.body().pastimes.slide_seat(by),
                 StageToDaemon::AvatarTouched { .. } => {
                     let gestures = [Gesture::Wave, Gesture::Heart, Gesture::Cheer, Gesture::Bow];
                     let gesture = gestures[usize::from(poked) % gestures.len()];

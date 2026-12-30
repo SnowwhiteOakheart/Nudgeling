@@ -264,6 +264,8 @@ impl Stage {
                 self.pastime.start(activity, at.map(from_point), c);
             }
             M::LandCatch { catch } => self.pastime.lands(catch),
+            #[allow(clippy::cast_precision_loss)]
+            M::MoveSeat { by } => self.seat_moves(by as f32),
             M::StopActivity => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);

@@ -92,6 +92,10 @@ const PORTRAIT_POSE_S: f32 = 2.0;
 const PORTRAIT_PATIENCE_S: f32 = 8.0;
 /// `avatar_state` is sent this often at most (s).
 const STATE_S: f32 = 0.1;
+/// The daemon moves a shared seat within this time, or it is asked again.
+const ANSWERS_WITHIN_S: f64 = 0.5;
+/// Every frame counts so long after the furniture was pushed.
+const SLIDES_ON_S: f64 = 0.3;
 
 /// A monitor as the system reports it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -145,6 +149,10 @@ pub struct Stage {
     controller: Controller,
     interaction: Interaction,
     touch: Touch,
+    /// When its furniture was pushed the last time.
+    slid_at: Option<f64>,
+    /// The daemon was asked to move the shared seat then and did not do it yet.
+    asked_to_slide: Option<f64>,
     caress: Caress,
     emotes: Emotes,
     keepsakes: Keepsakes,
@@ -248,6 +256,8 @@ impl Stage {
             controller,
             interaction: Interaction::default(),
             touch: Touch::default(),
+            slid_at: None,
+            asked_to_slide: None,
             caress: Caress::default(),
             emotes: Emotes::default(),
             keepsakes: Keepsakes::default(),
@@ -588,9 +598,8 @@ impl Stage {
             PointerEvent::Released(button) => {
                 self.buttons.retain(|b| *b != button);
                 if button == MouseButton::Left {
-                    self.touch
-                        .drag(c, &mut self.interaction, at, &mut self.outgoing);
-                    self.touch.release(c, &mut self.outgoing);
+                    self.drag(at);
+                    self.touch.release(&mut self.controller, &mut self.outgoing);
                 }
             }
             PointerEvent::Pressed(button) => {
@@ -654,6 +663,70 @@ impl Stage {
                     }
                 }
             }
+        }
+    }
+
+    /// The mouse with the button down is at `at`: carries the figure, or pushes
+    /// it to the side with what it sits or lies on.
+    fn drag(&mut self, at: Vec2) {
+        let has_furniture = self.bedtime.can_slide() || self.pastime.can_slide();
+        let c = &mut self.controller;
+        self.touch.drag(
+            c,
+            &mut self.interaction,
+            at,
+            has_furniture,
+            &mut self.outgoing,
+        );
+        let Some(by) = self.touch.slides_by(at).filter(|_| has_furniture) else {
+            return;
+        };
+        let in_bed = self.bedtime.can_slide();
+        let extent = if in_bed {
+            self.bedtime.extent(c)
+        } else {
+            self.pastime.extent(c)
+        };
+        let by = c.space.layout.slides_by(c.anchor, &extent, by);
+        if !in_bed && self.pastime.is_shared() {
+            // Both windows move it at the same time, when the daemon says so. One
+            // after the other: until then it is not known where it is.
+            let waits =
+                (self.asked_to_slide).is_some_and(|asked| self.time - asked < ANSWERS_WITHIN_S);
+            let by = by.trunc();
+            if by != 0.0 && !waits {
+                self.asked_to_slide = Some(self.time);
+                self.touch.slid(by);
+                #[allow(clippy::cast_possible_truncation)]
+                self.outgoing
+                    .push(StageToDaemon::SeatDragged { by: by as i32 });
+            }
+        } else if by != 0.0 {
+            self.touch.slid(by);
+            if in_bed {
+                self.bedtime.slide(by, c);
+                self.slid_at = Some(self.time);
+            } else {
+                self.slide_seat(by);
+            }
+        }
+    }
+
+    /// The seat that it shares with a friend goes so many pixels to the right.
+    fn seat_moves(&mut self, by: f32) {
+        self.asked_to_slide = None;
+        if self.pastime.is_shared() {
+            self.slide_seat(by);
+        }
+    }
+
+    fn slide_seat(&mut self, by: f32) {
+        let c = &mut self.controller;
+        self.pastime.slide(by, c);
+        self.slid_at = Some(self.time);
+        // Else a wide sofa would be cut off in the next picture.
+        if let Some(area) = self.pastime.area(c) {
+            c.space.show_this_too(area);
         }
     }
 
@@ -1115,8 +1188,9 @@ impl Stage {
         }
         let c = &mut self.controller;
         self.game.update(delta, c, &mut self.outgoing);
-        self.touch
-            .drag(c, &mut self.interaction, c.pointer, &mut self.outgoing);
+        let pointer = c.pointer;
+        self.drag(pointer);
+        let c = &mut self.controller;
         c.set_engaged(if self.bedtime.is_playing() {
             Engaged::Wholly
         } else if self.is_occupied
@@ -1245,7 +1319,8 @@ impl Stage {
             || self.mat.is_moving()
             || self.light.is_changing()
             || self.groove.is_playing()
-            || self.bedtime.is_lively();
+            || self.bedtime.is_lively()
+            || (self.slid_at).is_some_and(|at| self.time - at < SLIDES_ON_S);
         self.calm_time = if is_lively {
             0.0
         } else {
@@ -1567,7 +1642,7 @@ impl Stage {
             || self.ring.is_open();
         let is_free = c.visible && !plays && self.clicks.is_on_figure(c, &self.panels);
         let is_pressed = self.touch.is_pressed();
-        let shows = c.is_in_hand() || is_free;
+        let shows = c.is_in_hand() || self.touch.is_sliding() || is_free;
         self.ui.hand = self.caress.update(delta, shows, is_pressed, c);
     }
 

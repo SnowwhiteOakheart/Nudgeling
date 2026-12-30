@@ -190,6 +190,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition), `thinks` (a language model answers) and `problem` (`no_speakers`, `little_memory` or missing); after connecting and on change |
 | `start_activity` / `stop_activity` | `read`, `tea` (during visits `at` is the shared tabletop centre in desktop pixels, the host draws the table and pours for both), `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`), `television` (on a sofa, `pastime/sofa.rs`; `show` holds the film, which the daemon picks so that the model knows it, and maybe the side of the set, else the stage takes the one with more room; during visits `at` is the foot of the sofa's middle, each stage draws the half of its own figure and the nearer one the set), `cards` (on the same sofa with a table, `pastime/cards.rs`; `at` as for the television) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
+| `move_seat` | the user drags the sofa or tea table that both friends share: it goes `by` pixels to the right, in both stages at the same time |
 | `land_catch` | while it fishes: this `catch` is at the hook; the stage winds it in (about six seconds) and shows it until the activity ends |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `character` | sentences about what it is like, for the menu, and whether it `has_changed` since it moved in; after connecting and on change |
@@ -262,6 +263,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `read_sheet` / `stop_reading` | reads a sheet or a marked `part` of it aloud / stops that; `notepad` says with `is_reading` that it does |
 | `work_on_sheet` / `stop_sheet_work` / `undo_sheet_work` | a `wish` (`go_on`, `improve`, `shorten`, `tell` with words) for a sheet or a marked `part` of it / stops it / takes the figure's last change back |
 | `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on `head` / `body`, a `tap` also on `shoulder` / `side`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
+| `seat_dragged` | the user drags the figure sideways on a seat shared with a friend, `by` pixels to the right; the daemon answers both stages with `move_seat`. Alone the stage moves the furniture itself |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.rs`), the daemon finds the words |
@@ -425,6 +427,9 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   dark. The daemon takes the hour and, on Windows, whether apps are set to dark (`DesktopAdapter::prefers_dark`).
 
 ### 4.2 Carrying and ragdoll (`nudgeling-figure::ragdoll`)
+
+* On its own furniture (`Pastime::can_slide`, `Bedtime::can_slide`) dragging does not pick it up: `Touch` slides it sideways with the furniture,
+  which stays on the monitors whose floor is at the same height (`Layout::slides_by`), and the activity goes on.
 
 * With `ragdoll_falls` off (default) it dangles upright like a pendulum and lands on its feet; the
   following is with the switch on (menu or `ragdoll on`, stored in the memory database).

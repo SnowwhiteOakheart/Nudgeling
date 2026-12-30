@@ -94,8 +94,9 @@ const ON_FILM: f32 = 0.55;
 const CHATS_WITH_USER: f32 = 0.1;
 
 /// Follows the music that the figure hears, as the visitor's stage hears
-/// nothing of it. Never ends as long as there is a hub.
-pub(super) async fn listen(hub: StageHub, heard: &Heard) {
+/// nothing of it, and moves the seat of the visitor along with a shared one.
+/// Never ends as long as there is a hub.
+pub(super) async fn listen(hub: StageHub, heard: &Heard, guests: &StageHub) {
     use tokio::sync::broadcast::error::RecvError;
     let mut commands = hub.subscribe_commands();
     loop {
@@ -103,6 +104,7 @@ pub(super) async fn listen(hub: StageHub, heard: &Heard) {
             Ok(DaemonToStage::Music { beat }) => {
                 heard.send_replace(beat.map(|beat| (beat, Instant::now())));
             }
+            Ok(DaemonToStage::MoveSeat { by }) => guests.send(DaemonToStage::MoveSeat { by }),
             Ok(_) | Err(RecvError::Lagged(_)) => {}
             Err(RecvError::Closed) => return,
         }
@@ -142,6 +144,16 @@ enum Shared {
 }
 
 impl Shared {
+    /// The user pushed it there.
+    const fn moved_to(self, at: ScreenPoint) -> Self {
+        match self {
+            Self::Nothing => Self::Nothing,
+            Self::Table(_) => Self::Table(at),
+            Self::Sofa(_, show) => Self::Sofa(at, show),
+            Self::Cards(_) => Self::Cards(at),
+        }
+    }
+
     /// The visitor is still where it can reach it.
     fn is_near(self, guest: Stand) -> bool {
         let (center, is_low) = match self {
@@ -1106,8 +1118,7 @@ impl Stay<'_> {
         let end = Instant::now() + length;
         let done = async {
             while pastimes.doing() == Some(activity) {
-                let guest = *self.place.borrow();
-                if shared != Shared::Nothing && !guest.is_some_and(|g| shared.is_near(g)) {
+                if shared != Shared::Nothing && !self.guest_is_near(shared) {
                     break;
                 }
                 sleep(LOOK_EVERY).await;
@@ -1135,6 +1146,17 @@ impl Stay<'_> {
         let (lasted, ()) = tokio::join!(lasts, talks);
         // Not if the user carried it away at once.
         (lasted >= length / 3).then_some(())
+    }
+
+    /// Whether the visitor still sits at what they share, wherever the user
+    /// pushed it.
+    fn guest_is_near(&self, shared: Shared) -> bool {
+        let Some(at) = self.visits.life.body().pastimes.shared_at() else {
+            // On its way: nobody knows yet where the visitor is.
+            return self.place.borrow().is_some();
+        };
+        let guest = *self.place.borrow();
+        guest.is_some_and(|guest| shared.moved_to(at).is_near(guest))
     }
 
     /// Both climb onto one window. `None`: there is no room, or one of them

@@ -28,6 +28,9 @@ const HAUL: Duration = Duration::from_secs(8);
 /// It still shows it while it speaks about it.
 const SHOWS_CATCH: Duration = Duration::from_secs(5);
 
+/// So long after a push the stages tell where they sit now.
+const SLID: Duration = Duration::from_secs(1);
+
 /// Shortly before the end it is still busy with it.
 const LAST_MOMENTS: Duration = Duration::from_secs(3);
 
@@ -47,6 +50,8 @@ struct Current {
     hooked: Option<Catch>,
     /// Its time is over and it was told; it only shows its catch.
     is_done: bool,
+    /// The user pushed the seat it shares with a friend.
+    slid: Option<Instant>,
 }
 
 /// What it did before.
@@ -71,6 +76,16 @@ impl Current {
             at: self.at,
             show: self.show,
         }
+    }
+
+    /// A friend sits at the same table or on the same sofa.
+    const fn is_shared(&self) -> bool {
+        self.begun.is_some()
+            && self.at.is_some()
+            && matches!(
+                self.activity,
+                Activity::Television | Activity::Cards | Activity::Tea
+            )
     }
 
     /// Somebody else says when it is over.
@@ -234,6 +249,7 @@ impl Pastimes {
             is_photographed: false,
             hooked: None,
             is_done: false,
+            slid: None,
         };
         *self.lock() = Some(current);
         if begun.is_some() {
@@ -241,6 +257,28 @@ impl Pastimes {
         }
         tracing::info!(?activity, "starts a pastime");
         Ok(())
+    }
+
+    /// The user pushes the sofa or the tea table that it shares with a friend to
+    /// the side, by so many pixels. Who visits hears it from the hub.
+    pub(crate) fn slide_seat(&self, by: i32) {
+        let mut current = self.lock();
+        let Some(current) = current.as_mut().filter(|c| c.is_shared()) else {
+            return;
+        };
+        if let Some(at) = &mut current.at {
+            at.x = at.x.saturating_add(by);
+        }
+        current.slid = Some(Instant::now());
+        self.hub.send(DaemonToStage::MoveSeat { by });
+    }
+
+    /// The centre of what it shares with a friend now; `None` as well while it is
+    /// being pushed.
+    pub(crate) fn shared_at(&self) -> Option<ScreenPoint> {
+        let current = self.lock().filter(Current::is_shared)?;
+        let rests = current.slid.is_none_or(|slid| slid.elapsed() > SLID);
+        current.at.filter(|_| rests)
     }
 
     /// Stops what it does, if anything.
@@ -467,6 +505,36 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_shared_seat_can_be_pushed() {
+        let pastimes = pastimes();
+        let minute = Duration::from_secs(60);
+        let middle = ScreenPoint::new(500, 1040);
+        pastimes.play_cards(Some(middle), minute).expect("starts");
+        let mut stage = pastimes.hub.subscribe_commands();
+        pastimes.slide_seat(-120);
+        assert!(matches!(
+            stage.try_recv(),
+            Ok(DaemonToStage::MoveSeat { by: -120 })
+        ));
+        assert_eq!(pastimes.shared_at(), None, "still on its way");
+        tokio::time::advance(SLID * 2).await;
+        assert_eq!(pastimes.shared_at(), Some(ScreenPoint::new(380, 1040)));
+        // A new stage finds it there.
+        pastimes.stage_connected();
+        assert!(matches!(
+            stage.try_recv(),
+            Ok(DaemonToStage::StartActivity { at: Some(at), .. }) if at.x == 380
+        ));
+        // Alone, or with something else to look at, nothing is shared.
+        pastimes.play_cards(None, minute).expect("starts");
+        assert_eq!(pastimes.shared_at(), None);
+        pastimes.watch(middle, minute);
+        let _ = std::iter::from_fn(|| stage.try_recv().ok()).count();
+        pastimes.slide_seat(9);
+        assert!(stage.try_recv().is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn tells_the_stage_which_film_the_friends_watch() {
         let pastimes = pastimes();
         let mut stage = pastimes.hub.subscribe_commands();
@@ -538,6 +606,7 @@ mod tests {
                 is_photographed: true,
                 hooked: None,
                 is_done: false,
+                slid: None,
             });
         };
         begin();

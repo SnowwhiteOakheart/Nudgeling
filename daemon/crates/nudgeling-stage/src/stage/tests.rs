@@ -277,6 +277,132 @@ fn is_carried_by_the_mouse() {
     assert!(carried.len() == 2 && carried[1].0 == CarryState::Landed && carried[1].1 > 400);
 }
 
+/// Presses the button on the figure and drags the pointer there, in steps.
+fn drags(stage: &mut Stage, way: Vec2) {
+    let at = Rect::from(stage.controller.screen_bounds()).center();
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    for i in 1..=30 {
+        stage.update(DT, Some(at + way * (i as f32 / 30.0)));
+    }
+}
+
+#[test]
+fn slides_sideways_with_its_furniture_and_goes_on() {
+    use nudgeling_protocol::Activity;
+    for activity in [
+        Activity::Sleep,
+        Activity::Television,
+        Activity::Cards,
+        Activity::Tea,
+        Activity::Read,
+    ] {
+        let mut stage = stage();
+        stage.on_message(DaemonToStage::StartActivity {
+            activity,
+            at: None,
+            show: None,
+        });
+        run(&mut stage, 40.0);
+        let sleeps = activity == Activity::Sleep;
+        let goes_on = |stage: &Stage| {
+            if sleeps {
+                stage.bedtime.can_slide()
+            } else {
+                stage.pastime.doing() == Some(activity) && stage.pastime.can_slide()
+            }
+        };
+        assert!(goes_on(&stage), "{activity:?}");
+        let extent = |stage: &Stage| {
+            if sleeps {
+                stage.bedtime.extent(&stage.controller)
+            } else {
+                stage.pastime.extent(&stage.controller)
+            }
+        };
+        told(&mut stage);
+        let (start, before) = (stage.controller.anchor, extent(&stage));
+        drags(&mut stage, vec2(-300.0, -400.0));
+        let off = stage.controller.anchor - start;
+        assert!(near(off, vec2(-300.0, 0.0)), "{activity:?}: {off}");
+        assert!((extent(&stage).min.x - before.min.x + 300.0).abs() < 1.0);
+        assert!(!stage.controller.is_in_hand() && stage.takes_clicks());
+        let up = stage.controller.pointer;
+        stage.on_pointer(PointerEvent::Released(MouseButton::Left), up);
+        run(&mut stage, 3.0);
+        assert!(goes_on(&stage), "{activity:?}");
+        assert!((stage.controller.anchor.x - start.x + 300.0).abs() < 1.0);
+        let reacts = told(&mut stage).into_iter().any(|m| {
+            matches!(
+                m,
+                StageToDaemon::AvatarCarried { .. }
+                    | StageToDaemon::AvatarLetGo { .. }
+                    | StageToDaemon::AvatarTouched { .. }
+                    | StageToDaemon::SeatDragged { .. }
+            )
+        });
+        assert!(!reacts, "{activity:?}");
+
+        // The floor of the other monitor is lower, so it ends at the edge.
+        for (way, edge) in [(-9000.0, 0.0), (9000.0, 2560.0)] {
+            drags(&mut stage, vec2(way, 0.0));
+            let all = extent(&stage);
+            let end = if way < 0.0 { all.min.x } else { all.max.x };
+            assert!((end - edge).abs() < 1.0, "{activity:?}: {all:?}");
+            let up = stage.controller.pointer;
+            stage.on_pointer(PointerEvent::Released(MouseButton::Left), up);
+            run(&mut stage, 1.0);
+            assert!(goes_on(&stage), "{activity:?}");
+        }
+        drags(&mut stage, vec2(-9000.0, 0.0));
+        stage.on_pointer(PointerEvent::Released(MouseButton::Left), Vec2::ZERO);
+        stage.on_message(DaemonToStage::StopActivity);
+        run(&mut stage, 15.0);
+        let x = stage.controller.anchor.x;
+        assert!((0.0..=2560.0).contains(&x), "{activity:?} gets up at {x}");
+        assert!(!stage.bedtime.is_playing() && stage.pastime.doing().is_none());
+    }
+}
+
+#[test]
+fn a_shared_seat_waits_for_the_daemon() {
+    use nudgeling_protocol::{Activity, ScreenPoint};
+    for activity in [Activity::Television, Activity::Cards, Activity::Tea] {
+        let mut stage = stage();
+        let start = stage.controller.anchor;
+        let up = if activity == Activity::Tea { 140 } else { 0 };
+        let middle = ScreenPoint::new(start.x as i32 - 70, start.y as i32 - up);
+        stage.on_message(DaemonToStage::StartActivity {
+            activity,
+            at: Some(middle),
+            show: None,
+        });
+        run(&mut stage, 8.0);
+        told(&mut stage);
+        let start = stage.controller.anchor;
+        drags(&mut stage, vec2(-200.0, 0.0));
+        assert_eq!(stage.controller.anchor, start, "{activity:?}");
+        let asked: Vec<_> = (told(&mut stage).into_iter())
+            .filter_map(|m| match m {
+                StageToDaemon::SeatDragged { by } => Some(by),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asked.len(), 1, "one after the other");
+        // It may also be the other one that is dragged.
+        stage.on_message(DaemonToStage::MoveSeat { by: asked[0] });
+        run(&mut stage, DT);
+        let off = stage.controller.anchor.x - start.x;
+        assert!((off - asked[0] as f32).abs() < 1.0, "{activity:?}: {off}");
+        let rest = told(&mut stage).into_iter().find_map(|m| match m {
+            StageToDaemon::SeatDragged { by } => Some(by),
+            _ => None,
+        });
+        assert_eq!(asked[0] + rest.expect("the rest"), -200);
+        run(&mut stage, 2.0);
+        assert_eq!(stage.pastime.doing(), Some(activity));
+    }
+}
+
 #[test]
 fn stays_behind_the_windows_unless_it_is_needed() {
     let mut stage = stage();

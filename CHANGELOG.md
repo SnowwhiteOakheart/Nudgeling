@@ -6,6 +6,14 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Added
+
+- You can now push your companion to the left or right together with its furniture if you need the space: in its bed, on the sofa, at the card table, over tea or in its armchair. Drag it with the left mouse button, and it goes on with what it is doing. This also works while it shares the sofa or the tea table with a visitor.
+
+### Changed
+
+- While your companion sits on its furniture or lies in bed, dragging it no longer lifts it out. Tell it to stop, or right-click it, if it should get up.
+
 ## [0.12.0] - 2026-12-29
 
 ### Added

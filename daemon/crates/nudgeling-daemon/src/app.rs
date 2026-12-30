@@ -3495,6 +3495,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::CardMove { .. } => {}
             StageToDaemon::BoardGame { result } => ctx.life.finished_board(result),
             StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),
+            StageToDaemon::SeatDragged { by } => ctx.life.body().pastimes.slide_seat(by),
             StageToDaemon::AvatarLetGo { seat } => {
                 match ctx.life.percher().catch(seat, SIT_ON_COMMAND) {
                     Ok(window) => tracing::info!(window = %window.id, "lands on a window"),

@@ -31,6 +31,8 @@ const CHAIR_S: f32 = 0.3;
 const FACING: f32 = 0.22;
 /// So far it turns to what it watches at the most.
 const TURNS_TO: f32 = 0.42;
+/// Half the width of the armchair and what is around it (body heights).
+const ARMCHAIR_HALF: f32 = 0.36;
 /// How far the feet of the sitting figure are below its place (body heights).
 const FEET_HANG: f32 = 0.1;
 
@@ -218,6 +220,52 @@ impl Pastime {
     #[must_use]
     pub fn area(&self, c: &Controller) -> Option<Rect> {
         self.sofa_there().map(|sofa| sofa.area(c))
+    }
+
+    /// It sits or lies on something of its own, and the user can push both.
+    #[must_use]
+    pub const fn can_slide(&self) -> bool {
+        self.is_sitting && self.doing.is_some() && self.old_seat.is_none()
+    }
+
+    /// A friend sits at the same table or on the same sofa.
+    #[must_use]
+    pub const fn is_shared(&self) -> bool {
+        self.watched.is_some()
+            && matches!(
+                self.doing,
+                Some(Activity::Television | Activity::Cards | Activity::Tea)
+            )
+    }
+
+    /// Its furniture on the desktop, that of a friend as well.
+    #[must_use]
+    pub fn extent(&self, c: &Controller) -> Rect {
+        if let Some(sofa) = &self.sofa {
+            return sofa.extent(c);
+        }
+        let half = ARMCHAIR_HALF * c.height_px();
+        let middle = self.watched.filter(|_| self.is_shared());
+        let friend = middle.map_or(c.anchor.x, |middle| 2.0 * middle.x - c.anchor.x);
+        Rect {
+            min: vec2(c.anchor.x.min(friend) - half, c.anchor.y - c.height_px()),
+            max: vec2(c.anchor.x.max(friend) + half, c.anchor.y),
+        }
+    }
+
+    /// The user pushes it and its furniture so many pixels to the right, and it
+    /// goes on with what it does.
+    pub fn slide(&mut self, by: f32, c: &mut Controller) {
+        self.place.x += by / c.space.pixels_per_meter();
+        if self.is_shared() {
+            if let Some(middle) = &mut self.watched {
+                middle.x += by;
+            }
+            if let Some(sofa) = &mut self.sofa {
+                sofa.slide(by);
+            }
+        }
+        c.teleport(c.anchor + Vec2::X * by);
     }
 
     /// The sofa that can be seen now.

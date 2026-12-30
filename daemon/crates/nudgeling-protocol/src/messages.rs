@@ -689,6 +689,14 @@ pub enum DaemonToStage {
         catch: Catch,
     },
 
+    /// The user drags the sofa or the tea table that both friends share: it moves
+    /// sideways with whoever sits there. Sent to both stages, see
+    /// [`StageToDaemon::SeatDragged`].
+    MoveSeat {
+        /// Physical desktop pixels, to the right.
+        by: i32,
+    },
+
     /// End the activity, if there is one.
     StopActivity,
 
@@ -1964,6 +1972,14 @@ pub enum StageToDaemon {
         state: CarryState,
         /// Height of the fall in pixels (`landed`), otherwise 0.
         drop_px: u32,
+    },
+
+    /// The user drags the avatar sideways while it shares its seat with a
+    /// friend. Answered by [`DaemonToStage::MoveSeat`]; alone the stage moves the
+    /// seat by itself.
+    SeatDragged {
+        /// Physical desktop pixels, to the right.
+        by: i32,
     },
 
     /// The user let go of the avatar in the air. Answered by

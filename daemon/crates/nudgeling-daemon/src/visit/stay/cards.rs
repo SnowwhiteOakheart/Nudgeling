@@ -151,7 +151,7 @@ impl Stay<'_> {
     /// Somebody carried the visitor away.
     async fn guest_goes_away(&self, middle: ScreenPoint) {
         let shared = Shared::Cards(middle);
-        while (*self.place.borrow()).is_some_and(|guest| shared.is_near(guest)) {
+        while self.guest_is_near(shared) {
             sleep(LOOK_EVERY).await;
         }
     }

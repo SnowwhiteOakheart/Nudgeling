@@ -1737,6 +1737,18 @@ fn exploring_a_window() {
 }
 
 #[test]
+fn a_shared_seat_is_dragged() {
+    assert_stage(
+        &StageToDaemon::SeatDragged { by: -12 },
+        json!({"type": "seat_dragged", "by": -12}),
+    );
+    assert_daemon(
+        &DaemonToStage::MoveSeat { by: -12 },
+        json!({"type": "move_seat", "by": -12}),
+    );
+}
+
+#[test]
 fn let_go_in_the_air() {
     assert_stage(
         &StageToDaemon::AvatarLetGo {
