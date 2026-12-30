@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-30
+
 ### Added
 
 - Deine Figur kann jetzt ganz nah kommen, sodass sie zum Reden direkt vor dir steht und Kopf und Schultern einen großen Teil des Bildschirms füllen. Wähl „Näher kommen“ im Rad oder sag „Komm näher“; mit „Geh zurück“ geht sie wieder an ihren Platz. Auch so nah kannst du sie streicheln und füttern, sie macht Gesten und spielt Schere, Stein, Papier, Münze, Würfel, Zahlenraten, Tic-Tac-Toe und Vier gewinnt. Für alles, was Beine oder Möbel braucht, muss sie erst zurückgehen.
@@ -24,6 +26,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Liegt deine Figur, wenn du ihr etwas zu essen oder zu trinken gibst, setzt sie sich dafür auf und legt sich danach wieder hin. Lehnt sie am Bildschirmrand, isst sie nicht mehr durch ihr angezogenes Knie hindurch.
 - Sitzt Snowwhite im Schneidersitz, breitet sich ihr Rock über die Knie aus. Vorher blieb er schmal, und die Beine schauten an beiden Seiten heraus.
 - Solange deine Figur auf ihren Möbeln sitzt oder im Bett liegt, hebst du sie beim Ziehen nicht mehr heraus. Sag ihr, dass sie aufhören soll, oder klick sie mit der rechten Maustaste an, wenn sie aufstehen soll.
+
+### Fixed
+
+- Das Setup gibt nicht mehr auf, wenn ein Virenscanner eine Datei noch prüft, die es ersetzen will. Es wartet ein paar Sekunden und macht dann weiter.
 
 ## [0.12.0] - 2026-12-29
 

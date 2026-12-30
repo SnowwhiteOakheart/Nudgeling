@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-30
+
 ### Added
 
 - Your companion can now come very close, so that it stands right in front of you to talk, with its head and shoulders filling much of the screen. Choose “Come closer” in the wheel or say it, and “Step back” sends it to its place again. Close to you it can still be petted and fed, makes gestures and plays rock, paper, scissors, coin, dice, guessing a number, tic-tac-toe and four in a row. For everything that needs its legs or its furniture it has to step back first.
@@ -25,6 +27,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - If your companion is lying down when you give it something to eat or drink, it sits up for it and lies down again afterwards. Leaning against the edge of the screen, it no longer eats through its raised knee.
 - When Snowwhite sits cross-legged, her skirt spreads over her knees. Before, it stayed narrow and her legs stuck out on both sides.
 - While your companion sits on its furniture or lies in bed, dragging it no longer lifts it out. Tell it to stop, or right-click it, if it should get up.
+
+### Fixed
+
+- The setup no longer gives up when a virus scanner is still looking at a file it wants to replace. It waits a few seconds and goes on.
 
 ## [0.12.0] - 2026-12-29
 
