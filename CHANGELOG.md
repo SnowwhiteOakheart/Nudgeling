@@ -18,6 +18,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion no longer stands like a post. It puts its weight on one leg and after a while on the other one, goes up on its toes now and then and takes small steps when it turns.
 - When it walks, its hips and shoulders turn against each other and its arms swing loosely, with open hands instead of fists.
 - The whole body takes part in its gestures. It waves with its hand and leans into it, jumps for joy, stretches up on its toes and stands coyly when it shows you a heart.
+- Your companion now really holds its food in its hand and takes its time to eat. Every bite leaves a mark in the apple, the cake and the onigiri. It throws the core of the apple away, and it holds the cake on a plate, picks it up for each bite and puts the rest back until nothing is left.
 - While your companion sits on its furniture or lies in bed, dragging it no longer lifts it out. Tell it to stop, or right-click it, if it should get up.
 
 ## [0.12.0] - 2026-12-29

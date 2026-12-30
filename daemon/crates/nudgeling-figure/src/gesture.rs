@@ -55,7 +55,7 @@ gestures! {
     Rock "rock" 3.4,
     Paper "paper" 3.4,
     Scissors "scissors" 3.4,
-    Eat "eat" 3.4,
+    Eat "eat" 7.0,
     Drink "drink" 5.0,
     RaiseRightArm "raise_right_arm" 5.2,
     RaiseLeftArm "raise_left_arm" 5.2,
@@ -131,12 +131,19 @@ gestures! {
     Victory "victory" 3.0,
     Shoes "shoes" 3.6,
     CatchBreath "catch_breath" 6.0,
+    EatApple "eat_apple" 11.8,
+    EatCake "eat_cake" 13.4,
 }
 
 /// Roughly, from the head bone. Where they are known, they count instead.
 const LIPS: Vec3 = Vec3::new(0.0, 0.01, 0.06);
-/// Eating (stage only): when the bites are taken.
-pub const BITES_S: [f32; 3] = [0.75, 1.55, 2.35];
+/// Eating (stage only): when the bites are taken, of a rice ball, an apple and a
+/// piece of cake.
+const BITES_S: [f32; 4] = [1.0, 2.5, 4.0, 5.5];
+const APPLE_BITES_S: [f32; 5] = [1.0, 2.8, 4.6, 6.4, 8.2];
+const CAKE_BITES_S: [f32; 4] = [2.0, 5.0, 8.0, 11.0];
+/// It chews this long after a bite.
+const CHEWS_S: f32 = 1.3;
 /// The mouth opens this long before a bite and shuts this fast.
 const MOUTH_OPENS_S: f32 = 0.22;
 const MOUTH_SHUTS_S: f32 = 0.08;
@@ -490,6 +497,7 @@ impl Gesture {
             | Self::Paper
             | Self::Scissors
             | Self::Eat
+            | Self::EatApple
             | Self::Drink
             | Self::RaiseRightArm
             | Self::PointLeft
@@ -787,7 +795,9 @@ impl Gesture {
             Self::WiggleFingers => Some((Vec3::new(out * 0.15, 1.0, 0.1), Vec3::Z)),
             Self::ThumbsUp => Some((Vec3::new(-out * 0.35, 0.1, 1.0), Vec3::new(-out, 0.0, 0.0))),
             Self::Victory => Some((Vec3::new(out * 0.2, 1.0, 0.1), Vec3::Z)),
-            Self::Eat | Self::Drink => self.holds(t).map(Held::aim),
+            Self::Eat | Self::EatApple | Self::EatCake | Self::Drink => {
+                self.holds(is_left, t).map(Held::aim)
+            }
             _ => self.tumbling_aim(t),
         }
     }
@@ -801,7 +811,7 @@ impl Gesture {
         if let Some(at) = self.moving_hand(is_left, t, head, hips, height) {
             return at;
         }
-        if let Some(held) = self.holds(t) {
+        if let Some(held) = self.holds(is_left, t) {
             return head + (LIPS + held.wrist()) * height;
         }
         if self.raises_arm(is_left) {
@@ -921,7 +931,7 @@ impl Gesture {
             Self::Nuzzle => Vec3::new(-0.08, 0.0, 0.26),
             Self::Yawn | Self::RubEyes => Vec3::new(0.14, 0.0, 0.0),
             Self::Think => Vec3::new(0.1, 0.0, -0.08),
-            Self::Eat => Vec3::new(0.1, 0.0, 0.0),
+            Self::Eat | Self::EatApple | Self::EatCake => Vec3::new(0.1, 0.0, 0.0),
             Self::Drink => Vec3::new(0.06 - 0.16 * cup_tilt(t), 0.0, 0.0),
             Self::Heart => Vec3::new(-0.04, 0.0, 0.12),
             Self::Sulk => Vec3::new(-0.06, 0.0, 0.06),
@@ -1077,17 +1087,6 @@ fn coin_hand(is_left: bool, t: f32) -> (Vec3, (Vec3, Vec3)) {
     (at, (fingers, palm))
 }
 
-/// Share of the food that is left while eating.
-#[must_use]
-pub fn food_left(t: f32) -> f32 {
-    BITES_S
-        .iter()
-        .fold(1.0, |left, bite| {
-            left - 0.33 * smoothstep(*bite, bite + MOUTH_SHUTS_S, t)
-        })
-        .max(0.0)
-}
-
 /// How far the cup is on its way to the mouth while drinking.
 #[must_use]
 pub fn sip(t: f32) -> f32 {
@@ -1119,27 +1118,63 @@ pub fn drink_left(t: f32) -> f32 {
     })
 }
 
-/// How far the mouth is open while eating: wide before a bite, then chewing.
-#[must_use]
-pub fn eating_mouth(t: f32) -> f32 {
-    let mut last = None;
-    for bite in BITES_S {
-        if t >= bite - MOUTH_OPENS_S && t < bite {
-            return 0.75 * smoothstep(bite - MOUTH_OPENS_S, bite, t);
-        }
-        if t >= bite {
-            last = Some(bite);
+impl Gesture {
+    /// It eats something with this.
+    #[must_use]
+    pub const fn eats(self) -> bool {
+        !self.bites().is_empty()
+    }
+
+    /// When the bites are taken; none if it does not eat.
+    #[must_use]
+    pub const fn bites(self) -> &'static [f32] {
+        match self {
+            Self::Eat => &BITES_S,
+            Self::EatApple => &APPLE_BITES_S,
+            Self::EatCake => &CAKE_BITES_S,
+            _ => &[],
         }
     }
-    let Some(last) = last else { return 0.0 };
-    let chewing = 0.08 + 0.2 * (PI * CHEWS_PER_S * (t - last)).sin().abs();
-    let shut = lerp(0.75, chewing, smoothstep(0.0, MOUTH_SHUTS_S, t - last));
-    shut * (1.0 - smoothstep(2.9, 3.1, t))
+
+    /// How many bites it has taken.
+    #[must_use]
+    pub fn bites_taken(self, t: f32) -> usize {
+        self.bites().iter().filter(|bite| t >= **bite).count()
+    }
+
+    /// Share of the food that is left while eating.
+    #[must_use]
+    pub fn food_left(self, t: f32) -> f32 {
+        let bites = self.bites();
+        let taken: f32 = (bites.iter())
+            .map(|bite| smoothstep(*bite, bite + MOUTH_SHUTS_S, t))
+            .sum();
+        (1.0 - taken / bites.len().max(1) as f32).max(0.0)
+    }
+
+    /// How far the mouth is open while eating: wide before a bite, then chewing.
+    #[must_use]
+    pub fn eating_mouth(self, t: f32) -> f32 {
+        let mut last = None;
+        for &bite in self.bites() {
+            if t >= bite - MOUTH_OPENS_S && t < bite {
+                return 0.75 * smoothstep(bite - MOUTH_OPENS_S, bite, t);
+            }
+            if t >= bite {
+                last = Some(bite);
+            }
+        }
+        let Some(last) = last else { return 0.0 };
+        let since = t - last;
+        let chewing = 0.08 + 0.2 * (PI * CHEWS_PER_S * since).sin().abs();
+        let shut = lerp(0.75, chewing, smoothstep(0.0, MOUTH_SHUTS_S, since));
+        shut * (1.0 - smoothstep(CHEWS_S - 0.2, CHEWS_S, since))
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Gesture as G, HOP_AIR, HOP_HEIGHT, HOP_S, eating_mouth, food_left, toes};
+    use super::{Gesture as G, HOP_AIR, HOP_HEIGHT, HOP_S, toes};
     use super::{cup_tilt, drink_left, sip};
     use crate::fingers::curls;
     use glam::Vec3;
@@ -1361,19 +1396,25 @@ mod tests {
 
     #[test]
     fn eats_in_bites() {
-        assert!(
-            food_left(0.0) == 1.0 && food_left(3.4) < 0.05,
-            "the snack is eaten up"
-        );
-        let mut before = 1.0;
-        for t in (0..69u8).map(|i| f32::from(i) * 0.05) {
-            assert!(
-                food_left(t) <= before && (0.0..=0.75).contains(&eating_mouth(t)),
-                "at {t}"
-            );
-            before = food_left(t);
+        for kind in [G::Eat, G::EatApple, G::EatCake] {
+            let end = kind.duration();
+            assert!(kind.food_left(0.0) == 1.0 && kind.food_left(end) < 0.01);
+            let (mut t, mut before) = (0.0, 1.0);
+            while t < end {
+                let left = kind.food_left(t);
+                assert!(
+                    left <= before && (0.0..=0.75).contains(&kind.eating_mouth(t)),
+                    "at {t}"
+                );
+                before = left;
+                t += 0.05;
+            }
+            for bite in kind.bites() {
+                assert!(kind.eating_mouth(bite - 0.01) > 0.7, "opens its mouth");
+                assert!(kind.weight(*bite) == 1.0, "its hand is there");
+            }
+            assert!(kind.eating_mouth(end) == 0.0, "shuts its mouth at the end");
         }
-        assert!(eating_mouth(0.74) > 0.7, "opens its mouth for a bite");
-        assert!(eating_mouth(3.4) == 0.0, "shuts its mouth at the end");
+        assert!(!G::Drink.eats() && G::Drink.food_left(1.0) == 1.0);
     }
 }

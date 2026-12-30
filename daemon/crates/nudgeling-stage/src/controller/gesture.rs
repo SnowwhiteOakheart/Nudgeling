@@ -2,7 +2,7 @@
 
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Gesture;
-use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, cup_tilt, eating_mouth};
+use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, cup_tilt};
 use nudgeling_protocol::{self as protocol, HandstandState, LookTarget};
 
 use super::perch::{Perch, SEAT_FACING};
@@ -508,7 +508,7 @@ impl Controller {
     /// Also while it drinks.
     #[must_use]
     pub fn is_eating(&self) -> bool {
-        matches!(self.gesture.motion, Some(Gesture::Eat | Gesture::Drink))
+        (self.gesture.motion).is_some_and(|m| m.eats() || m == Gesture::Drink)
     }
 
     /// Stays fixed through opening and closing.
@@ -558,7 +558,9 @@ impl Controller {
             self.events
                 .push(Event::Handstand(state, held.unwrap_or_default()));
         }
-        if matches!(motion, Gesture::Eat | Gesture::Drink) {
+        if motion.eats() || motion == Gesture::Drink {
+            // The core and the empty plate do not count.
+            let finished = finished || motion.bites().last().is_some_and(|last| time >= *last);
             if !self.is_talking() {
                 self.rig.set_viseme("sil", 0.0);
             }
@@ -648,8 +650,8 @@ impl Controller {
             }
         }
         self.rig.set_gesture(motion.name(), time);
-        if motion == Gesture::Eat && !self.is_talking() {
-            self.rig.set_viseme("aa", eating_mouth(time));
+        if motion.eats() && !self.is_talking() {
+            self.rig.set_viseme("aa", motion.eating_mouth(time));
         }
         if motion == Gesture::Drink && !self.is_talking() {
             self.rig.set_viseme("ou", 0.45 * cup_tilt(time));

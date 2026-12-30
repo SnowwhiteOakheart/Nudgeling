@@ -4,7 +4,9 @@
 use glam::{Quat, Vec3};
 
 use crate::bones::HumanBone as B;
+use crate::ease::{lerp, smoothstep};
 use crate::gesture::{COIN_CAUGHT_S, COIN_UP_S, Gesture, shows_hand};
+use crate::held::{CORE_FLIES_S, has_cake_in_hand};
 use crate::model::NodeId;
 use crate::moves::wiggling;
 use crate::skeleton::Skeleton;
@@ -32,9 +34,12 @@ const HALF_A_HEART: Curls = [0.6, 0.67, 0.67, 0.67, 0.67];
 /// Around a handle.
 pub(crate) const HOLDS: Curls = [0.6, 0.75, 0.8, 0.8, 0.8];
 /// Around a snack.
-const AROUND: Curls = [0.3, 0.42, 0.45, 0.48, 0.5];
+const AROUND: Curls = [0.35, 0.29, 0.3, 0.32, 0.35];
 /// The thumb stands out of the fist.
 const THUMB: Curls = [0.0, 1.0, 1.0, 1.0, 1.0];
+/// Fingers and thumb around a piece of cake, and flat below its plate.
+const PINCHES: Curls = [0.75, 0.16, 0.16, 0.18, 0.22];
+const BELOW_PLATE: Curls = [0.1, 0.1, 0.08, 0.1, 0.14];
 pub(crate) const CURVED: Curls = [0.1, 0.35, 0.35, 0.35, 0.35];
 
 const LEFT: [[B; 3]; 5] = [
@@ -121,6 +126,10 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         G::Cheer | G::RubEyes | G::Rock => Some(FIST),
         G::Sulk | G::Yawn | G::Crouch | G::Jump | G::Shiver => Some(SOFT),
         G::Eat => Some(AROUND),
+        G::EatApple => Some(around_apple(t)),
+        G::EatCake if is_left => Some(BELOW_PLATE),
+        G::EatCake if has_cake_in_hand(t) => Some(PINCHES),
+        G::EatCake => Some(SOFT),
         G::Drink => Some(HOLDS),
         G::Think | G::PointLeft | G::PointRight => Some(POINTING),
         G::Heart => Some(HALF_A_HEART),
@@ -136,6 +145,16 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         // Without hands.
         _ => None,
     }
+}
+
+/// Closer around the core than around the whole apple, open once it flies.
+fn around_apple(t: f32) -> Curls {
+    let slim = smoothstep(0.3, 1.0, 1.0 - Gesture::EatApple.food_left(t));
+    let lets_go = smoothstep(CORE_FLIES_S - 0.05, CORE_FLIES_S + 0.05, t);
+    std::array::from_fn(|i| {
+        let holds = lerp(AROUND[i], HOLDS[i], 0.25 * slim);
+        lerp(holds, SOFT[i], lets_go)
+    })
 }
 
 #[derive(Debug, Clone, Copy)]

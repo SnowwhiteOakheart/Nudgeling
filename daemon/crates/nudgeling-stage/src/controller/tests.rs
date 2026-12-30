@@ -769,14 +769,23 @@ fn listens_and_nods_on_its_seat_with_its_hands_down() {
 fn eats_up_or_not() {
     let (mut c, seen) = controller_and_rig();
     c.play(Gesture::Eat);
-    run(&mut c, 0.7);
+    run(&mut c, 0.95);
     assert!(c.is_eating() && seen.borrow().viseme.0 == "aa" && seen.borrow().viseme.1 > 0.3);
-    run(&mut c, 3.0);
+    run(&mut c, 6.5);
     assert_eq!(c.take_events(), [Event::MealOver { finished: true }]);
-    c.play(Gesture::Eat);
+    c.play(Gesture::EatApple);
     run(&mut c, 0.7);
     c.pick_up(c.anchor);
     assert_eq!(c.take_events(), [Event::MealOver { finished: false }]);
+}
+
+#[test]
+fn the_core_of_the_apple_does_not_count() {
+    let (mut c, _) = controller_and_rig();
+    c.play(Gesture::EatApple);
+    run(&mut c, 9.0);
+    c.pick_up(c.anchor);
+    assert_eq!(c.take_events(), [Event::MealOver { finished: true }]);
 }
 
 #[test]

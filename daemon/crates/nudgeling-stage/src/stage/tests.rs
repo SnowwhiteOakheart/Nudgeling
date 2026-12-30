@@ -1,6 +1,7 @@
 use super::*;
 use crate::figures::Figures;
 use crate::test_rig::{DT, TestRig, near};
+use nudgeling_figure::rig::PropShape;
 use nudgeling_protocol::DaemonToStage;
 use nudgeling_protocol::{
     ChaseState, Food, Hand, HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion,
@@ -866,6 +867,44 @@ fn eats_what_the_user_gives() {
         told(&mut stage),
         [StageToDaemon::AvatarFed { food: Food::Tea }]
     );
+}
+
+#[test]
+fn throws_the_core_away_and_puts_the_cake_back_on_its_plate() {
+    let height = |stage: &Stage| {
+        let props = stage.meal.props(&stage.controller);
+        let snack = |p: &&Prop| matches!(p.shape, PropShape::Mesh(_));
+        let snack = props.iter().find(snack);
+        snack.map(|p| p.transform.translation.y / stage.rig().height())
+    };
+    let mut stage = stage();
+    stage.on_message(DaemonToStage::TakeFood { food: Food::Apple });
+    run(&mut stage, 9.5);
+    assert!(stage.ui().food.is_none(), "the core is no food");
+    let core = height(&stage).expect("still in its hand");
+    run(&mut stage, 0.95);
+    assert!(height(&stage).expect("flies") > core + 0.05);
+    run(&mut stage, 0.7);
+    assert!(height(&stage).expect("falls") < core);
+    run(&mut stage, 0.3);
+    assert!(height(&stage).is_none(), "gone");
+    run(&mut stage, 1.0);
+    let food = Food::Apple;
+    assert_eq!(told(&mut stage), [StageToDaemon::AvatarFed { food }]);
+
+    stage.on_message(DaemonToStage::TakeFood { food: Food::Cake });
+    run(&mut stage, 1.0);
+    let plate = height(&stage).expect("on the plate");
+    let with_plate = stage.meal.props(&stage.controller).len();
+    run(&mut stage, 11.0);
+    assert!(height(&stage).is_none(), "eaten up");
+    let empty = stage.meal.props(&stage.controller).len();
+    assert!(empty > 3 && empty < with_plate, "the plate is still there");
+    run(&mut stage, 3.0);
+    stage.on_message(DaemonToStage::TakeFood { food: Food::Cake });
+    run(&mut stage, 3.2);
+    let back = height(&stage).expect("back on it");
+    assert!((back - plate).abs() < 0.03, "{back} {plate}");
 }
 
 #[test]
