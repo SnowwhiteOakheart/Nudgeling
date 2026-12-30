@@ -268,6 +268,19 @@ fn beginning(path: &Path, most_bytes: u64, most_chars: usize) -> anyhow::Result<
     Ok(text.chars().take(most_chars).collect())
 }
 
+/// The text in a picture file, as the system reads it. Blocks.
+///
+/// # Errors
+/// The file cannot be read, the system cannot do it, or there is no text.
+pub fn read_words_of_picture(path: &Path) -> anyhow::Result<String> {
+    let text = nudgeling_desktop::read_picture(read_picture(path)?)?;
+    let text: String = text.trim().chars().take(notepad::MOST_CHARS).collect();
+    if text.is_empty() {
+        return Err(files::NoText.into());
+    }
+    Ok(text)
+}
+
 /// The entry of a list without its sign, and whether it can be ticked off;
 /// `None`: it is no entry, or done.
 fn entry(line: &str) -> Option<(&str, bool)> {

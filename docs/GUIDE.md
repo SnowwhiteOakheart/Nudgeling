@@ -189,6 +189,12 @@ a break"), in all its languages, asks a small question now and then and remember
 ("My name is Kim", "What do you know about me?", "Forget everything about me"). It keeps a list of tasks: "Add buy milk to my
 list", "Buy milk is done". Without a voice it writes into its speech bubble.
 
+In German and English it can do more without a model: "Open Spotify", "Push the browser to the left", "Make the window bigger",
+"Write down: call Mum", "Read me the notepad", "Remember that my key is under the mat", "What is 15 percent of 80?", "How many
+days until Christmas?", "What is an axolotl?" (from Wikipedia, if looking things up is allowed), "Cancel the alarm at 7",
+"Let's play a quiz", "Tell me a riddle" or "Tell me a story in which I decide". If it is not sure what you mean, it asks.
+Drop a text, a PDF or a picture with words onto it to have it read aloud.
+
 "What song is playing?" gets the name of the song, whether it plays in a music program or on a page like YouTube. It takes the
 name from the media display of the system, so nothing is recorded. If it says nothing about a song, the title did
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
@@ -270,7 +276,7 @@ cargo run -p nudgeling-daemon -- set-key --host api.anthropic.com   # for one un
 ```
 
 By default the buddy finds what it knows about you by words. With a small embedding model (any GGUF that
-`llama-server --embedding` loads, e.g. Qwen3-Embedding-0.6B) it also finds what means the same; it runs on the
+`llama-server --embedding` loads, e.g. Qwen3-Embedding-0.6B) it also finds what means the same, and understands more wordings while there is no language model; it runs on the
 processor:
 
 ```toml

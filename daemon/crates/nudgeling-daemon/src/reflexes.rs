@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use jiff::ZonedDateTime;
-use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
+use nudgeling_brain::companion::alarms::{Alarm, AlarmWish, ClockTime};
 use nudgeling_brain::companion::friends::cards::wants_card;
 use nudgeling_brain::companion::friends::words::Say;
 use nudgeling_brain::companion::hearing;
@@ -18,6 +18,8 @@ use nudgeling_brain::companion::lines::{self, Topic, fill};
 use nudgeling_brain::companion::profile::Heard;
 use nudgeling_brain::companion::recurrence::Repeat;
 use nudgeling_brain::companion::{Now, Reaction};
+use nudgeling_brain::dates;
+use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
@@ -34,15 +36,21 @@ use crate::charades::{self, Heard as CharadesHeard};
 use crate::closet::Closet;
 use crate::datebook;
 use crate::dice::Throw;
+use crate::errands::{self, Errands, Outcome};
 use crate::everyday::{Everyday, Mode};
 use crate::games::{self, Wish as GameWish};
+use crate::gist::Gist;
 use crate::guessing::{self, Picked, Range, number_word};
 use crate::identity::{self, Identity};
 use crate::ipc::StageHub;
 use crate::life::{self, BLUSH, Life, SharedCompanion};
+use crate::notepad::Notepad;
+use crate::parlour::{self, Parlour};
+use crate::reckon;
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
 use crate::songs;
+use crate::tools::VoiceTools;
 use crate::visit::door::{Asked, Door};
 use crate::voice_config::DEFAULT_NAME;
 use crate::weather::{Day, Report, Weather, WeatherError};
@@ -52,6 +60,19 @@ const WORK_PHASE: Duration = Duration::from_secs(25 * 60);
 /// A stage that does not answer; hopping down from a window is included.
 const SHOWN_WITHIN: Duration = Duration::from_secs(14);
 pub(crate) const GAME_BUBBLE_MS: u32 = 4000;
+/// So long an answer to a question of its own counts.
+const ASKED_WITHIN: Duration = Duration::from_secs(90);
+/// What it may offer if it did not quite understand: things it can do. Whether
+/// the user is sad or it is praised is not guessed.
+#[rustfmt::skip]
+const OFFERS: &[&str] = &[
+    "time", "date", "weather", "song", "needs", "can_do", "joke", "story", "sing", "encourage", "pomodoro_on",
+    "pomodoro_off", "coin", "dice", "guess", "number", "rps", "ball", "games_are", "play_hide_and_seek",
+    "play_tic_tac_toe", "play_four_in_a_row", "tasks_are", "appointments_are", "stay_here", "stay_free",
+    "next_screen", "work_along", "about_user", "wave", "dance", "jump", "clap", "turn_around", "stretch",
+    "heart", "cheer", "sit_down", "get_down", "come_here", "jump_to_next_window", "read_a_book", "drink_tea",
+    "go_fishing", "sleep",
+];
 /// Longer sentences are no small talk.
 const SMALL_TALK_WORDS: usize = 6;
 
@@ -115,6 +136,26 @@ struct Shows {
 /// An answer about the weather and how the figure takes it.
 type Forecast = (String, Option<Gesture>);
 
+/// It asked the user back and waits for the answer.
+#[derive(Debug, Clone)]
+struct Question {
+    /// What the user can choose, and the words that stand for it.
+    choices: Vec<(String, String)>,
+    /// Stands before an answer that names a time.
+    leads: Option<&'static str>,
+    since: Instant,
+}
+
+/// Which of the alarms the user means.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Which {
+    clock: Option<ClockTime>,
+    /// 0 is the first, `usize::MAX` the last.
+    place: Option<usize>,
+    /// Words that may stand in what it is for.
+    about: Vec<String>,
+}
+
 /// Answers without a language model. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct Reflexes {
@@ -139,6 +180,12 @@ pub struct Reflexes {
     /// What the user hears about it and how the figure takes it, since
     /// [`Self::listen`].
     forecast: Arc<Mutex<Option<Forecast>>>,
+    errands: Errands,
+    /// What came of an errand, since [`Self::listen`].
+    errand: Arc<Mutex<Option<String>>>,
+    parlour: Arc<Mutex<Parlour>>,
+    question: Arc<Mutex<Option<Question>>>,
+    gist: Arc<Mutex<Option<Gist>>>,
 }
 
 impl Reflexes {
@@ -170,6 +217,11 @@ impl Reflexes {
             weather: Weather::default(),
             door: Door::default(),
             forecast: Arc::default(),
+            errands: Errands::default(),
+            errand: Arc::default(),
+            parlour: Arc::new(Mutex::new(Parlour::new(seed()))),
+            question: Arc::default(),
+            gist: Arc::default(),
         }
     }
 
@@ -224,6 +276,24 @@ impl Reflexes {
     pub fn with_desktop(mut self, desktop: Arc<dyn DesktopAdapter>) -> Self {
         self.desktop = Some(desktop);
         self
+    }
+
+    /// It writes on this notepad and looks into this memory.
+    #[must_use]
+    pub fn with_notes(mut self, notepad: Notepad, memory: Option<Arc<dyn MemoryStore>>) -> Self {
+        self.errands.notepad = Some(notepad);
+        self.errands.memory = memory;
+        self
+    }
+
+    /// It does small errands with `tools`, also without a language model.
+    pub fn gets_tools(&self, tools: Arc<dyn VoiceTools>) {
+        self.errands.gets_tools(tools);
+    }
+
+    /// It understands sentences by their meaning from now on.
+    pub fn gets_gist(&self, gist: Gist) {
+        *guard(&self.gist) = Some(gist);
     }
 
     /// It knows this weather.
@@ -354,8 +424,35 @@ impl Reflexes {
 
     /// Finds out what plays or how the weather is if `text` asks for it; for
     /// before [`Self::answer`], which cannot wait.
-    pub async fn listen(&self, text: &str) {
-        let (order, meaning) = (hear(text), self.meaning(text));
+    async fn listen(&self, text: &str) {
+        // Nothing of an earlier sentence that nobody asked for any more.
+        *guard(&self.errand) = None;
+        let (order, mut meaning) = (hear(text), self.meaning(text));
+        let is_sure = order.as_ref().is_some_and(Order::is_about_clocks);
+        if is_sure || self.is_settled(text) {
+            return;
+        }
+        let errand = self
+            .spoken()
+            .and_then(|language| Some((errands::hear(text)?, language)));
+        let is_known = order.is_some() || meaning.is_some();
+        if let Some((errand, language)) =
+            errand.filter(|(errand, _)| errand.is_clear() || !is_known)
+        {
+            let line = match self.errands.run(errand, language, &self.settings).await {
+                Some(Outcome::Says(line)) => Some(line),
+                Some(Outcome::NotInPublic) => Some(self.words(Topic::NotInPublic)),
+                None => None,
+            };
+            if line.is_some() {
+                *guard(&self.errand) = line;
+                return;
+            }
+        }
+        let gist = guard(&self.gist).clone().filter(|_| !is_known);
+        if let Some(gist) = gist {
+            meaning = self.resembles(&gist, text).await;
+        }
         if order == Some(Order::Weather) || meaning == Some("weather") {
             let report = self.weather.report().await;
             let tomorrow = is_about_tomorrow(text);
@@ -375,6 +472,87 @@ impl Reflexes {
             None
         };
         *self.song() = song.as_ref().and_then(songs::name);
+    }
+
+    /// Whether [`Self::obey`] can answer without looking anything up.
+    fn is_settled(&self, text: &str) -> bool {
+        let now = ZonedDateTime::now();
+        datebook::hear(text, &now).is_some()
+            || parlour::is_wanted(text)
+            || self
+                .spoken()
+                .is_some_and(|language| reckon::answer(text, language, now.date()).is_some())
+    }
+
+    /// What `text` resembles in meaning. What is only talk is taken as that,
+    /// for everything that does something it asks first.
+    async fn resembles(&self, gist: &Gist, text: &str) -> Option<&'static str> {
+        let meaning = gist.meaning(text).await?;
+        if !OFFERS.contains(&meaning) {
+            let line = self.answer_to(meaning, text, &ZonedDateTime::now())?;
+            *guard(&self.errand) = Some(line);
+            return Some(meaning);
+        }
+        let language = self.spoken()?;
+        let said = hearing::example(meaning, self.language())?;
+        *guard(&self.errand) = Some(self.asks_back(vec![said.to_owned()], language));
+        // It is looked up once the user agrees.
+        None
+    }
+
+    /// The language of what only is there in German and English; `None` if the
+    /// figure speaks another one.
+    fn spoken(&self) -> Option<PromptLanguage> {
+        matches!(self.language(), Language::De | Language::En).then(|| self.language().of_prompts())
+    }
+
+    /// "Meinst du ...?"
+    fn asks_back(&self, said: Vec<String>, language: PromptLanguage) -> String {
+        let named: Vec<String> = said
+            .iter()
+            .map(|said| match language {
+                PromptLanguage::De => format!("„{}“", capitalized(said)),
+                PromptLanguage::En => format!("“{}”", capitalized(said)),
+            })
+            .collect();
+        *guard(&self.question) = Some(Question {
+            choices: said.into_iter().map(|said| (said.clone(), said)).collect(),
+            leads: None,
+            since: Instant::now(),
+        });
+        match language {
+            PromptLanguage::De => format!("Meinst du {}?", named.join(" oder ")),
+            PromptLanguage::En => format!("Do you mean {}?", named.join(" or ")),
+        }
+    }
+
+    /// The words for what the user chose, if it asked back; otherwise `text`.
+    fn meant(&self, text: &str) -> String {
+        let question = guard(&self.question).take();
+        let Some(question) = question.filter(|q| q.since.elapsed() < ASKED_WITHIN) else {
+            return text.to_owned();
+        };
+        let lower = text.to_lowercase();
+        let said = words(&lower);
+        let names_time = said.len() <= SMALL_TALK_WORDS && clock(&said).is_some();
+        if let Some(leads) = question.leads.filter(|_| names_time) {
+            return format!("{leads} {text}");
+        }
+        let agrees = || {
+            question.choices.len() == 1 && parlour::agrees(&said) && said.len() <= SMALL_TALK_WORDS
+        };
+        let chosen = parlour::letter(&said, question.choices.len())
+            .or_else(|| {
+                question
+                    .choices
+                    .iter()
+                    .position(|(label, _)| parlour::means(text, label))
+            })
+            .or_else(|| agrees().then_some(0));
+        chosen.map_or_else(
+            || text.to_owned(),
+            |chosen| question.choices[chosen].1.clone(),
+        )
     }
 
     fn about_weather(&self, report: Result<Report, WeatherError>, tomorrow: bool) -> String {
@@ -1005,15 +1183,62 @@ impl Reflexes {
         }
     }
 
-    /// Answers `text` on its own.
-    #[must_use]
-    pub fn answer(&self, text: &str) -> Reply {
-        self.answer_after(text, self.play_or_move(text))
+    /// Answers `text` on its own: plays, does and looks up what it can.
+    pub async fn reply(&self, text: &str) -> Reply {
+        if let Some(line) = self.plays_on(text) {
+            return Reply {
+                line,
+                understood: true,
+            };
+        }
+        let text = self.meant(text);
+        let handled = self.play_or_move(&text);
+        self.reply_after(&text, handled).await
     }
 
     /// The same if [`Self::play_or_move`] was asked already.
-    #[must_use]
-    pub fn answer_after(&self, text: &str, handled: Option<Handled>) -> Reply {
+    pub async fn reply_after(&self, text: &str, handled: Option<Handled>) -> Reply {
+        if handled.is_none() {
+            self.listen(text).await;
+        }
+        self.answer_after(text, handled)
+    }
+
+    /// The next move in the quiz, the riddle or the story that is going on.
+    fn plays_on(&self, text: &str) -> Option<String> {
+        let now = Instant::now();
+        if !guard(&self.parlour).is_on(now) {
+            return None;
+        }
+        // Whoever asks for the time gets it, and the game waits.
+        let order = hear(text);
+        let is_else = order.is_some_and(|order| !matches!(order, Order::Say(_)))
+            || self.is_settled(text)
+            || self
+                .meaning(text)
+                .is_some_and(|m| !matches!(m, "agree" | "disagree"));
+        let turn = guard(&self.parlour).hear(text, is_else, now)?;
+        Some(self.takes_turn(turn))
+    }
+
+    fn takes_turn(&self, turn: parlour::Turn) -> String {
+        if turn.was_right == Some(true) {
+            self.hub.send(DaemonToStage::PlayGesture {
+                gesture: Gesture::Cheer,
+            });
+        }
+        if turn.is_over {
+            life::lock(&self.companion).played(Now::at(&ZonedDateTime::now()));
+        }
+        turn.line
+    }
+
+    #[cfg(test)]
+    fn answer(&self, text: &str) -> Reply {
+        self.answer_after(text, self.play_or_move(text))
+    }
+
+    fn answer_after(&self, text: &str, handled: Option<Handled>) -> Reply {
         let line = handled
             .map(|handled| handled.line)
             .or_else(|| self.obey(text));
@@ -1027,8 +1252,21 @@ impl Reflexes {
     /// Alarms, questions and small talk.
     fn obey(&self, text: &str) -> Option<String> {
         let now = ZonedDateTime::now();
+        let done = guard(&self.errand).take();
+        if done.is_some() {
+            return done;
+        }
+        let spoken = self.spoken();
+        if let Some(line) = spoken.and_then(|language| reckon::answer(text, language, now.date())) {
+            return Some(line);
+        }
         if let Some(wish) = datebook::hear(text, &now) {
             return Some(self.appointment(wish, &now));
+        }
+        let game =
+            spoken.and_then(|language| guard(&self.parlour).begin(text, language, Instant::now()));
+        if let Some(turn) = game {
+            return Some(self.takes_turn(turn));
         }
         let order = hear(text);
         // Keywords are only sure about clocks.
@@ -1036,7 +1274,25 @@ impl Reflexes {
         if !sure && let Some(line) = self.understand(text, &now) {
             return Some(line);
         }
-        self.follow(order?, &now)
+        match order {
+            Some(order) => self.follow(order, &now),
+            None => self.guesses_meaning(text, spoken?),
+        }
+    }
+
+    /// Asks back if `text` resembles something it can do.
+    fn guesses_meaning(&self, text: &str, language: PromptLanguage) -> Option<String> {
+        let mut near = hearing::near(text, self.language());
+        near.retain(|(meaning, _)| OFFERS.contains(meaning));
+        near.truncate(2);
+        if near.is_empty() {
+            return None;
+        }
+        let said = near
+            .into_iter()
+            .map(|(_, example)| example.to_owned())
+            .collect();
+        Some(self.asks_back(said, language))
     }
 
     /// Does or answers what `text` means.
@@ -1123,6 +1379,7 @@ impl Reflexes {
             Order::Alarm { wish, text } => self.set_alarm(wish, &text, now),
             Order::UnclearAlarm => self.words(Topic::AlarmFailed),
             Order::ListAlarms => self.list_alarms(now),
+            Order::CancelAlarm(which) => return self.cancels_alarm(&which, now),
             Order::ClearAlarms => {
                 let mut companion = life::lock(&self.companion);
                 self.forgets_words_of(&companion, None);
@@ -1197,6 +1454,109 @@ impl Reflexes {
                 companion.words(Topic::AlarmFailed)
             }
         }
+    }
+
+    /// Cancels the alarm the user means, or asks which one.
+    fn cancels_alarm(&self, which: &Which, now: &ZonedDateTime) -> Option<String> {
+        let mut companion = life::lock(&self.companion);
+        let language = companion.language();
+        let mut alarms: Vec<_> = companion.state().alarms.iter().cloned().collect();
+        alarms.sort_by_key(|alarm| alarm.at_ms);
+        if alarms.is_empty() {
+            return Some(companion.words(Topic::AlarmsNone));
+        }
+        let rings = |alarm: &Alarm| {
+            alarm.clock.or_else(|| {
+                let at = dates::local(alarm.at_ms, now.time_zone())?;
+                Some(ClockTime {
+                    hour: u32::try_from(at.hour()).ok()?,
+                    minute: u32::try_from(at.minute()).ok()?,
+                })
+            })
+        };
+        let is_named = |alarm: &&Alarm| {
+            let text = alarm.text.to_lowercase();
+            which.about.iter().any(|word| text.contains(word.as_str()))
+        };
+        let meant: Vec<Alarm> = if let Some(clock) = which.clock {
+            let at = |hour: u32| {
+                let same = |alarm: &&Alarm| {
+                    rings(alarm).is_some_and(|c| (c.hour, c.minute) == (hour, clock.minute))
+                };
+                alarms.iter().filter(same).cloned().collect::<Vec<_>>()
+            };
+            let found = at(clock.hour);
+            // "Um sieben" may be in the evening.
+            if found.is_empty() && clock.hour < 12 {
+                at(clock.hour + 12)
+            } else {
+                found
+            }
+        } else if let Some(place) = which.place {
+            let place = place.min(if place == usize::MAX {
+                alarms.len() - 1
+            } else {
+                place
+            });
+            alarms.get(place).cloned().into_iter().collect()
+        } else if alarms.iter().any(|alarm| is_named(&alarm)) {
+            alarms.iter().filter(is_named).cloned().collect()
+        } else {
+            alarms.clone()
+        };
+        let when = |alarm: &Alarm| alarm.when(now, language);
+        let spoken = matches!(language, Language::De | Language::En).then(|| language.of_prompts());
+        if let [alarm] = meant.as_slice() {
+            self.forgets_words_of(&companion, Some(alarm.id));
+            let when = when(alarm);
+            companion.cancel_alarm(alarm.id);
+            return Some(match spoken {
+                Some(PromptLanguage::De) => format!("Gut, der Wecker {when} ist gelöscht."),
+                Some(PromptLanguage::En) => format!("Fine, the alarm {when} is gone."),
+                None => lines::of(language).all_right.clone(),
+            });
+        }
+        drop(companion);
+        let choices = if meant.is_empty() { &alarms } else { &meant };
+        *guard(&self.question) = Some(Question {
+            choices: choices
+                .iter()
+                .map(|alarm| {
+                    let place = alarms
+                        .iter()
+                        .position(|a| a.id == alarm.id)
+                        .unwrap_or_default()
+                        + 1;
+                    let said = language
+                        .of_prompts()
+                        .pick("Lösch den Wecker Nummer", "Cancel the alarm number");
+                    let label = if alarm.text.is_empty() {
+                        when(alarm)
+                    } else {
+                        alarm.text.clone()
+                    };
+                    (label, format!("{said} {place}"))
+                })
+                .collect(),
+            leads: Some(
+                language
+                    .of_prompts()
+                    .pick("Lösch den Wecker", "Cancel the alarm"),
+            ),
+            since: Instant::now(),
+        });
+        let list = self.list_alarms(now);
+        Some(match spoken {
+            Some(PromptLanguage::De) if meant.is_empty() => {
+                format!("Den finde ich nicht. {list} Welchen meinst du?")
+            }
+            Some(PromptLanguage::En) if meant.is_empty() => {
+                format!("I cannot find that one. {list} Which one do you mean?")
+            }
+            Some(PromptLanguage::De) => format!("{list} Welchen meinst du?"),
+            Some(PromptLanguage::En) => format!("{list} Which one do you mean?"),
+            None => list,
+        })
     }
 
     /// Before an alarm goes, or all: what the user wrote for it must not live on
@@ -1372,6 +1732,15 @@ impl Reflexes {
     }
 }
 
+fn guard<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Another order of the questions after each start.
+fn seed() -> u64 {
+    u64::try_from(ZonedDateTime::now().timestamp().as_microsecond()).unwrap_or(1)
+}
+
 /// Two words are called out and do not ask for a game.
 fn is_call(text: &str) -> bool {
     text.split_whitespace().count() <= 2
@@ -1402,6 +1771,7 @@ enum Order {
     UnclearAlarm,
     ListAlarms,
     ClearAlarms,
+    CancelAlarm(Which),
     Pomodoro(bool),
     Time,
     Date,
@@ -1424,6 +1794,7 @@ impl Order {
                 | Self::UnclearAlarm
                 | Self::ListAlarms
                 | Self::ClearAlarms
+                | Self::CancelAlarm(_)
                 | Self::Pomodoro(_)
         )
     }
@@ -1858,6 +2229,18 @@ fn hear_clocks(text: &str, words: &[&str]) -> Option<Order> {
     if !clock && !reminds || has(words, &["nicht", "not", "don"]) {
         return None;
     }
+    // "Stell den Wecker aus", but not "Stell einen Wecker, das Licht ist aus".
+    let puts_off = !has(words, &["einen", "ein", "a", "an", "neuen", "new"])
+        && has(
+            words,
+            &[
+                "stell", "stelle", "schalt", "schalte", "mach", "mache", "turn", "switch",
+            ],
+        );
+    let is_plain = duration_s(words).is_none() && self::clock(words).is_none();
+    if clock && !reminds && (cancels(words) || stops && (puts_off || is_plain)) {
+        return Some(which_alarm(words).map_or(Order::ClearAlarms, Order::CancelAlarm));
+    }
     if let Some((wish, used)) = when(words, clock) {
         let text = if reminds {
             about(text, words, &used)
@@ -1865,9 +2248,6 @@ fn hear_clocks(text: &str, words: &[&str]) -> Option<Order> {
             String::new()
         };
         return Some(Order::Alarm { wish, text });
-    }
-    if stops {
-        return Some(Order::ClearAlarms);
     }
     let asks = [
         "welche", "welcher", "was", "wann", "wie", "zeig", "zeige", "gibt", "läuft", "laufen",
@@ -1877,6 +2257,63 @@ fn hear_clocks(text: &str, words: &[&str]) -> Option<Order> {
         return Some(Order::ListAlarms);
     }
     Some(Order::UnclearAlarm)
+}
+
+/// Words that end an alarm, whatever else there is.
+fn cancels(words: &[&str]) -> bool {
+    #[rustfmt::skip]
+    const CANCELS: &[&str] = &[
+        "lösch", "lösche", "löschen", "entferne", "entfern", "abbrechen", "brich", "beende", "stopp", "stoppe",
+        "stop", "cancel", "delete", "clear", "remove",
+    ];
+    has(words, CANCELS)
+}
+
+/// Which alarm is to go; `None`: all of them.
+fn which_alarm(words: &[&str]) -> Option<Which> {
+    const ALL: &[&str] = &["alle", "alles", "sämtliche", "all", "every", "everything"];
+    /// Say nothing about which one.
+    #[rustfmt::skip]
+    const LITTLE: &[&str] = &[
+        "timer", "wecker", "alarm", "alarme", "alarms", "timers", "kurzzeitwecker", "stoppuhr", "erinnerung",
+        "erinnerungen", "reminder", "reminders", "den", "die", "der", "das", "dem", "the", "my", "mein", "meine",
+        "meinen", "bitte", "please", "um", "at", "uhr", "am", "pm", "für", "for", "an", "about", "to", "mit", "von",
+        "ab", "aus", "weg", "off", "mal", "wieder", "nummer", "number", "kannst", "du", "can", "you", "stell",
+        "stelle", "schalt", "schalte", "mach", "mache", "turn", "switch", "one", "mich", "me", "und", "and",
+    ];
+    if has(words, ALL) {
+        return None;
+    }
+    let clock = clock(words).map(|(clock, _)| clock);
+    let place = words.iter().enumerate().find_map(|(i, word)| {
+        let before = i.checked_sub(1).map_or("", |i| words[i]);
+        let is_led = matches!(before, "den" | "die" | "der" | "the");
+        match *word {
+            "ersten" | "erste" | "first" if is_led => Some(0),
+            "zweiten" | "zweite" | "second" if is_led => Some(1),
+            "dritten" | "dritte" | "third" if is_led => Some(2),
+            "letzten" | "letzte" | "last" if is_led => Some(usize::MAX),
+            word if matches!(before, "nummer" | "number") => {
+                usize::try_from(number(word)?).ok()?.checked_sub(1)
+            }
+            _ => None,
+        }
+    });
+    let says_more = |word: &&&str| {
+        word.chars().count() >= 3
+            && !LITTLE.contains(word)
+            && !cancels(&[word])
+            && !word.starts_with(|c: char| c.is_ascii_digit())
+    };
+    Some(Which {
+        clock,
+        place,
+        about: words
+            .iter()
+            .filter(says_more)
+            .map(|w| (*w).to_owned())
+            .collect(),
+    })
 }
 
 /// "7", "sieben", "7:30"; the article counts only before a unit.
@@ -2199,7 +2636,8 @@ mod tests {
         for (text, order) in [
             ("Timer", Order::UnclearAlarm),
             ("Welche Wecker sind gestellt?", Order::ListAlarms),
-            ("Lösch den Timer", Order::ClearAlarms),
+            ("Lösch den Timer", Order::CancelAlarm(Which::default())),
+            ("Lösche alle Wecker", Order::ClearAlarms),
             ("Starte einen Pomodoro", Order::Pomodoro(true)),
             ("Pomodoro stopp", Order::Pomodoro(false)),
             ("Wie spät ist es?", Order::Time),
@@ -2319,6 +2757,105 @@ mod tests {
         assert!(hands.iter().any(|h| reply.line.starts_with(h)), "{reply:?}");
         assert!(!it.answer("Was hältst du von Rom?").understood);
         assert!(it.answer("Wie spät ist es?").line.contains("Uhr"));
+    }
+
+    #[test]
+    fn cancels_one_alarm() {
+        let it = reflexes();
+        let set = || life::lock(&it.companion).state().alarms.iter().count();
+        assert!(it.answer("Lösch den Wecker").understood, "there is none");
+        for text in [
+            "Weck mich um 7 Uhr",
+            "Weck mich um 21 Uhr",
+            "Erinnere mich um 15 Uhr an den Müll",
+        ] {
+            assert!(it.answer(text).understood);
+        }
+        assert_eq!(set(), 3);
+        assert!(it.answer("Lösch den Wecker um 7 Uhr").line.contains("7:00"));
+        assert_eq!(set(), 2);
+        assert!(it.answer("Lösch die Erinnerung an den Müll").understood);
+        assert_eq!(set(), 1);
+        it.answer("Weck mich um 6 Uhr");
+        let asked = it.answer("Lösch den Wecker").line;
+        assert!(asked.contains("Welchen") && set() == 2, "{asked}");
+        assert!(it.answer(&it.meant("Den um neun")).line.contains("21:00"));
+        assert_eq!(set(), 1);
+        it.answer("Erinnere mich um 22 Uhr daran, den Müll abzuholen");
+        it.answer("Lösch den Wecker");
+        assert!(it.answer(&it.meant("Den zweiten")).understood);
+        assert_eq!(set(), 1);
+        // To be reminded of something that goes is no order to cancel.
+        assert!(
+            it.answer("Erinnere mich in 5 Minuten, der Müll muss weg")
+                .understood
+        );
+        assert_eq!(set(), 2);
+    }
+
+    #[tokio::test]
+    async fn asks_back_instead_of_giving_up() {
+        let it = reflexes();
+        let asked = it.reply("Wie wäre es mit einem kleinen Witz").await;
+        assert!(asked.understood, "{asked:?}");
+        let near = it.reply("Wirfst du für mich eine Münze oder so").await;
+        assert!(near.understood, "{near:?}");
+        *guard(&it.question) = Some(Question {
+            choices: vec![(
+                "erzähl mir einen witz".into(),
+                "erzähl mir einen witz".into(),
+            )],
+            leads: None,
+            since: Instant::now(),
+        });
+        assert_eq!(it.meant("Ja, genau"), "erzähl mir einen witz");
+        assert_eq!(it.meant("Ja, genau"), "Ja, genau", "asked only once");
+        for text in [
+            "Was hältst du von Rom?",
+            "Der Zug nach Bern fährt um acht ab",
+            "Mein Chef war heute gemein",
+        ] {
+            assert!(!it.reply(text).await.understood, "{text}");
+        }
+    }
+
+    #[tokio::test]
+    async fn plays_and_reckons_without_a_model() {
+        let it = reflexes();
+        assert_eq!(it.reply("Was ist 12 mal 7?").await.line, "Das macht 84.");
+        assert!(
+            it.reply("Lass uns ein Quiz spielen")
+                .await
+                .line
+                .contains("A:")
+        );
+        assert!(it.reply("Wie spät ist es?").await.line.contains("Uhr"));
+        let next = it.reply("B").await.line;
+        assert!(next.contains("A:"), "{next}");
+        assert!(it.reply("Stopp").await.understood);
+        assert!(!guard(&it.parlour).is_on(Instant::now()));
+        // Another language: only what was there before.
+        it.settings.change(|s| s.figure_language = Language::Fr);
+        assert!(!it.reply("Was ist 12 mal 7?").await.understood);
+    }
+
+    #[tokio::test]
+    async fn understands_by_meaning_and_asks_before_it_acts() {
+        use nudgeling_brain::embedding::EmbeddingClient;
+        let it = reflexes();
+        let client = EmbeddingClient::new(&crate::gist::tests::model().await, "").expect("client");
+        let gist = Gist::new(client);
+        gist.clone().learn().await;
+        it.gets_gist(gist);
+        assert!(
+            it.reply("Mir fällt die Decke auf den Kopf")
+                .await
+                .understood
+        );
+        let asked = it.reply("Ich könnte was zum Lachen vertragen").await.line;
+        assert!(asked.starts_with("Meinst du"), "{asked}");
+        assert!(it.reply("ja").await.understood);
+        assert!(!it.reply("Was hältst du von Rom?").await.understood);
     }
 
     #[test]
@@ -2459,10 +2996,7 @@ mod tests {
     async fn names_the_song_that_plays() {
         let desktop = Arc::new(MockDesktop::new());
         let it = reflexes().with_desktop(Arc::clone(&desktop) as Arc<dyn DesktopAdapter>);
-        let ask = async |text: &str| {
-            it.listen(text).await;
-            it.answer(text).line
-        };
+        let ask = async |text: &str| it.reply(text).await.line;
         assert!(!ask("Welches Lied läuft gerade?").await.contains("Regen"));
         desktop.set_playing(Some(Playing {
             title: "Ada - Regen (Official Video)".into(),

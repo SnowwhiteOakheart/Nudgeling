@@ -38,6 +38,7 @@ use crate::association::Associations;
 use crate::card_room;
 use crate::conversation::{Conversation, ConversationParts, Rest, Voice};
 use crate::eyes::Eyes;
+use crate::gist::Gist;
 use crate::hearing;
 use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
@@ -353,12 +354,18 @@ pub async fn start(
         )
     };
     let (llm, tts, stt, embedding) = tokio::join!(llm, tts, stt, embedding);
-    let associations = embedding
+    let client = embedding
         .as_ref()
         .map(|server| EmbeddingClient::new(&server.url, config.embedding.query_prefix.as_str()))
-        .transpose()?
-        .map(|client| Associations::new(client, config.embedding.min_similarity));
+        .transpose()?;
     let mut upkeep = tokio::task::JoinSet::new();
+    if let Some(client) = &client {
+        let gist = Gist::new(client.clone());
+        deps.reflexes.gets_gist(gist.clone());
+        upkeep.spawn(gist.learn());
+    }
+    let associations =
+        client.map(|client| Associations::new(client, config.embedding.min_similarity));
     if let (Some(associations), Some(memory)) = (&associations, &deps.memory) {
         let model = config.embedding.model.clone();
         upkeep.spawn(associations.clone().keep_up(Arc::clone(memory), model));

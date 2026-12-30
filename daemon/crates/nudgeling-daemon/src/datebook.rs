@@ -326,7 +326,7 @@ fn span(words: &[&str]) -> Option<(ClockTime, ClockTime, Range<usize>)> {
 }
 
 /// "morgen", "am Freitag", "am 24.12.", "3. Januar", "in drei Tagen".
-fn day(words: &[&str], today: Date) -> Option<(Date, Range<usize>)> {
+pub(crate) fn day(words: &[&str], today: Date) -> Option<(Date, Range<usize>)> {
     let after = |days: i64| today.checked_add(days.days()).ok();
     if let Some(i) = words.windows(4).position(|w| {
         w == ["day", "after", "tomorrow", ""] || w[..3] == ["day", "after", "tomorrow"]

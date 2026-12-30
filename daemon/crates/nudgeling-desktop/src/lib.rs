@@ -35,6 +35,7 @@ mod types;
 
 mod icon_picture;
 mod picture;
+mod reading;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
@@ -60,6 +61,7 @@ pub use location::{Location, LocationError, Locator, SystemLocator};
 pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
+pub use reading::{ReadingError, read_picture, reads_pictures};
 pub use start_menu::{StartMenuEntry, has_start_menu, start_entry, start_menu};
 pub use tray::{OnTrayEvent, Tray, TrayEntry, TrayEvent};
 pub use types::{

@@ -690,6 +690,7 @@ fn asks_about_something_dropped_until_it_is_settled() {
     let offer = DaemonToStage::DropOffered {
         name: "liste.txt".into(),
         can_look: true,
+        can_read: true,
     };
     stage.on_message(offer.clone());
     assert!(stage.ui.dropped.is_some());

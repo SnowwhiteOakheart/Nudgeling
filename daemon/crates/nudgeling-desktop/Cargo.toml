@@ -33,6 +33,7 @@ features = [
     "Media_Capture",
     "Media_Control",
     "Media_MediaProperties",
+    "Media_Ocr",
     "Storage_Streams",
     "Wdk_Graphics_Direct3D",
     "Win32_Foundation",

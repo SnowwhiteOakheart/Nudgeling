@@ -967,12 +967,14 @@ fn notepad_and_what_is_dropped() {
         &DaemonToStage::DropOffered {
             name: "todo.txt".into(),
             can_look: true,
+            can_read: true,
         },
-        json!({"type": "drop_offered", "name": "todo.txt", "can_look": true}),
+        json!({"type": "drop_offered", "name": "todo.txt", "can_look": true, "can_read": true}),
     );
     assert_daemon(&DaemonToStage::DropSettled, json!({"type": "drop_settled"}));
     for (how, name) in [
         (DropUse::Look, "look"),
+        (DropUse::Read, "read"),
         (DropUse::Note, "note"),
         (DropUse::Task, "task"),
         (DropUse::Nothing, "nothing"),

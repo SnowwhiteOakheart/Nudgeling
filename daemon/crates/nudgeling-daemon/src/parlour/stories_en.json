@@ -1,0 +1,29 @@
+[
+  {"title": "The lost mouse pointer", "parts": {
+    "start": {"text": "It is night on the desktop. A little mouse pointer has lost its way and shivers at the edge of the screen. On the left a path leads into the recycle bin, on the right a window glows.", "ways": [["Bin", "bin"], ["Window", "window"]]},
+    "bin": {"text": "Something rustles in the bin. Among old drafts sits a deleted file and offers a torch. But it wants to hear a song for it.", "ways": [["Sing", "song"], ["Run away", "run"]]},
+    "window": {"text": "Behind the window there is a wallpaper with the sea. A boat lies on the beach, and next to it a gull sleeps with a map in its beak.", "ways": [["Boat", "boat"], ["Gull", "gull"]]},
+    "song": {"text": "The pointer squeaks a click-clack song. All the drafts applaud, and in the light of the torch it sees the way home. The deleted file simply comes along and is restored. The end.", "ways": []},
+    "run": {"text": "It dashes off, trips over a comma and lands softly in a folder full of holiday pictures. It is warm there, and in the morning the hand it belongs to finds it. The end.", "ways": []},
+    "boat": {"text": "The boat rocks off, right across the picture. When the sun rises it bumps into the taskbar, and that is exactly where home is. The end.", "ways": []},
+    "gull": {"text": "The gull wakes up, first offended, then curious. It takes the pointer on its back and flies a round over all the windows. It has never seen the screen so well. The end.", "ways": []}
+  }},
+  {"title": "The dragon in the teapot", "parts": {
+    "start": {"text": "You make yourself some tea, and a tiny dragon looks out of the pot. It says: I am hungry and I am bored. Do you give it a biscuit or do you play with it?", "ways": [["Biscuit", "biscuit"], ["Play", "play"]]},
+    "biscuit": {"text": "The dragon gobbles up the biscuit and grows a little. Now it is as big as a cat and looks at the curtain. Do you distract it or open the window?", "ways": [["Distract", "trick"], ["Window", "fly"]]},
+    "play": {"text": "You play hide and seek. The dragon hides behind the sugar bowl, but smoke is rising. Do you pretend to see nothing, or do you shout: Found you?", "ways": [["Pretend", "kind"], ["Found you", "found"]]},
+    "trick": {"text": "You show it how to toast marshmallows. It is thrilled, does so every evening from now on and leaves the curtain alone. The end.", "ways": []},
+    "fly": {"text": "It flutters out, circles the chimney and comes back. In its claws it has a present: a single, slightly singed flower. The end.", "ways": []},
+    "kind": {"text": "You look everywhere but behind the sugar bowl. The dragon giggles so much that it gets hiccups, and every one is a little firework. The end.", "ways": []},
+    "found": {"text": "It sulks for a moment. Then it admits that you are really good and teaches you to heat tea with a single breath. Well, almost. The end.", "ways": []}
+  }},
+  {"title": "The library at midnight", "parts": {
+    "start": {"text": "You got locked in the library by mistake. At midnight the books begin to whisper. An old encyclopedia waves at you, and there are footsteps among the mysteries. Do you go to the encyclopedia or to the mysteries?", "ways": [["Encyclopedia", "lexicon"], ["Mysteries", "crime"]]},
+    "lexicon": {"text": "The encyclopedia sighs: I am missing a page, the one with the letter Z. Do you search the cellar or the attic?", "ways": [["Cellar", "cellar"], ["Attic", "attic"]]},
+    "crime": {"text": "Among the mysteries stands a detective made of paper. He says: somebody has stolen all the last pages! Do you follow the crumbs or question the cat?", "ways": [["Crumbs", "crumbs"], ["Cat", "cat"]]},
+    "cellar": {"text": "In the cellar a paper zebra sleeps on the page. You tickle it, it laughs, and the page flutters back by itself. From A to Z, everything is there again. The end.", "ways": []},
+    "attic": {"text": "In the attic the bats have made a tent of it. You swap it for an umbrella. Everybody is happy, especially when it rains. The end.", "ways": []},
+    "crumbs": {"text": "The crumbs lead to a mouse that loves good endings. You read one to it together, and it gives all the pages back. The end.", "ways": []},
+    "cat": {"text": "The cat says nothing and lies suspiciously high. Below it: all the last pages, nice and warm. It may stay and so may they, but whoever wants to read has to stroke it first. The end.", "ways": []}
+  }}
+]

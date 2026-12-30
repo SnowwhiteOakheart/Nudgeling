@@ -59,12 +59,15 @@ impl DropOffer {
                         let name = shortened(&view.name);
                         widgets::text(ui, &name, DIM, SMALL_PX);
                         for (words, how, kind) in [
+                            (T::DropRead, DropUse::Read, Kind::Inner),
                             (T::DropNote, DropUse::Note, Kind::Inner),
                             (T::DropTasks, DropUse::Task, Kind::Inner),
                             (T::DropLook, DropUse::Look, Kind::Inner),
                             (T::DropNothing, DropUse::Nothing, Kind::Normal),
                         ] {
-                            if how == DropUse::Look && !view.can_look {
+                            let is_missing = how == DropUse::Look && !view.can_look
+                                || how == DropUse::Read && !view.can_read;
+                            if is_missing {
                                 continue;
                             }
                             let button = widgets::Button::new(words.get(language), kind);

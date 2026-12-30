@@ -14,6 +14,10 @@ use nudgeling_protocol::Language;
 const ALIKE: f32 = 0.58;
 /// ... and it has to be this much closer than to any other meaning.
 const MARGIN: f32 = 0.04;
+/// From here on it is worth asking back.
+const NEAR: f32 = 0.42;
+/// ... about whatever is not further behind the best than this.
+const NEXT_TO: f32 = 0.08;
 /// Longer sentences are about something else.
 const MOST_CHARS: usize = 90;
 /// A whole word counts as much as so many of its parts.
@@ -167,7 +171,7 @@ impl Known {
         parts
     }
 
-    fn meaning(&self, text: &str) -> Option<&'static str> {
+    fn scores(&self, text: &str) -> Vec<(&'static str, f32)> {
         let said = self.weighed(parts(text));
         let turned = |text: &str| words(text).iter().any(|w| NEGATIONS.contains(&w.as_str()));
         let is_turned = turned(text);
@@ -182,7 +186,11 @@ impl Known {
                 *score = likeness;
             }
         }
-        clear_winner(best.into_iter().collect(), ALIKE, MARGIN)
+        best.into_iter().collect()
+    }
+
+    fn meaning(&self, text: &str) -> Option<&'static str> {
+        clear_winner(self.scores(text), ALIKE, MARGIN)
     }
 }
 
@@ -205,9 +213,47 @@ pub fn meanings() -> impl Iterator<Item = &'static str> {
     FILES[0].lines().filter_map(|line| line.split('|').next())
 }
 
+/// The first example of `meaning`: how somebody would say it.
+#[must_use]
+pub fn example(meaning: &str, language: Language) -> Option<&'static str> {
+    let mut all = examples(language);
+    all.find(|(key, _)| *key == meaning)
+        .map(|(_, example)| example)
+}
+
+/// All meanings with their examples.
+pub fn all_examples(language: Language) -> impl Iterator<Item = (&'static str, &'static str)> {
+    examples(language)
+}
+
+/// What `text` may mean though it is not certain, the likeliest first, each
+/// with its first example.
+#[must_use]
+pub fn near(text: &str, language: Language) -> Vec<(&'static str, &'static str)> {
+    if text.chars().count() > MOST_CHARS {
+        return Vec::new();
+    }
+    let mut scores = known(language).scores(text);
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+    let best = scores.first().map_or(0.0, |(_, score)| *score);
+    let least = NEAR.max(best - NEXT_TO);
+    scores
+        .into_iter()
+        .take_while(|(_, score)| *score >= least)
+        .filter_map(|(meaning, _)| Some((meaning, example(meaning, language)?)))
+        .collect()
+}
+
 /// What `text` means, one of the keys in the example files.
 #[must_use]
 pub fn meaning(text: &str, language: Language) -> Option<&'static str> {
+    if text.chars().count() > MOST_CHARS {
+        return None;
+    }
+    known(language).meaning(text)
+}
+
+fn known(language: Language) -> &'static Known {
     static KNOWN: [LazyLock<Known>; Language::ALL.len()] = [
         LazyLock::new(|| Known::new(Language::De)),
         LazyLock::new(|| Known::new(Language::En)),
@@ -220,10 +266,7 @@ pub fn meaning(text: &str, language: Language) -> Option<&'static str> {
         LazyLock::new(|| Known::new(Language::Ja)),
         LazyLock::new(|| Known::new(Language::Ko)),
     ];
-    if text.chars().count() > MOST_CHARS {
-        return None;
-    }
-    KNOWN[language as usize].meaning(text)
+    &KNOWN[language as usize]
 }
 
 #[cfg(test)]

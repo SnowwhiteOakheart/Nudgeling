@@ -309,6 +309,8 @@ pub struct DropView {
     pub name: String,
     /// The figure can say something about it.
     pub can_look: bool,
+    /// It can read aloud what is written there.
+    pub can_read: bool,
 }
 
 /// The answers to choose from in a game of charades.

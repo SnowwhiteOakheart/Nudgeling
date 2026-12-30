@@ -1,0 +1,29 @@
+[
+  {"title": "Der verlorene Mauszeiger", "parts": {
+    "start": {"text": "Es ist Nacht auf dem Desktop. Ein kleiner Mauszeiger hat sich verlaufen und zittert am Rand des Bildschirms. Links führt ein Weg in den Papierkorb, rechts leuchtet ein offenes Fenster.", "ways": [["Papierkorb", "bin"], ["Fenster", "window"]]},
+    "bin": {"text": "Im Papierkorb raschelt es. Zwischen alten Entwürfen sitzt eine gelöschte Datei und bietet eine Taschenlampe an. Sie will dafür aber ein Lied hören.", "ways": [["Singen", "song"], ["Weglaufen", "run"]]},
+    "window": {"text": "Hinter dem Fenster liegt ein Hintergrundbild mit Meer. Am Strand steht ein Boot, und daneben schläft eine Möwe mit einer Karte im Schnabel.", "ways": [["Boot", "boat"], ["Möwe", "gull"]]},
+    "song": {"text": "Der Mauszeiger piepst ein Klick-Klack-Lied. Alle Entwürfe klatschen, und im Licht der Lampe sieht er den Weg nach Hause. Die gelöschte Datei kommt einfach mit und wird wiederhergestellt. Ende.", "ways": []},
+    "run": {"text": "Er flitzt davon, stolpert über ein Komma und landet weich in einem Ordner voller Urlaubsfotos. Dort ist es warm, und am Morgen findet ihn die Hand, der er gehört. Ende.", "ways": []},
+    "boat": {"text": "Das Boot schaukelt los, mitten über das Bild. Als die Sonne aufgeht, stößt es an die Taskleiste, und das ist genau sein Zuhause. Ende.", "ways": []},
+    "gull": {"text": "Die Möwe wacht auf und ist erst beleidigt, dann neugierig. Sie nimmt den Zeiger auf den Rücken und fliegt eine Runde über alle Fenster. So gut hat er den Bildschirm noch nie gesehen. Ende.", "ways": []}
+  }},
+  {"title": "Der Drache in der Teekanne", "parts": {
+    "start": {"text": "Du machst dir einen Tee, und aus der Kanne guckt ein winziger Drache. Er sagt: Ich habe Hunger und mir ist langweilig. Gibst du ihm einen Keks oder spielst du mit ihm?", "ways": [["Keks", "biscuit"], ["Spielen", "play"]]},
+    "biscuit": {"text": "Der Drache verputzt den Keks und wächst ein Stück. Jetzt ist er so groß wie eine Katze und schaut den Vorhang an. Lenkst du ihn ab oder machst du das Fenster auf?", "ways": [["Ablenken", "trick"], ["Fenster", "fly"]]},
+    "play": {"text": "Ihr spielt Verstecken. Der Drache versteckt sich hinter dem Zuckertopf, aber es steigt Rauch auf. Tust du so, als siehst du nichts, oder rufst du: Gefunden?", "ways": [["Nichts sehen", "kind"], ["Gefunden", "found"]]},
+    "trick": {"text": "Du zeigst ihm, wie man Marshmallows röstet. Er ist begeistert, macht es fortan jeden Abend und lässt den Vorhang in Ruhe. Ende.", "ways": []},
+    "fly": {"text": "Er flattert hinaus, dreht eine Runde um den Schornstein und kommt zurück. In den Krallen hat er ein Geschenk: eine einzelne, etwas angesengte Blume. Ende.", "ways": []},
+    "kind": {"text": "Du suchst überall, nur nicht am Zuckertopf. Der Drache kichert so sehr, dass er Schluckauf bekommt, und jeder Hickser ist ein kleines Feuerwerk. Ende.", "ways": []},
+    "found": {"text": "Er schmollt kurz. Dann gibt er zu, dass du richtig gut bist, und bringt dir bei, Tee nur mit einem Pusten heiß zu machen. Na ja, fast. Ende.", "ways": []}
+  }},
+  {"title": "Die Bibliothek um Mitternacht", "parts": {
+    "start": {"text": "Du bist aus Versehen in der Bibliothek eingeschlossen. Um Mitternacht flüstern die Bücher. Ein altes Lexikon winkt dir zu, und aus der Krimi-Ecke hört man Schritte. Gehst du zum Lexikon oder zu den Krimis?", "ways": [["Lexikon", "lexicon"], ["Krimis", "crime"]]},
+    "lexicon": {"text": "Das Lexikon seufzt: Mir fehlt eine Seite, die mit dem Buchstaben Z. Ohne sie kann keiner mehr zu Ende erzählen. Suchst du im Keller oder auf dem Dachboden?", "ways": [["Keller", "cellar"], ["Dachboden", "attic"]]},
+    "crime": {"text": "Zwischen den Krimis steht ein Kommissar aus Papier. Er sagt: Jemand hat alle letzten Seiten gestohlen! Verfolgst du die Krümel oder befragst du die Katze?", "ways": [["Krümel", "crumbs"], ["Katze", "cat"]]},
+    "cellar": {"text": "Im Keller schläft ein Zebra aus Papier auf der Seite. Du kitzelst es, es lacht, und die Seite flattert von selbst zurück. Jetzt ist die Geschichte wirklich zu Ende. Ende.", "ways": []},
+    "attic": {"text": "Auf dem Dachboden haben Fledermäuse daraus ein Zelt gebaut. Ihr tauscht es gegen einen Regenschirm. Alle sind zufrieden, besonders bei Regen. Ende.", "ways": []},
+    "crumbs": {"text": "Die Krümel führen zu einer Maus, die so gern gute Enden liest. Ihr lest ihr zusammen eins vor, und sie gibt alle Seiten zurück. Ende.", "ways": []},
+    "cat": {"text": "Die Katze sagt nichts und liegt verdächtig hoch. Unter ihr: alle letzten Seiten, schön warm. Sie darf bleiben, die Seiten auch, aber zum Lesen muss man sie jetzt streicheln. Ende.", "ways": []}
+  }}
+]

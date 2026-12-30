@@ -56,7 +56,7 @@ use crate::life::{self, Knock, Life};
 use crate::more_figures::{self, Offer};
 use crate::narrowed;
 use crate::noises::Noise;
-use crate::notepad::{Notepad, Work};
+use crate::notepad::{Notepad, Work, aloud};
 use crate::packs::Packs;
 use crate::perch::Percher;
 use crate::photos::Photos;
@@ -68,7 +68,7 @@ use crate::settings::{Settings, SharedSettings};
 use crate::shortcuts::{Choosing, Chosen, Follower, OneShot, Wanted};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::talks;
-use crate::tools::ToolRegistry;
+use crate::tools::{ToolRegistry, VoiceTools};
 use crate::tray::{View, Wish};
 use crate::updates;
 use crate::updates::itself::Way;
@@ -288,8 +288,7 @@ impl Ctx {
                 let excuse = is_loading.then(|| waking_up(self.settings().ui_language));
                 let (life, reflexes) = (self.life.clone(), self.reflexes.clone());
                 tokio::spawn(async move {
-                    reflexes.listen(&text).await;
-                    let reply = reflexes.answer(&text);
+                    let reply = reflexes.reply(&text).await;
                     reflexes.until_shown().await;
                     let line = match excuse {
                         Some(excuse) if !reply.understood => excuse.to_owned(),
@@ -538,39 +537,21 @@ const VERSION_LOOKED: &str = "version_looked";
 const VERSION_TRIED: &str = "version_tried";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Starts the voice stack in the background and keeps it alive until shutdown.
-async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
-    if !config.enabled {
-        tracing::info!("voice disabled in voice.toml");
-        ctx.set_voice(VoiceNow::without(VoiceState::Off));
-        return;
-    }
-    if *ctx.playing.borrow() {
-        tracing::info!("a game runs, the models wait");
-        ctx.set_voice(VoiceNow::without(VoiceState::Resting));
-        ctx.life.voice_settled();
-        tokio::select! {
-            () = ctx.shutdown.cancelled() => return,
-            () = until_playing(&ctx, false) => {}
-        }
-    }
-    ctx.set_voice(VoiceNow {
-        state: VoiceState::Loading,
-        can_listen: config.microphone,
-        thinks: config.llm.enabled,
-        is_cramped: false,
-    });
+/// Whether this system reads the text in pictures.
+async fn reads_pictures() -> bool {
+    let known = tokio::task::spawn_blocking(nudgeling_desktop::reads_pictures).await;
+    known.unwrap_or(false)
+}
+
+/// What it can do for the user, with a language model or without. `reader` gets
+/// the files it reads.
+fn makes_tools(ctx: &Ctx, data_dir: &Path, reader: &Eyes, can_see: bool) -> Arc<dyn VoiceTools> {
+    let eyes = &ctx.eyes;
     let apps = AppList::load_or_create(&data_dir.join("apps.toml")).unwrap_or_else(|err| {
         tracing::warn!("no programs can be started: {err:#}");
         AppList::default()
     });
-    let eyes = ctx.eyes.clone();
-    let can_see = !config.llm.mmproj.is_empty();
-    if can_see && ctx.desktop.capabilities().capture {
-        ctx.life.gets_eyes(eyes.clone());
-    }
     let (orders, wishes) = tokio::sync::mpsc::unbounded_channel();
-    let reader = Eyes::default();
     // Ends with the tools.
     tokio::spawn(notepad_loop(ctx.clone(), wishes));
     let toolbox = DesktopTools::new(
@@ -595,21 +576,55 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         can_see.then(|| (eyes.clone(), ctx.hub.clone())),
     )
     .with_files(
-        Files::new(nudgeling_desktop::user_folders()).without(&data_dir),
+        Files::new(nudgeling_desktop::user_folders()).without(data_dir),
         reader.clone(),
         eyes.clone(),
         ctx.hub.clone(),
     )
     .with_apps(apps, Arc::new(ProcessLauncher))
     .with_plugins(Plugins::load(&data_dir.join("plugins")));
+    let tools: Arc<dyn VoiceTools> = Arc::new(
+        ToolRegistry::new(Arc::new(toolbox), ctx.confirmer.clone(), ctx.memory.clone())
+            .with_settings(ctx.settings.clone()),
+    );
+    // Small errands also go without a voice and a model.
+    ctx.reflexes.gets_tools(Arc::clone(&tools));
+    tools
+}
+
+/// Starts the voice stack in the background and keeps it alive until shutdown.
+async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
+    let (eyes, reader) = (ctx.eyes.clone(), Eyes::default());
+    let can_see = !config.llm.mmproj.is_empty();
+    let tools = makes_tools(&ctx, &data_dir, &reader, can_see);
+    if !config.enabled {
+        tracing::info!("voice disabled in voice.toml");
+        ctx.set_voice(VoiceNow::without(VoiceState::Off));
+        return;
+    }
+    if *ctx.playing.borrow() {
+        tracing::info!("a game runs, the models wait");
+        ctx.set_voice(VoiceNow::without(VoiceState::Resting));
+        ctx.life.voice_settled();
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            () = until_playing(&ctx, false) => {}
+        }
+    }
+    ctx.set_voice(VoiceNow {
+        state: VoiceState::Loading,
+        can_listen: config.microphone,
+        thinks: config.llm.enabled,
+        is_cramped: false,
+    });
+    if can_see && ctx.desktop.capabilities().capture {
+        ctx.life.gets_eyes(eyes.clone());
+    }
     let deps = VoiceDeps {
         hub: ctx.hub.clone(),
         mood: Arc::clone(&ctx.mood),
         memory: ctx.memory.clone(),
-        tools: Some(Arc::new(
-            ToolRegistry::new(Arc::new(toolbox), ctx.confirmer.clone(), ctx.memory.clone())
-                .with_settings(ctx.settings.clone()),
-        )),
+        tools: Some(tools),
         companion: Some(Arc::clone(ctx.life.companion())),
         reflexes: ctx.reflexes.clone(),
         settings: ctx.settings.clone(),
@@ -2038,23 +2053,29 @@ impl Ctx {
         tracing::info!(?kind, "got a file");
         let has_choice = match kind {
             Kind::Text => true,
-            Kind::Picture => self.eyes.are_open(),
+            Kind::Picture => self.eyes.are_open() || reads_pictures().await,
             _ => false,
         };
         if has_choice {
-            self.offers_drop(kind, path);
+            self.offers_drop(kind, path).await;
         } else {
             self.uses_file(kind, path, DropUse::Look).await;
         }
     }
 
     /// Asks what to do with it.
-    fn offers_drop(&self, kind: Kind, path: PathBuf) {
+    async fn offers_drop(&self, kind: Kind, path: PathBuf) {
+        let is_picture = kind == Kind::Picture;
+        let has_voice = self.conversation.get().is_some_and(|c| c.has_voice());
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let can_look = kind == Kind::Picture || self.local_llm().is_some();
         let offer = DaemonToStage::DropOffered {
             name: name.into_owned(),
-            can_look,
+            can_look: if is_picture {
+                self.eyes.are_open()
+            } else {
+                self.local_llm().is_some()
+            },
+            can_read: has_voice && (!is_picture || reads_pictures().await),
         };
         let number = {
             // Told while it is locked: the end of an older one comes before it.
@@ -2101,6 +2122,7 @@ impl Ctx {
         let work = async {
             match how {
                 DropUse::Look => self.takes(kind, path).await,
+                DropUse::Read => self.reads_file(kind, path).await,
                 DropUse::Note => self.notes_file(kind, path).await,
                 DropUse::Task => self.finds_tasks(kind, path).await,
                 DropUse::Nothing => Ok(()),
@@ -2139,10 +2161,47 @@ impl Ctx {
         ));
     }
 
+    /// Reads a text or the words in a picture aloud.
+    async fn reads_file(&self, kind: Kind, path: PathBuf) -> anyhow::Result<()> {
+        let Some(conversation) = self.reader() else {
+            return Ok(());
+        };
+        self.thinks_about_it();
+        let (text, is_all) = drops::in_time(move || {
+            if kind == Kind::Picture {
+                Ok((drops::read_words_of_picture(&path)?, true))
+            } else {
+                drops::read_note(&path)
+            }
+        })
+        .await?;
+        let mut pieces = aloud::pieces(&text);
+        if pieces.is_empty() {
+            return Err(crate::files::NoText.into());
+        }
+        if !is_all {
+            let ui = self.settings().ui_language;
+            pieces.push(
+                ui.pick(
+                    "So weit der Anfang, der Rest ist mir zu lang.",
+                    "That was the beginning, the rest is too long for me.",
+                    "开头就是这样，后面太长了。",
+                )
+                .to_owned(),
+            );
+        }
+        self.reads_out(&conversation, &pieces, &CancellationToken::new())
+            .await;
+        Ok(())
+    }
+
     /// Puts a text, or what is in a picture, onto a new sheet.
     async fn notes_file(&self, kind: Kind, path: PathBuf) -> anyhow::Result<()> {
         let ui = self.settings().ui_language;
-        let (text, is_all) = if kind == Kind::Picture {
+        let (text, is_all) = if kind == Kind::Picture && !self.eyes.are_open() {
+            let words = drops::in_time(move || drops::read_words_of_picture(&path));
+            (words.await?, true)
+        } else if kind == Kind::Picture {
             self.thinks_about_it();
             let picture = tokio::task::spawn_blocking(move || drops::read_picture(&path)).await??;
             let language = life::lock(self.life.companion()).language();
@@ -2168,12 +2227,19 @@ impl Ctx {
     /// Puts what is to be done according to a text or a picture onto the list.
     async fn finds_tasks(&self, kind: Kind, path: PathBuf) -> anyhow::Result<()> {
         let language = life::lock(self.life.companion()).language();
-        let tasks = if kind == Kind::Picture {
+        let tasks = if kind == Kind::Picture && self.eyes.are_open() {
             self.thinks_about_it();
             let picture = tokio::task::spawn_blocking(move || drops::read_picture(&path)).await??;
             drops::tasks_in_picture(&self.eyes, picture, language).await?
         } else {
-            let text = drops::in_time(move || drops::read_text(&path)).await?;
+            let text = drops::in_time(move || {
+                if kind == Kind::Picture {
+                    drops::read_words_of_picture(&path)
+                } else {
+                    drops::read_text(&path)
+                }
+            })
+            .await?;
             let listed = drops::listed_tasks(&text);
             match self.local_llm() {
                 _ if !listed.is_empty() => listed,
@@ -2252,10 +2318,22 @@ impl Ctx {
     /// Reads a sheet of the notepad aloud, or a part of it. The user asked for
     /// it, so the quiet hours do not count; a meeting does.
     async fn reads_sheet(&self, id: u32, part: Option<SheetPart>) {
+        let Some(conversation) = self.reader() else {
+            return;
+        };
+        if let Some(reading) = self.notepad.read(id, part) {
+            self.reads_out(&conversation, &reading.pieces, &reading.stop)
+                .await;
+        }
+    }
+
+    /// Who reads aloud; `None`: that is not possible now, and it said so.
+    fn reader(&self) -> Option<Arc<Conversation>> {
         let ui = self.settings().ui_language;
         let may_speak = self.everyday.discretion().may_speak();
         let conversation = self.conversation.get().filter(|c| c.has_voice());
-        let Some(conversation) = conversation.filter(|_| may_speak) else {
+        let conversation = conversation.filter(|_| may_speak);
+        if conversation.is_none() {
             self.say_briefly(if may_speak {
                 ui.pick(
                     "Meine Stimme ist gerade aus, da kann ich nicht vorlesen.",
@@ -2269,14 +2347,20 @@ impl Ctx {
                     "开会的时候我不朗读。",
                 )
             });
-            return;
-        };
-        let Some(reading) = self.notepad.read(id, part) else {
-            return;
-        };
+        }
+        conversation.cloned()
+    }
+
+    async fn reads_out(
+        &self,
+        conversation: &Arc<Conversation>,
+        pieces: &[String],
+        stop: &CancellationToken,
+    ) {
+        let ui = self.settings().ui_language;
         let read = tokio::select! {
             () = self.shutdown.cancelled() => return,
-            read = conversation.read_aloud(&reading.pieces, &reading.stop) => read,
+            read = conversation.read_aloud(pieces, stop) => read,
         };
         match read {
             Ok(true) => {}
@@ -2286,7 +2370,7 @@ impl Ctx {
                 "马上，我还在说话呢。",
             )),
             Err(err) => {
-                tracing::warn!("the sheet is not read aloud: {err:#}");
+                tracing::warn!("it is not read aloud: {err:#}");
                 self.say_briefly(ui.pick(
                     "Meine Stimme macht gerade nicht mit.",
                     "My voice does not work right now.",
@@ -2505,6 +2589,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         identity.configure(voice);
     }
     let (door, muted) = (Door::default(), Arc::new(AtomicBool::new(false)));
+    let notepad = Notepad::load(hub.clone(), memory.clone()).with_backups(backups.clone());
     let ctx = Ctx {
         reflexes: Reflexes::new(
             hub.clone(),
@@ -2519,7 +2604,8 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         .with_desktop(Arc::clone(&desktop))
         .with_everyday(everyday.clone())
         .with_weather(weather.clone())
-        .with_door(door.clone()),
+        .with_door(door.clone())
+        .with_notes(notepad.clone(), memory.clone()),
         backups: backups.clone(),
         restart: Arc::default(),
         installer: Arc::default(),
@@ -2532,7 +2618,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         packs: config.data_dir.join("packs"),
         has_drop: Arc::default(),
         offered_drop: Arc::default(),
-        notepad: Notepad::load(hub.clone(), memory.clone()).with_backups(backups.clone()),
+        notepad,
         eyes: Eyes::default(),
         offered_figures: Arc::default(),
         loading_figures: Arc::default(),

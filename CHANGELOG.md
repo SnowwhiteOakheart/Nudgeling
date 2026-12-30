@@ -6,6 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Added
+
+- Your companion can do much more without a language model, in German and English. It opens programs, pushes and resizes windows, writes on the notepad and reads it to you, remembers what you tell it and finds it again.
+- It does sums, percentages and units, counts the days until a date and looks up in Wikipedia what something is, if you allow it to look things up. None of this needs a language model.
+- New to play without a language model: a quiz, riddles and stories in which you decide how they go on. There are also more jokes and stories.
+- Drop a text, a document or a picture with words onto your companion and choose “Read it aloud”. On Windows it can read the words in a picture even if it has no eyes for pictures, and also put them on the notepad or make tasks of them.
+- If your companion is not sure what you mean, it now asks “Do you mean …?”, and you just say yes or pick one.
+
+### Changed
+
+- You can cancel a single alarm by its time, by what it is for or by its place in the list, and not only all of them at once.
+
 ## [0.13.0] - 2026-12-30
 
 ### Added

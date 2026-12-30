@@ -2109,12 +2109,20 @@ fn asks_what_to_do_with_something_dropped() {
     input.dropped = Some(DropView {
         name: "liste.txt".into(),
         can_look: false,
+        can_read: false,
     });
     let mut h = harness(input);
     h.run_steps(3);
     h.get_by_label("liste.txt");
     assert_eq!(h.state().ui.rects().len(), 1, "it can be clicked");
     assert!(h.query_by_label("Nur ansehen").is_none());
+    assert!(h.query_by_label("Vorlesen").is_none());
+    if let Some(dropped) = &mut h.state_mut().input.dropped {
+        dropped.can_read = true;
+    }
+    h.run_steps(3);
+    press(&mut h, "Vorlesen");
+    assert_eq!(events(&mut h), [UiEvent::DropUsed(DropUse::Read)]);
     for button in ["Auf den Notizblock", "Als Aufgabe merken", "Doch nichts"] {
         press(&mut h, button);
     }

@@ -232,6 +232,7 @@ texts! {
     ReallyThrowAway: "Wirklich weg?", "Really?", "真的扔掉？";
     NotepadAlone: "Zum Mitschreiben braucht deine Figur ein Sprachmodell auf diesem Computer.", "To write along, your companion needs a language model on this computer.", "要一起写作，角色需要这台电脑上的语言模型。";
     DropQuestion: "Was soll ich damit machen?", "What should I do with it?", "要我拿它做什么？";
+    DropRead: "Vorlesen", "Read it aloud", "朗读";
     DropNote: "Auf den Notizblock", "Onto the notepad", "放进记事本";
     DropTasks: "Als Aufgabe merken", "Make it a task", "记为任务";
     DropLook: "Nur ansehen", "Just look at it", "只看看";

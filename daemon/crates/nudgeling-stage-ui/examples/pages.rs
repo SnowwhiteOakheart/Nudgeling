@@ -422,6 +422,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 dropped: Some(DropView {
                                     name: "todo.txt".into(),
                                     can_look: true,
+                                    can_read: true,
                                 }),
                                 ..input(language)
                             },

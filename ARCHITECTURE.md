@@ -215,7 +215,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `tasks` | the user's open tasks with their ids, for the menu; after connecting and on change |
 | `notepad` | names of all sheets, the open one with its text and revision, the last edit of this stage in it, whether the figure `is_writing` and its last change `can_undo`; after connecting and on change |
 | `show_notepad` | opens the page of the notepad |
-| `drop_offered` / `drop_settled` | asks what to do with the dropped file `name`, and whether the figure `can_look` at it / nothing is asked any more |
+| `drop_offered` / `drop_settled` | asks what to do with the dropped file `name`, whether the figure `can_look` at it and `can_read` it aloud / nothing is asked any more |
 | `shortcuts` | names of the keys for `talk` and `layer`, which one the user is `choosing`, whether the last one `needs_modifier`, and whether the figure `is_behind` the windows; after connecting and on change, only where keys can be watched |
 | `console_answer` | what a `console` command printed; the daemon hangs up afterwards |
 | `weather_place` | the place of the weather or `is_located`, whether the system `can_locate`, and why a place was not taken (`not_found`, `unreachable`, `not_located`), for the menu; after connecting and as answer to the two below |
@@ -258,7 +258,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `chase` | `caught` or `escaped`: how `chase_pointer` ended; `too_high`, while it goes on, after every try: it jumps for the firefly in vain, then rests |
 | `rhythm` | `hits` of `beats`; `beats` = 0: there is no music |
 | `dropped` | the `path` of a file or folder the user dropped onto the figure |
-| `use_drop` | `how`: `look`, `note`, `task` or `nothing`, the answer to `drop_offered` |
+| `use_drop` | `how`: `look`, `read`, `note`, `task` or `nothing`, the answer to `drop_offered` |
 | `edit_sheet` | the whole text of a sheet as the user typed it, the `revision` it is based on and a number for the `edit` |
 | `open_sheet` / `drop_sheet` | puts a sheet on top, without `id` a new one / throws it away |
 | `read_sheet` / `stop_reading` | reads a sheet or a marked `part` of it aloud / stops that; `notepad` says with `is_reading` that it does |
@@ -391,7 +391,9 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   ordinary `sit_on_window`; the stage then makes a higher arc.
 * **Dropped files** (`drops.rs`): figures and content folders are copied, never over something that is there, and only the kinds
   of files that belong to them. For a text, a document (read by `files::document`) or a picture the figure asks what to do (`drop_offered`, forgotten after a minute): look at
-  it, put it onto the notepad or make tasks of it. Lists are read without a model, everything else goes to the model on this
+  it, read it aloud (`aloud::pieces`, the first 20,000 characters), put it onto the notepad or make tasks of it. While its eyes are
+  closed, Windows reads the words in a picture (`nudgeling_desktop::read_picture`, `Windows.Media.Ocr`; other systems: not supported).
+  Reading aloud always takes that way. Lists are read without a model, everything else goes to the model on this
   machine in a request without tools; the answer reaches neither the conversation nor the diary. Nothing dropped is run, moved or changed.
 * **Hand-off** (`relay.rs`): when the figure changes, the old one waves and fades, then the new one steps in and waves.
 * **Lying and leaning** (`perch.rs` `How`): `sit_on_window` with `lies` puts it on its belly, which needs a longer edge.
@@ -575,6 +577,16 @@ nothing configured, or it failed). What the user says then goes to `Reflexes` (`
 English for timers and alarms, pomodoro, time and date, movements and pastimes (`body.rs`), rock-paper-scissors, number
 guessing, coin and dice, praise and scolding. Appointments and what repeats are read in the same two languages (`datebook.rs`); goals, "done",
 staying on the monitor and the modes in all ten. Everything else gets a line that says what it understands.
+More of it stands in modules of its own, all in German and English and only for sentences that begin the right way:
+- `errands.rs`: opens programs, pushes and resizes windows, lists them, notes a line on the notepad, reads the top sheet aloud,
+  remembers, finds and forgets what the user said, looks things up in Wikipedia (`song_info::Library`, only if looking up is allowed).
+  It calls the same tools as a model does (`VoiceTools`), so the questions before a risky step and the private mode count here too.
+- `reckon.rs`: sums, percentages, units, days until a date and weekdays.
+- `parlour.rs`: quiz, riddles and stories in which the user decides; the texts lie in `parlour/`.
+- One alarm can be cancelled by its time, its words or its place; if several fit, it asks which one.
+- If a sentence is only near a known one (`hearing::near`), it asks "Do you mean …?" and takes "yes", "the second" or the words themselves.
+- `gist.rs`: with an embedding model it also understands by meaning. All example phrases and some sentences about other things get their
+  place once at the start; the nearest meaning counts only with a clear lead. What would do something is asked back first.
 Without a model `companion/hearing.rs` helps out in all ten languages: it compares the sentence with about 60 meanings and their example
 phrases (`hearing/*.txt`), by shared words and parts of words, rare ones counting more. No model, no graphics card. Below a clear
 match it stays silent rather than guess. New phrases go into the text files. With a model the same reflexes act at once

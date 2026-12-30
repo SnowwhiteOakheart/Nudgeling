@@ -48,7 +48,7 @@ use crate::noises::{self, Noise, Noises, Voicing};
 use crate::nuances;
 use crate::plugins;
 use crate::recollection::Talk;
-use crate::reflexes::{ForModel, Handled, Reflexes};
+use crate::reflexes::{ForModel, Reflexes};
 use crate::servers::ModelProcess;
 use crate::settings::SharedSettings;
 use crate::talks;
@@ -1759,11 +1759,8 @@ impl Conversation {
         &self,
         turn: u64,
         cancel: &CancellationToken,
-        user_text: &str,
-        handled: Option<Handled>,
+        line: String,
     ) -> TurnReport {
-        self.reflexes.listen(user_text).await;
-        let line = self.reflexes.answer_after(user_text, handled).line;
         self.until_shown(cancel).await;
         if !cancel.is_cancelled() {
             self.write(&line);
@@ -1849,8 +1846,8 @@ impl Conversation {
             self.feel(stimulus);
         }
         if !self.thinks() {
-            let handled = self.reflexes.play_or_move(user_text);
-            return self.answer_alone(turn, &cancel, user_text, handled).await;
+            let line = self.reflexes.reply(user_text).await.line;
+            return self.answer_alone(turn, &cancel, line).await;
         }
         let language = self.language();
         // Sent and stored identically, so the next turn hits the KV cache.
@@ -2120,7 +2117,8 @@ impl Conversation {
         // an answer.
         let silent = !said_anything && spoken.is_empty() && tool_exchange.len() <= moves;
         if silent && !cancel.is_cancelled() {
-            return self.answer_alone(turn, &cancel, user_text, handled).await;
+            let line = self.reflexes.reply_after(user_text, handled).await.line;
+            return self.answer_alone(turn, &cancel, line).await;
         }
         self.hub.send(DaemonToStage::SetExpression {
             expression: Expression::Focused,

@@ -13,6 +13,8 @@ use crate::web::{self, WebError};
 const WIKIPEDIA: &str = "https://{}.wikipedia.org/w/api.php";
 /// So much of a page is enough for a short answer.
 const MOST_CHARS: usize = 600;
+/// Two sentences together are no longer than this when they are said aloud.
+const MOST_SPOKEN: usize = 320;
 
 /// What is known about a song.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +131,94 @@ const fn code(language: Language) -> &'static str {
     }
 }
 
+/// The page with exactly this title, or the first one whose title has all of
+/// these words and hardly any other: "Einstein" is "Albert Einstein".
+fn page_about<'a>(pages: &'a [Page], wanted: &str) -> Option<&'a Page> {
+    let wanted = words(wanted);
+    let parts: Vec<&str> = wanted.split_whitespace().collect();
+    // "Axolotls" is an axolotl, too.
+    let same = |a: &str, b: &str| {
+        let (short, long) = if a.len() < b.len() { (a, b) } else { (b, a) };
+        a == b
+            || short.chars().count() >= 4
+                && long.starts_with(short)
+                && long.len() - short.len() <= 2
+    };
+    let fits = |page: &&Page| {
+        let title = words(split_title(&page.title).0);
+        let title: Vec<&str> = title.split_whitespace().collect();
+        !parts.is_empty()
+            && title.len() <= parts.len() + 1
+            && parts
+                .iter()
+                .all(|part| title.iter().any(|word| same(part, word)))
+            && first_sentences(&page.extract).is_some()
+    };
+    let is_exact = |page: &&Page| words(&page.title) == wanted;
+    let mut found = pages.iter().filter(fits);
+    let first = found.clone().next();
+    found.find(is_exact).or(first)
+}
+
+/// One or two whole sentences to say aloud, without what stands in brackets.
+/// `None` for a page that only lists others.
+fn first_sentences(extract: &str) -> Option<String> {
+    let mut depth = 0_u32;
+    let bare: String = extract
+        .chars()
+        .filter(|c| {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => {
+                    depth = depth.saturating_sub(1);
+                    return false;
+                }
+                _ => {}
+            }
+            depth == 0
+        })
+        .collect();
+    let text = bare.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = text
+        .replace(" ,", ",")
+        .replace(" .", ".")
+        .replace(" ;", ";");
+    let mut end = 0;
+    let mut sentences = 0;
+    for (at, _) in text.match_indices('.') {
+        let (before, after) = (&text[..at], &text[at + 1..]);
+        let word = before.rsplit([' ', '.']).next().unwrap_or_default();
+        // "z. B.", "Dr." and "1. Januar" end no sentence.
+        let is_end = word.chars().count() >= 4
+            && !word.starts_with(|c: char| c.is_ascii_digit() && word.len() < 4);
+        let goes_on = after
+            .strip_prefix(' ')
+            .is_some_and(|rest| !rest.starts_with(char::is_lowercase));
+        if !is_end || !(after.is_empty() || goes_on) {
+            continue;
+        }
+        if sentences > 0 && before.chars().count() > MOST_SPOKEN {
+            break;
+        }
+        end = at + 1;
+        sentences += 1;
+        if sentences == 2 {
+            break;
+        }
+    }
+    let lists_others = text.trim_end().ends_with(':')
+        || [
+            " steht für:",
+            " bezeichnet:",
+            " ist der Name ",
+            " may refer to",
+            " can refer to",
+        ]
+        .iter()
+        .any(|sign| text.contains(sign));
+    (end > 0 && !lists_others).then(|| text[..end].to_owned())
+}
+
 impl Library {
     /// Asks another server, for tests. `{}` in it stands for the language.
     #[must_use]
@@ -174,6 +264,20 @@ impl Library {
         Ok(texts.collect())
     }
 
+    /// The first sentences about `wanted` itself, not about something that only
+    /// has its name in it. `None`: it is not known.
+    ///
+    /// # Errors
+    /// [`WebError`].
+    pub async fn explain(
+        &self,
+        wanted: &str,
+        language: Language,
+    ) -> Result<Option<String>, WebError> {
+        let pages = self.search(code(language), wanted).await?;
+        Ok(page_about(&pages, wanted).and_then(|page| first_sentences(&page.extract)))
+    }
+
     /// Looks up the song `name` (as [`crate::songs::name`] writes it), first
     /// in `language`, then in English. `None`: it is not known.
     ///
@@ -217,6 +321,39 @@ mod tests {
         assert_eq!(parts("Ada – Regen"), (Some("Ada"), "Regen"));
         assert_eq!(parts("Ada - Regen feat. Bo"), (Some("Ada"), "Regen"));
         assert_eq!(parts("Regen (Bo Remix)"), (None, "Regen"));
+    }
+
+    #[test]
+    fn explains_only_what_was_asked_for() {
+        let page = |title: &str, extract: &str| Page {
+            title: title.into(),
+            index: 0,
+            extract: extract.into(),
+        };
+        let pages = [
+            page("Axolotl (Band)", "Axolotl war eine Band aus Bremen."),
+            page(
+                "Axolotl",
+                "Der Axolotl (Ambystoma mexicanum) ist ein Schwanzlurch aus Mexiko. Er wurde am 1. Mai \
+                 beschrieben, z. B. von Dr. Shaw. Ein dritter Satz folgt hier.",
+            ),
+            page("Albert Einstein", "Albert Einstein war ein Physiker."),
+            page("Bank", "Bank steht für: ein Möbel."),
+        ];
+        let about =
+            |wanted: &str| page_about(&pages, wanted).and_then(|p| first_sentences(&p.extract));
+        assert_eq!(
+            about("Axolotl").as_deref(),
+            Some(
+                "Der Axolotl ist ein Schwanzlurch aus Mexiko. Er wurde am 1. Mai beschrieben, z. B. von \
+                 Dr. Shaw."
+            )
+        );
+        assert!(about("Axolotls").is_some() && about("Einstein").is_some());
+        for wanted in ["Bank", "Rom", "Einstein und die Bank von England", ""] {
+            assert_eq!(about(wanted), None, "{wanted}");
+        }
+        assert_eq!(first_sentences("Ein Satz, der mitten drin"), None);
     }
 
     #[test]

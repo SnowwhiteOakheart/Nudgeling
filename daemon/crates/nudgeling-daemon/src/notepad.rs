@@ -416,6 +416,34 @@ impl Notepad {
         is_there
     }
 
+    /// Adds `line` to the sheet called `name`, or to a new one, and shows it;
+    /// `false`: there is no room.
+    pub fn jot(&self, name: &str, line: &str) -> bool {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        let is_there = {
+            let mut state = self.lock();
+            let sheet = state.pad.sheets.iter_mut().find(|s| title(&s.text) == name);
+            match sheet {
+                Some(sheet) => {
+                    let text = format!("{}\n- {line}", sheet.text.trim_end());
+                    let has_room = text.chars().count() <= MOST_CHARS;
+                    let id = sheet.id;
+                    if has_room {
+                        sheet.text = text;
+                        state.put_on_top(id);
+                    }
+                    has_room
+                }
+                None => state.add(&format!("{name}\n- {line}")).is_some(),
+            }
+        };
+        if is_there {
+            self.changed();
+            self.show();
+        }
+        is_there
+    }
+
     /// Lets the user see it.
     pub fn show(&self) {
         self.hub.send(DaemonToStage::ShowNotepad);

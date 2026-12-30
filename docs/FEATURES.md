@@ -139,8 +139,11 @@ Nudgeling runs on Windows without any model. Models are optional and add the fol
 | --- | --- | --- |
 | Living on your windows, games, visits, dances | yes | yes |
 | Timers, to-do list, weather, everyday requests | yes, in fixed phrases and similar wordings | yes, in your own words |
+| Sums and units, notes, remembering, quiz and riddles, looking up what something is | yes, in German and English | yes, in your own words |
+| Opening programs, pushing and resizing windows | yes, in German and English | yes, in your own words |
+| Reading dropped files aloud | yes, with a voice; the text in pictures on Windows | yes |
 | Conversations | short fixed answers | open-ended |
-| Starting programs, resizing windows, writing texts, searching the internet | no | yes |
+| Writing texts, searching the internet | no | yes |
 | Looking at a window, the screen or the webcam | no | with a model that can see pictures |
 
 Speech is independent of this: voice and microphone also work without a language model. What stays on your computer and what does not is

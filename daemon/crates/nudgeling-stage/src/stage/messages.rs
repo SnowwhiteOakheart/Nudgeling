@@ -515,13 +515,21 @@ impl Stage {
                 }));
             }
             M::ShowNotepad => self.open_menu(Page::Notepad),
-            M::DropOffered { name, can_look } => {
+            M::DropOffered {
+                name,
+                can_look,
+                can_read,
+            } => {
                 // Its buttons are where the menu would be.
                 self.close_menu();
                 if self.ring.close() {
                     self.commands.push_back(UiCommand::CloseRing);
                 }
-                self.ui.dropped = Some(DropView { name, can_look });
+                self.ui.dropped = Some(DropView {
+                    name,
+                    can_look,
+                    can_read,
+                });
             }
             M::DropSettled => self.ui.dropped = None,
             M::Shortcuts {

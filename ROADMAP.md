@@ -21,6 +21,12 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 **Full access and files**
 - the remarks about what you are doing: whether they come at good moments and are worth hearing
 - PDF and office files dropped onto the figure, and asking about a real PDF; other real files are read correctly
+- having dropped files read aloud; the words in a photo or a scan (a drawn picture with German text is read without a mistake)
+
+**Without a language model**
+- opening programs and pushing windows by fixed phrases, with real programs and windows
+- whether "Do you mean …?" comes at the right moments, and how often a spoken sentence is taken for an errand by mistake
+- understanding by meaning with a real embedding model: the limits in `gist.rs` are chosen, not measured
 
 **Sound, voice and camera**
 - being called by names in Chinese, Japanese and Korean speech

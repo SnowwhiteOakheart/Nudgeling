@@ -518,6 +518,9 @@ pub enum DaemonToStage {
         name: String,
         /// The figure can say something about it.
         can_look: bool,
+        /// It can read aloud what is written there.
+        #[serde(default)]
+        can_read: bool,
     },
 
     /// Nothing to ask any more, until the next [`Self::DropOffered`].
@@ -1082,6 +1085,8 @@ pub struct SheetPart {
 pub enum DropUse {
     /// Say something about it.
     Look,
+    /// Read it aloud.
+    Read,
     /// Onto a new sheet of the notepad.
     Note,
     /// Onto the list of tasks.

@@ -5,6 +5,18 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Added
+
+- Deine Figur kann jetzt viel mehr ohne Sprachmodell, auf Deutsch und Englisch. Sie öffnet Programme, schiebt Fenster und ändert ihre Größe, schreibt auf den Notizblock und liest ihn dir vor, merkt sich, was du ihr sagst, und findet es wieder.
+- Sie rechnet, auch mit Prozenten und Einheiten, zählt die Tage bis zu einem Datum und schlägt in Wikipedia nach, was etwas ist, wenn du ihr das Nachschlagen erlaubst. Nichts davon braucht ein Sprachmodell.
+- Neu zum Spielen ohne Sprachmodell: ein Quiz, Rätsel und Geschichten, in denen du entscheidest, wie es weitergeht. Es gibt auch mehr Witze und Geschichten.
+- Zieh einen Text, ein Dokument oder ein Bild mit Text auf deine Figur und wähl „Vorlesen“. Unter Windows kann sie den Text in einem Bild auch dann lesen, wenn sie keine Augen für Bilder hat, und ihn auch auf den Notizblock setzen oder Aufgaben daraus machen.
+- Ist deine Figur nicht sicher, was du meinst, fragt sie jetzt „Meinst du …?“, und du sagst einfach ja oder suchst dir etwas aus.
+
+### Changed
+
+- Du kannst einen einzelnen Wecker löschen, nach seiner Uhrzeit, seinem Anlass oder seiner Stelle in der Liste, und nicht nur alle auf einmal.
+
 ## [0.13.0] - 2026-12-30
 
 ### Added
