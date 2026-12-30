@@ -177,7 +177,7 @@ impl Before {
             models.iter().any(|m| m.role == role && m.name == name)
         };
         let brain = match mind {
-            Some(name) => [Brain::Gemma, Brain::GemmaSmall, Brain::Qwen]
+            Some(name) => Brain::LOCAL
                 .into_iter()
                 .find(|brain| {
                     brings(
@@ -453,6 +453,9 @@ mod tests {
         for (brain, voice, ears) in [
             (Brain::Qwen, Voice::Small, true),
             (Brain::GemmaSmall, Voice::Off, false),
+            (Brain::GemmaUncensored, Voice::Large, true),
+            (Brain::GemmaSmallUncensored, Voice::Small, true),
+            (Brain::QwenUncensored, Voice::Small, false),
             (Brain::None, Voice::Off, false),
             (Brain::None, Voice::Large, false),
             (Brain::Provider, Voice::Off, true),

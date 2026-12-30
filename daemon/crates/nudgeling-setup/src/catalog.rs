@@ -153,6 +153,7 @@ const SPEECH_VULKAN: Runtime = Runtime {
 };
 
 const APACHE: &str = "Apache 2.0";
+const GEMMA_LICENCE: &str = "Gemma";
 const MIT: &str = "MIT";
 
 const GEMMA: Model = Model {
@@ -210,6 +211,72 @@ const QWEN_EYES: Model = Model {
         sha256: "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
     },
 };
+const GEMMA_UNCENSORED: Model = Model {
+    title: "Gemma 4 12B (uncensored)",
+    licence: GEMMA_LICENCE,
+    role: Role::Mind,
+    name: "Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf",
+    file: File {
+        url: "https://huggingface.co/HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced/resolve/ae8045ac2bd216293ca49a3065da2c942dde4b68/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf",
+        size: 7_381_381_760,
+        sha256: "59656d7494d6376ca97e9e20b64ea2e16cd97f12ec6d47bfccba91cb785b5134",
+    },
+};
+const GEMMA_UNCENSORED_EYES: Model = Model {
+    title: "Gemma 4 12B (uncensored, mmproj)",
+    licence: GEMMA_LICENCE,
+    role: Role::Eyes,
+    name: "mmproj-Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-BF16.gguf",
+    file: File {
+        url: "https://huggingface.co/HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced/resolve/ae8045ac2bd216293ca49a3065da2c942dde4b68/mmproj-Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-BF16.gguf",
+        size: 175_115_264,
+        sha256: "b59e815479b7e5f0665bd29e6784c104a368092bcbc63120148c606f9276ab8e",
+    },
+};
+const GEMMA_SMALL_UNCENSORED: Model = Model {
+    title: "Gemma 4 12B (IQ3, uncensored)",
+    licence: APACHE,
+    role: Role::Mind,
+    name: "gemma-4-12b-heretic-IQ3_XS.gguf",
+    file: File {
+        url: "https://huggingface.co/culturerevolt/gemma-4-12b-heretic-abliterated-GGUF/resolve/ca1e60be3a69f79a699ff85c9c3f97a1614e5617/gemma-4-12b-heretic-IQ3_XS.gguf",
+        size: 5_272_393_056,
+        sha256: "e3b989172aeca98f32200c8031c603cd7191d8d487acd3cfde59c26ba4d4f4b7",
+    },
+};
+const GEMMA_SMALL_UNCENSORED_EYES: Model = Model {
+    title: "Gemma 4 12B (IQ3, uncensored, mmproj)",
+    licence: APACHE,
+    role: Role::Eyes,
+    name: "gemma-4-12b-heretic-mmproj-f16.gguf",
+    file: File {
+        url: "https://huggingface.co/culturerevolt/gemma-4-12b-heretic-abliterated-GGUF/resolve/ca1e60be3a69f79a699ff85c9c3f97a1614e5617/gemma-4-12b-heretic-mmproj-f16.gguf",
+        size: 175_115_840,
+        sha256: "2e269f906eb15169ee9ce880ea649bd6d42d4964c21f8ede10d0d0efc738bcbb",
+    },
+};
+const QWEN_UNCENSORED: Model = Model {
+    title: "Qwen3.5 4B (uncensored)",
+    licence: APACHE,
+    role: Role::Mind,
+    name: "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+    file: File {
+        url: "https://huggingface.co/HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive/resolve/c09cdbcdb1fefad6d335809d445621b5f5ba0c6e/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+        size: 2_707_513_696,
+        sha256: "79e28ecacf84e75b6056cf4059636d435aa9eb67795780f7b7dbc7d32a962741",
+    },
+};
+const QWEN_UNCENSORED_EYES: Model = Model {
+    title: "Qwen3.5 4B (uncensored, mmproj)",
+    licence: APACHE,
+    role: Role::Eyes,
+    name: "mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+    file: File {
+        url: "https://huggingface.co/HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive/resolve/c09cdbcdb1fefad6d335809d445621b5f5ba0c6e/mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+        size: 675_568_768,
+        sha256: "a1e32e86ea99aa7a56f3dcfe7e63c1d0be9439d31fd07087099f15bc0fda0f22",
+    },
+};
 const VOICE: Model = Model {
     title: "Qwen3-TTS 1.7B",
     licence: APACHE,
@@ -256,12 +323,18 @@ const EARS: Model = Model {
 };
 
 /// Everything there is, to find it again when it is removed.
-pub const MODELS: [&Model; 9] = [
+pub const MODELS: [&Model; 15] = [
     &GEMMA,
     &GEMMA_SMALL,
     &GEMMA_EYES,
     &QWEN,
     &QWEN_EYES,
+    &GEMMA_UNCENSORED,
+    &GEMMA_UNCENSORED_EYES,
+    &GEMMA_SMALL_UNCENSORED,
+    &GEMMA_SMALL_UNCENSORED_EYES,
+    &QWEN_UNCENSORED,
+    &QWEN_UNCENSORED_EYES,
     &VOICE,
     &VOICE_SMALL,
     &CODEC,
@@ -276,10 +349,37 @@ pub enum Brain {
     /// The same, compressed more.
     GemmaSmall,
     Qwen,
+    /// Uncensored community variant of Gemma 4 12B (QAT, HauhauCS Balanced).
+    GemmaUncensored,
+    /// Uncensored community variant of Gemma 4 12B, compressed more (Heretic, IQ3_XS).
+    GemmaSmallUncensored,
+    /// Uncensored community variant of Qwen3.5 4B (HauhauCS Aggressive).
+    QwenUncensored,
     /// A provider on the internet, with the user's key.
     Provider,
     /// Fixed phrases only.
     None,
+}
+
+impl Brain {
+    /// All local language models that can be chosen here.
+    pub const LOCAL: [Self; 6] = [
+        Self::Gemma,
+        Self::GemmaSmall,
+        Self::Qwen,
+        Self::GemmaUncensored,
+        Self::GemmaSmallUncensored,
+        Self::QwenUncensored,
+    ];
+
+    /// Whether this model is a community-modified uncensored variant.
+    #[must_use]
+    pub const fn is_uncensored(self) -> bool {
+        matches!(
+            self,
+            Self::GemmaUncensored | Self::GemmaSmallUncensored | Self::QwenUncensored
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -343,9 +443,11 @@ impl Plan {
     fn needs_with(&self, sees: bool) -> u64 {
         let brain = match self.brain {
             Brain::Gemma => 7950,
+            Brain::GemmaUncensored => 8200,
             Brain::GemmaSmall => 6600,
-            Brain::Qwen if sees => 4210,
-            Brain::Qwen => 3320,
+            Brain::GemmaSmallUncensored => 6200,
+            Brain::Qwen | Brain::QwenUncensored if sees => 4210,
+            Brain::Qwen | Brain::QwenUncensored => 3320,
             Brain::Provider | Brain::None => 0,
         };
         let voice = match self.voice {
@@ -371,7 +473,15 @@ impl Plan {
     /// Its language model runs here.
     #[must_use]
     pub const fn has_mind(&self) -> bool {
-        matches!(self.brain, Brain::Gemma | Brain::GemmaSmall | Brain::Qwen)
+        matches!(
+            self.brain,
+            Brain::Gemma
+                | Brain::GemmaSmall
+                | Brain::Qwen
+                | Brain::GemmaUncensored
+                | Brain::GemmaSmallUncensored
+                | Brain::QwenUncensored
+        )
     }
 
     /// It needs the program for voice or ears.
@@ -385,8 +495,11 @@ impl Plan {
     #[must_use]
     pub fn sees(&self) -> bool {
         match self.brain {
-            Brain::Gemma | Brain::GemmaSmall => true,
-            Brain::Qwen => self.needs_with(true) + RESERVED <= self.memory,
+            Brain::Gemma
+            | Brain::GemmaSmall
+            | Brain::GemmaUncensored
+            | Brain::GemmaSmallUncensored => true,
+            Brain::Qwen | Brain::QwenUncensored => self.needs_with(true) + RESERVED <= self.memory,
             Brain::Provider | Brain::None => false,
         }
     }
@@ -423,6 +536,12 @@ impl Plan {
             Brain::Gemma => (Some(&GEMMA), Some(&GEMMA_EYES)),
             Brain::GemmaSmall => (Some(&GEMMA_SMALL), Some(&GEMMA_EYES)),
             Brain::Qwen => (Some(&QWEN), Some(&QWEN_EYES)),
+            Brain::GemmaUncensored => (Some(&GEMMA_UNCENSORED), Some(&GEMMA_UNCENSORED_EYES)),
+            Brain::GemmaSmallUncensored => (
+                Some(&GEMMA_SMALL_UNCENSORED),
+                Some(&GEMMA_SMALL_UNCENSORED_EYES),
+            ),
+            Brain::QwenUncensored => (Some(&QWEN_UNCENSORED), Some(&QWEN_UNCENSORED_EYES)),
             Brain::Provider | Brain::None => (None, None),
         };
         let (voice, codec) = match self.voice {
@@ -490,5 +609,64 @@ mod tests {
         plan.ears = false;
         assert!(plan.runtimes().is_empty() && plan.models().is_empty());
         assert!(!plan.is_local() && plan.fits());
+    }
+
+    #[test]
+    fn uncensored_models_are_never_recommended_and_include_matching_eyes() {
+        for gib in [0, 6, 8, 10, 12, 16, 24] {
+            let plan = Plan::recommended(gib * 1024 * MIB, Backend::Cuda);
+            assert!(!plan.brain.is_uncensored());
+        }
+        for brain in [
+            Brain::Gemma,
+            Brain::GemmaSmall,
+            Brain::Qwen,
+            Brain::Provider,
+            Brain::None,
+        ] {
+            assert!(!brain.is_uncensored());
+        }
+        for (brain, mind, eyes) in [
+            (
+                Brain::GemmaUncensored,
+                &GEMMA_UNCENSORED,
+                &GEMMA_UNCENSORED_EYES,
+            ),
+            (
+                Brain::GemmaSmallUncensored,
+                &GEMMA_SMALL_UNCENSORED,
+                &GEMMA_SMALL_UNCENSORED_EYES,
+            ),
+        ] {
+            assert!(brain.is_uncensored());
+            let plan = Plan {
+                brain,
+                voice: Voice::Off,
+                ears: false,
+                backend: Backend::Cuda,
+                memory: 16 * 1024 * MIB,
+            };
+            assert!(plan.has_mind() && plan.sees());
+            assert_eq!(plan.models(), vec![mind, eyes]);
+        }
+        assert!(Brain::QwenUncensored.is_uncensored());
+        let qwen_8gb = Plan {
+            brain: Brain::QwenUncensored,
+            voice: Voice::Small,
+            ears: true,
+            backend: Backend::Cuda,
+            memory: 8 * 1024 * MIB,
+        };
+        assert!(qwen_8gb.has_mind() && !qwen_8gb.sees());
+        assert!(qwen_8gb.models().contains(&&QWEN_UNCENSORED));
+        assert!(!qwen_8gb.models().contains(&&QWEN_UNCENSORED_EYES));
+        let qwen_10gb = Plan {
+            voice: Voice::Large,
+            memory: 10 * 1024 * MIB,
+            ..qwen_8gb
+        };
+        assert!(qwen_10gb.sees());
+        assert!(qwen_10gb.models().contains(&&QWEN_UNCENSORED));
+        assert!(qwen_10gb.models().contains(&&QWEN_UNCENSORED_EYES));
     }
 }

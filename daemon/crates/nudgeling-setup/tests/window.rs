@@ -172,3 +172,54 @@ fn says_what_a_fresh_windows_lacks() {
     assert!(window.query_by_label(label).is_some());
     assert!(!folder.exists(), "nothing before the user agrees");
 }
+
+#[test]
+fn uncensored_model_warns_in_summary() {
+    let folder = folder("uncensored");
+    let assistant = Assistant::new(Start {
+        hardware: Hardware {
+            card: None,
+            backend: Backend::Vulkan,
+            is_driver_old: false,
+        },
+        data_dir: folder.clone(),
+        before: Before::default(),
+        language: UiLanguage::En,
+        installation: None,
+        is_running: || false,
+        has_libraries: || true,
+    });
+    let mut window = Harness::builder()
+        .with_size(vec2(720.0, 1200.0))
+        .build_ui_state(
+            |ui, assistant: &mut Assistant| {
+                nudgeling_stage_ui::style::apply(ui.ctx());
+                assistant.show(ui);
+            },
+            assistant,
+        );
+    window.run();
+    window.state_mut().open(Page::Mind);
+    window.run();
+    assert!(
+        window
+            .query_by_label("Uncensored models (at your own risk)")
+            .is_some()
+    );
+    click(&mut window, Role::RadioButton, "Gemma 4 12B, uncensored");
+    window.state_mut().open(Page::Summary);
+    window.run();
+    assert!(
+        window
+            .query_by_label("Gemma 4 12B (uncensored) (Gemma, Hugging Face)")
+            .is_some()
+    );
+    assert!(
+        window
+            .query_by_label(
+                "Note: You chose an uncensored community model without safety filters. It does not come from the original author; use it at your own risk."
+            )
+            .is_some()
+    );
+    assert!(!folder.exists(), "nothing before the user agrees");
+}

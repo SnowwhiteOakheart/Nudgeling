@@ -15,6 +15,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Frag „Wo ist der Knopf zum Speichern?“, und deine Figur zeigt ihn dir unter Windows: Sie zeichnet einen Rahmen um den Knopf, geht hin und zeigt darauf. Sie klickt nichts an, und was im Fenster steht, bleibt auf deinem Rechner.
 - Sag „Sag Bescheid, wenn der Download fertig ist“, und deine Figur behält das vordere Fenster im Auge und meldet sich. Sie kann auch warten, bis dort ein bestimmtes Wort erscheint oder verschwindet. Das geht unter Windows und braucht kein Sprachmodell.
 - Neu in den Einstellungen bei Stimme und Ton, nur unter Windows: „Mikrofon ungefiltert“ hilft, wenn der Treiber deines Mikrofons Wortanfänge verschluckt. Es ist zuerst aus und am besten mit Kopfhörern zu benutzen.
+- Der Einrichtungsassistent bietet jetzt zusätzlich unzensierte Community-Varianten von Gemma 4 12B und Qwen3.5 4B an, mit deutlichem Hinweis zur Nutzung auf eigene Gefahr.
 
 ### Changed
 

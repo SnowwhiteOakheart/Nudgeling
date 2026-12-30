@@ -16,6 +16,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Ask “Where is the save button?”, and your companion shows you on Windows: it draws a frame around the button, goes there and points at it. It clicks nothing, and what the window says stays on your computer.
 - Say “Let me know when the download is finished”, and your companion keeps an eye on the window in front and tells you. It can also wait until a certain word appears there or is gone. This works on Windows and needs no language model.
 - New in the settings under Voice and sound, on Windows: “Unfiltered microphone” helps if the driver of your microphone swallows the beginnings of words. It is off at first, and best used with headphones.
+- The setup assistant now also offers uncensored community variants of Gemma 4 12B and Qwen3.5 4B, marked clearly for use at your own risk.
 
 ### Changed
 

@@ -173,9 +173,9 @@ impl Assistant {
                      conversations.", "它会生活、玩耍，也听得懂固定语句（例如游戏和窗口），但不能聊天。"),
             ),
         ];
-        for (brain, title, help) in options {
+        let show_option = |ui: &mut Ui, plan: &mut Plan, brain, title, help, badge| {
             // With the voice as it is: that decides whether there is room for eyes.
-            let models = Plan { brain, ..self.plan }.models();
+            let models = Plan { brain, ..*plan }.models();
             let bytes: u64 = (models.iter())
                 .filter(|m| matches!(m.role, Role::Mind | Role::Eyes))
                 .map(|m| m.file.size)
@@ -185,13 +185,87 @@ impl Assistant {
             } else {
                 String::new()
             };
-            let badge = (brain == best).then(|| self.t("Empfohlen", "Recommended", "推荐"));
-            if choice(ui, title, help, &note, badge, self.plan.brain == brain) {
-                self.plan.brain = brain;
+            if choice(ui, title, help, &note, badge, plan.brain == brain) {
+                plan.brain = brain;
             }
+        };
+        let recommended = self.t("Empfohlen", "Recommended", "推荐");
+        for (brain, title, help) in options {
+            let badge = (brain == best).then_some(recommended);
+            show_option(ui, &mut self.plan, brain, title, help, badge);
             if brain == Brain::Provider && self.plan.brain == brain {
                 self.provider_fields(ui);
             }
+        }
+        ui.add_space(12.0);
+        text(
+            ui,
+            self.t(
+                "Unzensierte Modelle (auf eigene Gefahr)",
+                "Uncensored models (at your own risk)",
+                "未审查模型（风险自负）",
+            ),
+            WAITING,
+            TEXT_PX,
+        );
+        text(
+            ui,
+            self.t(
+                "Von der Community geänderte Varianten ohne Sicherheitsfilter. Sie können unerwünschte, \
+                 unpassende oder falsche Antworten geben; die Nutzung erfolgt auf eigene Gefahr.",
+                "Community-modified variants without safety filters. They can produce unwanted, \
+                 inappropriate or inaccurate replies; use them at your own risk.",
+                "由社区修改、去除了安全过滤器的版本。它们可能生成不希望出现、不恰当或错误的回答；使用风险自负。",
+            ),
+            WAITING,
+            SMALL_PX,
+        );
+        ui.add_space(4.0);
+        let uncensored = [
+            (
+                Brain::GemmaUncensored,
+                self.t(
+                    "Gemma 4 12B, unzensiert",
+                    "Gemma 4 12B, uncensored",
+                    "Gemma 4 12B，未审查",
+                ),
+                self.t(
+                    "Unzensierte QAT-Variante (HauhauCS Balanced), sieht Bilder und nutzt Werkzeuge. \
+                     Für Karten ab 16 GB.",
+                    "Uncensored QAT variant (HauhauCS Balanced), sees pictures and uses tools. For \
+                     cards with 16 GB or more.",
+                    "未审查的 QAT 版本（HauhauCS Balanced），能看图片并使用工具。适合 16 GB 及以上显卡。",
+                ),
+            ),
+            (
+                Brain::GemmaSmallUncensored,
+                self.t(
+                    "Gemma 4 12B, kompakt, unzensiert",
+                    "Gemma 4 12B, compact, uncensored",
+                    "Gemma 4 12B，精简未审查",
+                ),
+                self.t(
+                    "Unzensierte Heretic-Variante (IQ3_XS), stärker verkleinert, für Karten mit 12 GB.",
+                    "Uncensored Heretic variant (IQ3_XS), compressed more, for cards with 12 GB.",
+                    "未审查的 Heretic 版本（IQ3_XS），压缩得更多，适合 12 GB 显卡。",
+                ),
+            ),
+            (
+                Brain::QwenUncensored,
+                self.t(
+                    "Qwen3.5 4B, unzensiert",
+                    "Qwen3.5 4B, uncensored",
+                    "Qwen3.5 4B，未审查",
+                ),
+                self.t(
+                    "Kleine, schnelle unzensierte Variante (HauhauCS Aggressive), dafür ungenauer.",
+                    "Small, fast uncensored variant (HauhauCS Aggressive), but less precise.",
+                    "小而快的未审查版本（HauhauCS Aggressive），但没那么准确。",
+                ),
+            ),
+        ];
+        for (brain, title, help) in uncensored {
+            show_option(ui, &mut self.plan, brain, title, help, None);
         }
         self.memory_needed(ui);
     }
@@ -515,6 +589,20 @@ impl Assistant {
     pub(super) fn summary(&self, ui: &mut Ui) {
         let language = self.language();
         let mut lines: Vec<(String, String)> = Vec::new();
+        if self.plan.brain.is_uncensored() {
+            text(
+                ui,
+                self.t(
+                    "Hinweis: Du hast ein unzensiertes Community-Modell ohne Sicherheitsfilter gewählt. Es \
+                     stammt nicht vom ursprünglichen Hersteller; die Nutzung erfolgt auf eigene Gefahr.",
+                    "Note: You chose an uncensored community model without safety filters. It does not come \
+                     from the original author; use it at your own risk.",
+                    "提示：你选择了由社区修改、没有安全过滤器的未审查模型。它并非来自原作者；使用风险自负。",
+                ),
+                WAITING,
+                SMALL_PX,
+            );
+        }
         if self.needs_libraries {
             lines.push((
                 format!("{LIBRARIES_TITLE} (Microsoft)"),
