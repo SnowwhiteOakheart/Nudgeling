@@ -1,7 +1,7 @@
 //! Looks before the models load whether they fit into the graphics memory.
 //!
 //! A server that finds no room fails, or slows everything down. So if the
-//! models plainly do not fit, it waits a moment (a program that just ended may
+//! models do not fit with what their programs need besides, it waits a moment (a program that just ended may
 //! still hold memory) and then puts as much of them as possible on the card:
 //! the voice and the ears first, which are of little use on the processor, then
 //! as many layers of the language model as are left room for. If the system does
@@ -25,6 +25,13 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// Share of a mixture of experts that `n_cpu_moe` keeps off the card, in
 /// percent of the layers it applies to.
 const EXPERTS: u64 = 85;
+const MIB: u64 = 1 << 20;
+/// What the programs need besides their files, for context and scratch space, as
+/// measured with the models of the setup. It hardly depends on the size of the
+/// file: the voice takes the same with 0.6B and 1.7B.
+const LLM_EXTRA: u64 = 1000 * MIB;
+const TTS_EXTRA: u64 = 950 * MIB;
+const STT_EXTRA: u64 = 480 * MIB;
 
 /// Where the models go. The default is as always: completely on the card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -64,9 +71,9 @@ struct Needs {
     layers: u32,
 }
 
-/// With context and scratch space.
-const fn with_scratch(bytes: u64) -> u64 {
-    bytes + bytes / 4
+/// With context and scratch space; 0 stays 0.
+const fn with_extra(file: u64, extra: u64) -> u64 {
+    if file == 0 { 0 } else { file + extra }
 }
 
 fn size(file: &str) -> u64 {
@@ -100,29 +107,38 @@ impl Needs {
         needs
     }
 
-    /// Not even the plain models have room.
-    const fn exceed(&self, free: u64) -> bool {
-        self.tts + self.stt + self.llm + self.mmproj > free
+    /// Of a larger language model than those measured also context and scratch
+    /// space are larger.
+    fn llm_extra(&self) -> u64 {
+        LLM_EXTRA.max(self.llm / 8)
+    }
+
+    /// All of it on the card.
+    fn total(&self) -> u64 {
+        with_extra(self.tts, TTS_EXTRA)
+            + with_extra(self.stt, STT_EXTRA)
+            + with_extra(self.llm, self.llm_extra())
+            + self.mmproj
     }
 
     fn fit(&self, free: u64) -> Fit {
-        if !self.exceed(free) {
+        if self.total() <= free {
             return Fit::default();
         }
         let mut left = free;
         let mut has_no_room = |need: u64| {
-            if need == 0 {
-                return false;
-            }
-            let has_room = with_scratch(need) <= left;
+            let has_room = need <= left;
             if has_room {
-                left -= with_scratch(need);
+                left -= need;
             }
             !has_room
         };
-        let (tts_off_card, stt_off_card) = (has_no_room(self.tts), has_no_room(self.stt));
-        let per_layer = with_scratch(self.llm) / u64::from(self.layers.max(1));
-        let fitting = left.saturating_sub(self.mmproj) / per_layer.max(1);
+        let (tts_off_card, stt_off_card) = (
+            has_no_room(with_extra(self.tts, TTS_EXTRA)),
+            has_no_room(with_extra(self.stt, STT_EXTRA)),
+        );
+        let per_layer = self.llm / u64::from(self.layers.max(1));
+        let fitting = left.saturating_sub(self.mmproj + self.llm_extra()) / per_layer.max(1);
         let fitting = u32::try_from(fitting).unwrap_or(u32::MAX);
         Fit {
             // Nobody knows how large one layer is: none of them.
@@ -132,6 +148,12 @@ impl Needs {
             stt_off_card,
         }
     }
+}
+
+/// Roughly how much graphics memory the models of all servers take that this
+/// program starts itself. Blocks shortly.
+pub(crate) fn need(config: &VoiceConfig) -> u64 {
+    Needs::of(config, &[LLM, TTS, STT]).total()
 }
 
 /// How full the card is that the models go to; `None` if that is not certain.
@@ -264,16 +286,38 @@ mod tests {
 
     #[test]
     fn what_fits_goes_to_the_card_as_always() {
-        assert!(!NEEDS.fit(12 * GB).is_cramped(), "tight, but it may work");
+        assert!(!NEEDS.fit(NEEDS.total()).is_cramped());
+        assert!(NEEDS.fit(NEEDS.total() - MIB).is_cramped());
         assert!(!Needs::default().fit(0).is_cramped(), "nothing to start");
+    }
+
+    /// The sizes of the files in the setup against what was measured with them.
+    #[test]
+    fn comes_close_to_what_was_measured() {
+        for (llm, mmproj, tts, measured) in [
+            (6792, 167, 2290, 12_200),
+            (5430, 167, 1265, 9830),
+            (2614, 641, 2290, 8460),
+            (2614, 0, 1265, 6550),
+        ] {
+            let needs = Needs {
+                tts: tts * MIB,
+                stt: 547 * MIB,
+                llm: llm * MIB,
+                mmproj: mmproj * MIB,
+                layers: 40,
+            };
+            let off = (needs.total() / MIB).abs_diff(measured);
+            assert!(off * 100 < measured * 5, "{off} MiB off {measured}");
+        }
     }
 
     #[test]
     fn the_voice_comes_first_and_the_model_gets_the_rest() {
         let fit = NEEDS.fit(8 * GB);
         assert!(!fit.tts_off_card && !fit.stt_off_card);
-        // 8 - 2.5 - 1.25 - 0.5 = 3.75 GB for layers of 0.25 GB.
-        assert_eq!(fit.llm_layers, Some(15));
+        // 8192 - 2998 - 1504 - 512 - 1024 = 2154 MiB for layers of 204.8 MiB.
+        assert_eq!(fit.llm_layers, Some(10));
         let fit = NEEDS.fit(3 * GB);
         assert_eq!((fit.tts_off_card, fit.stt_off_card), (false, true));
         assert_eq!(fit.llm_layers, Some(0));
@@ -310,7 +354,7 @@ mod tests {
         assert_eq!(looks.load(Ordering::Relaxed), 4);
         let never = card(|_| 8 * GB);
         let fit = wait_for_room(NEEDS, patience, never).await;
-        assert_eq!(fit.llm_layers, Some(15));
+        assert_eq!(fit.llm_layers, Some(10));
         let unknown = wait_for_room(NEEDS, patience, || None).await;
         assert_eq!(unknown, Fit::default());
     }

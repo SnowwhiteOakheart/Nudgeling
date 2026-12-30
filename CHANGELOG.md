@@ -18,6 +18,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - You can cancel a single alarm by its time, by what it is for or by its place in the list, and not only all of them at once.
 
+### Fixed
+
+- When graphics memory is short, your companion now estimates much better what its models need. It moves a part to the processor in time instead of overfilling the card and getting very slow.
+- Models from OpenAI that think before they answer now work, and other online models of this kind no longer run out of room before they say anything.
+
 ## [0.13.0] - 2026-12-30
 
 ### Added

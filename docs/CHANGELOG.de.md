@@ -17,6 +17,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Du kannst einen einzelnen Wecker löschen, nach seiner Uhrzeit, seinem Anlass oder seiner Stelle in der Liste, und nicht nur alle auf einmal.
 
+### Fixed
+
+- Ist der Grafikspeicher knapp, schätzt deine Figur jetzt viel besser, was ihre Modelle brauchen. Sie verlagert rechtzeitig einen Teil auf den Prozessor, statt die Karte zu überfüllen und sehr langsam zu werden.
+- Modelle von OpenAI, die vor der Antwort nachdenken, funktionieren jetzt, und anderen Online-Modellen dieser Art geht nicht mehr der Platz aus, bevor sie etwas sagen.
+
 ## [0.13.0] - 2026-12-30
 
 ### Added

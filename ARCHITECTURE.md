@@ -552,6 +552,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   via `reqwest`, images as data-URL parts, decoded by `sse::StreamDecoder` (ported from
   OtakuSoul's `otakusoul-stream`, relicensed to MIT by its author): UTF-8-safe line splitting,
   reasoning (`reasoning_content`, `<think>`) kept out of the spoken answer. An `error` in the middle of a stream ends the answer as failed.
+  Remote models get no temperature and 4096 tokens on top of the answer's for reasoning, as below; the limit is called
+  `max_completion_tokens` at OpenAI and Azure, whose reasoning models refuse `max_tokens`, and `max_tokens` everywhere else.
 * **Proxies**: a proxy from the environment (`HTTPS_PROXY` …) is only for servers elsewhere. Requests to this machine (language model, embeddings,
   voice, transcription, health checks) never take it, or the conversation would leave the computer.
 * 🟡 `AnthropicProvider` (Messages API) and `GeminiProvider` (`streamGenerateContent`), both over plain HTTP
@@ -631,8 +633,9 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   `--stage` end even when the daemon is killed (`child.rs`: job object on Windows, parent death signal on Linux). Config: `<data>/voice.toml`
   (template written on first start; llama.cpp/CrispASR paths auto-detected from an OtakuSoul
   install).
-* **Too little graphics memory** (`card_room.rs`): before servers start, the size of their models is compared with what is free on the card. If
-  not even the plain files fit, it waits up to 6 s (20 s after a game or an update), then voice and ears get their place first
+* **Too little graphics memory** (`card_room.rs`): before servers start, what their models need is compared with what is free on the card:
+  the size of the files and a fixed amount per program for context and scratch space, as measured (at most 5 % off with the sets of the setup).
+  If that does not fit, it waits up to 6 s (20 s after a game or an update), then voice and ears get their place first
   and the language model as many layers as are left room for (`-ngl`, number of layers from the head of the GGUF file); what does not
   fit at all runs on the processor (`--no-gpu`). The figure says so, and `voice_status` has the problem `little_memory`. If the system does not
   tell how full the card is, there is more than one real card or it has less than 3 GB, everything goes to the card as before.

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use nudgeling_protocol::base64;
 
-use crate::http::{self, ApiKey};
+use crate::http::{self, ApiKey, REASONING_TOKENS};
 use crate::llm::{
     ChatMessage, ChatRequest, ContentPart, LlmError, LlmProvider, LlmStream, Locality,
     ProviderDescriptor, Role,
@@ -89,15 +89,39 @@ impl OpenAiCompatibleProvider {
         Ok(provider)
     }
 
+    /// What the limit of an answer is called. The reasoning models of OpenAI
+    /// refuse the old name, and other servers may not know the new one.
+    fn limit_name(&self) -> &'static str {
+        let host = reqwest::Url::parse(&self.endpoint)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_default();
+        if host == "openai.com"
+            || host.ends_with(".openai.com")
+            || host.ends_with(".openai.azure.com")
+        {
+            "max_completion_tokens"
+        } else {
+            "max_tokens"
+        }
+    }
+
     fn body(&self, request: &ChatRequest) -> Value {
         let messages: Vec<Value> = request.messages.iter().map(message_json).collect();
         let mut body = json!({
             "model": self.model,
             "messages": messages,
             "stream": true,
-            "temperature": request.temperature,
-            "max_tokens": request.max_tokens,
         });
+        if self.descriptor.locality == Locality::Local {
+            body["temperature"] = json!(request.temperature);
+            body["max_tokens"] = json!(request.max_tokens);
+        } else {
+            // It may be a model that reasons: that counts towards the limit, and
+            // many of them refuse a temperature.
+            let limit = request.max_tokens.saturating_add(REASONING_TOKENS);
+            body[self.limit_name()] = json!(limit);
+        }
         if !request.tools.is_empty() {
             body["tools"] = request
                 .tools
@@ -213,6 +237,35 @@ mod tests {
         assert_eq!(provider.endpoint, "https://example.com/v1/chat/completions");
         assert!(!format!("{provider:?}").contains("geheim"));
         assert!(!provider.descriptor().vision);
+    }
+
+    #[test]
+    fn leaves_remote_models_room_to_reason() {
+        let request = ChatRequest {
+            messages: vec![ChatMessage::text(Role::User, "Hallo")],
+            tools: vec![],
+            temperature: 0.5,
+            max_tokens: 100,
+        };
+        let remote = |url| {
+            let provider = OpenAiCompatibleProvider::remote("r", url, "m", None);
+            provider.expect("remote").body(&request)
+        };
+        let openai = remote("https://api.openai.com/v1");
+        assert_eq!(openai["max_completion_tokens"], 100 + REASONING_TOKENS);
+        assert!(openai.get("max_tokens").is_none() && openai.get("temperature").is_none());
+        for url in ["https://openrouter.ai/api/v1", "https://notopenai.com/v1"] {
+            let other = remote(url);
+            assert_eq!(other["max_tokens"], 100 + REASONING_TOKENS, "{url}");
+            assert!(other.get("max_completion_tokens").is_none());
+            assert!(other.get("temperature").is_none());
+        }
+        let local = OpenAiCompatibleProvider::llama_server("http://127.0.0.1:9", false);
+        let local = local.expect("local").body(&request);
+        assert_eq!(
+            (&local["max_tokens"], &local["temperature"]),
+            (&json!(100), &json!(0.5))
+        );
     }
 
     #[test]
