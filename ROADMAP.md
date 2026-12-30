@@ -1,7 +1,7 @@
 # Roadmap
 
 Only what is still open. What is done stands in [CHANGELOG.md](CHANGELOG.md), how it works in
-[ARCHITECTURE.md](ARCHITECTURE.md). As of 29 December 2026.
+[ARCHITECTURE.md](ARCHITECTURE.md). As of 30 December 2026.
 
 ## Built, but not tried for real yet
 
@@ -46,9 +46,29 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 **Platforms and packaging**
 - An overlay layer for Wayland (`wlr-layer-shell`); needs a wlroots or Plasma session
-- A signed installer, against the warning of Windows
+- The Microsoft Store, as an MSIX package. It is free for individual developers, and the Store signs the package, so Windows does not
+  warn. Nudgeling stays free and open source and gets no certificate of its own. Tried on 30 December 2026 with a copy of 0.12.0,
+  registered for one user: figure and daemon start, connect, end from the menu and write nothing into the program folder.
+  Not tried: the visible window, microphone, webcam, local models and the setup assistant inside such a package. Still to do:
+  - data: a new folder in `%LOCALAPPDATA%` lands inside the package and would go with it when it is removed; memories need a place that stays
+  - starting with Windows as a `StartupTask` instead of the entry in the registry
+  - no search for new versions of Nudgeling in this edition, the Store updates it
+  - whether the Store accepts that the setup loads llama.cpp and CrispASR (policies 10.2.2 to 10.2.4)
+  - a way to report bad answers of the AI and a note about live AI (11.16), and a privacy policy on a page of its own (10.5.1)
+  - a script that builds the package, with the identity from Partner Center
 - An AppImage or Flatpak for Linux; so far there is an archive
 - macOS: the adapter (CoreGraphics, Accessibility) is an empty stub; needs a Mac
+
+**Reasons to come back every day**
+
+Drafts, in this order. None of them punishes staying away: no lost streaks, no guilty conscience, nothing to buy.
+- Finds: while you work, your companion now and then finds something small, seldom something rare, and shows it to you. It counts only
+  that you are active, as today, never which keys. Builds on the keepsakes, of which at most three stand at its favourite place
+- A place of its own: finds become furniture and decoration that you arrange together
+- One small thing a day that is new: a question, a find or a plan for tomorrow it comes back to
+- Looking back: anniversaries, and once a month a page with pictures and moments from album and diary
+- Stories with visitors that go on from one visit to the next
+- A gallery of content folders in the menu
 
 **Desktop and physical life**
 - Using a dropped content folder without a restart
@@ -61,5 +81,6 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 ## Ideas, not planned
 
+- A way to donate, once more people know Nudgeling. Nothing in the program will depend on it.
 - A separate edition for adults (18+) with other reactions, only with an age check and only for figures that are clearly
   adults. This edition stays suitable for young people.
