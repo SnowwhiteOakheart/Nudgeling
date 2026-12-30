@@ -3,6 +3,7 @@
 use std::fs::File;
 use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, ensure};
 use tokio_util::sync::CancellationToken;
@@ -75,11 +76,32 @@ pub fn extract(
         }
         // Told before: half a file has to be cleared up as well.
         each(&name);
-        File::create(&target)
+        create(&target)
             .and_then(|mut file| io::copy(&mut entry, &mut file))
             .with_context(|| format!("cannot write {}", target.display()))?;
     }
     Ok(true)
+}
+
+/// A virus scanner may still hold the file that is replaced for a moment.
+fn create(target: &Path) -> io::Result<File> {
+    let since = Instant::now();
+    loop {
+        match File::create(target) {
+            Err(err) if is_in_use(&err) && since.elapsed() < IN_USE_FOR => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            done => return done,
+        }
+    }
+}
+
+/// So long it waits for a file that somebody else holds.
+const IN_USE_FOR: Duration = Duration::from_secs(5);
+
+/// Windows calls that a sharing violation.
+fn is_in_use(err: &io::Error) -> bool {
+    cfg!(windows) && err.raw_os_error() == Some(32)
 }
 
 #[cfg(test)]
@@ -131,5 +153,29 @@ mod tests {
         let cancel = CancellationToken::new();
         assert!(extract(evil, &base, &cancel, &mut |_| {}).is_err());
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn waits_for_a_file_that_is_held_for_a_moment() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let folder = std::env::temp_dir().join(format!("nudgeling-held-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let target = folder.join("held.txt");
+        let held = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(&target)
+            .expect("the file");
+        assert!(File::create(&target).is_err_and(|err| is_in_use(&err)));
+        let holder = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(held);
+        });
+        assert!(create(&target).is_ok());
+        holder.join().expect("the holder");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }
