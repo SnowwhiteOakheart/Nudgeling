@@ -2,7 +2,8 @@
 
 # Nudgeling — Little company for your desktop
 
-**An offline-first 3D (VRM/GLB) desktop companion for Windows that can sit on and nudge your windows.**
+**Somebody lives on your desktop now.** A 3D desktop companion for Windows with a will of its own: it sits on your windows, talks
+with feeling and remembers your days together. **Free, open source and private on your PC.**
 
 **🦀 Pure Rust. No web browser inside, no Electron, no Three.js, no game engine.**
 
