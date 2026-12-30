@@ -33,6 +33,11 @@ const HANDS: [Hand; 3] = [Hand::Rock, Hand::Scissors, Hand::Paper];
 /// Places in body heights from between the eyes: x to its left, z forward.
 const ROW: Vec3 = vec3(0.24, -0.56, 0.3);
 const SIZE: f32 = 0.1;
+/// Face to face there is only room for a smaller row before its chest.
+const CLOSE_ROW: Vec3 = vec3(0.1, -0.17, 0.2);
+const CLOSE_SIZE: f32 = 0.055;
+const CLOSE_OPPOSITE: Vec3 = vec3(0.1, -0.12, 0.2);
+const CLOSE_SCORE: Vec3 = vec3(0.13, 0.03, 0.05);
 /// The user's hand, opposite to that of the figure.
 const OPPOSITE: Vec3 = vec3(0.17, -0.2, 0.3);
 /// Won rounds, beside the head.
@@ -80,6 +85,8 @@ pub struct HandGame {
     has_told: bool,
     /// How large each hand of the row is, `0.0..=1.0` and a little more.
     sizes: [f32; 3],
+    /// It stands face to face with the user.
+    is_close: bool,
     props: Vec<Prop>,
 }
 
@@ -131,16 +138,26 @@ impl HandGame {
             return Vec::new();
         }
         let body = Body::of(c);
-        let half = Vec2::splat(c.height_px() * SIZE * 0.95);
+        let half = Vec2::splat(c.height_px() * self.size() * 0.95);
         (0..HANDS.len())
             .map(|i| {
-                let at = c.space.world_to_local(body.at(place(i)));
+                let at = c.space.world_to_local(body.at(self.place(i)));
                 Rect {
                     min: at - half,
                     max: at + half,
                 }
             })
             .collect()
+    }
+
+    /// Where a hand of the row floats.
+    fn place(&self, i: usize) -> Vec3 {
+        let row = if self.is_close { CLOSE_ROW } else { ROW };
+        row * vec3(i as f32 - 1.0, 1.0, 1.0)
+    }
+
+    const fn size(&self) -> f32 {
+        if self.is_close { CLOSE_SIZE } else { SIZE }
     }
 
     fn under(&self, at: Vec2, c: &Controller) -> Option<usize> {
@@ -171,6 +188,7 @@ impl HandGame {
         if !self.is_playing() {
             return;
         }
+        self.is_close = closeup.is_face_to_face();
         self.time += delta;
         if self.phase == Phase::Comes {
             if !closeup.is_near() {
@@ -238,6 +256,11 @@ impl HandGame {
     fn draw(&mut self, delta: f32, c: &Controller) {
         let body = Body::of(c);
         let hovered = self.under(c.pointer, c);
+        let (opposite, score) = if self.is_close {
+            (CLOSE_OPPOSITE, CLOSE_SCORE)
+        } else {
+            (OPPOSITE, SCORE)
+        };
         let mut props = Vec::with_capacity(48);
         for (i, hand) in HANDS.into_iter().enumerate() {
             let wanted = match self.phase {
@@ -250,9 +273,9 @@ impl HandGame {
             if self.sizes[i] > 0.02 {
                 // They sway a little, each on its own.
                 let sway = (self.time * 1.8 + i as f32 * 2.0).sin();
-                let at = place(i) + Vec3::Y * 0.008 * sway;
+                let at = self.place(i) + Vec3::Y * 0.08 * self.size() * sway;
                 let turn = Quat::from_rotation_z(0.06 * sway);
-                props.extend(glove(&body, hand, at, turn, SIZE * self.sizes[i]));
+                props.extend(glove(&body, hand, at, turn, self.size() * self.sizes[i]));
             }
         }
         if let Phase::Plays(round) = &self.phase {
@@ -261,20 +284,20 @@ impl HandGame {
             let up = if is_open {
                 0.0
             } else {
-                0.07 * (self.time / BEAT_S * std::f32::consts::PI).cos().abs()
+                0.7 * self.size() * (self.time / BEAT_S * std::f32::consts::PI).cos().abs()
             };
             let hand = if is_open { round.user } else { Hand::Rock };
             let grown = smoothstep(0.0, 0.2, self.time)
                 * (1.0 - smoothstep(ROUND_S - 0.3, ROUND_S, self.time));
             if grown > 0.02 {
                 let turn = Quat::from_rotation_z(0.5);
-                let size = SIZE * 1.15 * grown;
-                props.extend(glove(&body, hand, OPPOSITE + Vec3::Y * up, turn, size));
+                let size = self.size() * 1.15 * grown;
+                props.extend(glove(&body, hand, opposite + Vec3::Y * up, turn, size));
             }
         }
         for (side, wins) in [1.0, -1.0].into_iter().zip(self.wins) {
             for i in 0..NEEDED {
-                let at = SCORE * vec3(side, 1.0, 1.0) + Vec3::Y * 0.045 * f32::from(i);
+                let at = score * vec3(side, 1.0, 1.0) + Vec3::Y * 0.045 * f32::from(i);
                 let color = if i < wins { GOLD } else { EMPTY };
                 let size = if i < wins { 0.036 } else { 0.024 };
                 props.push(ball(&body, at, Vec3::splat(size), Quat::IDENTITY, color));
@@ -282,10 +305,6 @@ impl HandGame {
         }
         self.props = props;
     }
-}
-
-fn place(i: usize) -> Vec3 {
-    ROW * vec3(i as f32 - 1.0, 1.0, 1.0)
 }
 
 fn ball(body: &Body, at: Vec3, size: Vec3, turn: Quat, color: [f32; 4]) -> Prop {

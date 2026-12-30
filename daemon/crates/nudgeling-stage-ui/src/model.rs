@@ -574,6 +574,8 @@ pub struct UiInput {
     pub inspecting: Option<InspectTarget>,
     /// What was found in it, or in what was looked at before.
     pub inspected: Option<Inspected>,
+    /// It is face to face with the user: there is no room for most things.
+    pub is_close: bool,
     /// A round of charades waits for a guess.
     pub charades: Option<CharadesView>,
     /// Cards are played; shown if it has the hand of the user.
@@ -634,6 +636,7 @@ impl Default for UiInput {
             charades: None,
             cards: None,
             cards_beside: None,
+            is_close: false,
             notepad: None,
             dropped: None,
         }

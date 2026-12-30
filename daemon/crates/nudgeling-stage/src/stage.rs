@@ -141,7 +141,7 @@ pub enum Request {
 }
 
 /// What `avatar_state` says.
-type State = (ScreenPoint, ScreenRect, bool, bool, Option<WindowId>);
+type State = (ScreenPoint, ScreenRect, bool, bool, bool, Option<WindowId>);
 
 #[derive(Debug)]
 pub struct Stage {
@@ -542,6 +542,7 @@ impl Stage {
         self.commands.push_back(UiCommand::CloseAnyQuestion);
         self.corner_question = None;
         self.stop_begging();
+        self.cancel_closeup();
         self.interaction.on_disconnected(&mut self.controller);
         // Nobody would tell it when to stop.
         self.bedtime.stop(&mut self.controller);
@@ -580,6 +581,7 @@ impl Stage {
 
     fn touch_with(&mut self, event: PointerEvent, at: Vec2) {
         self.controller.pointer = at;
+        let is_showing = self.is_showing();
         let c = &mut self.controller;
         match event {
             PointerEvent::Moved => {
@@ -587,7 +589,7 @@ impl Stage {
                 if !self.ring.is_open()
                     && !self.game.is_playing()
                     && !self.corner.is_playing()
-                    && !self.closeup.is_playing()
+                    && !is_showing
                     && let Some(zone) = self.touch.hover(c, at, self.time, &mut self.outgoing)
                     && zone != TouchZone::Private
                 {
@@ -612,7 +614,7 @@ impl Stage {
                     }
                     return;
                 }
-                if self.closeup.is_playing() {
+                if is_showing {
                     // Its hands are busy; the right button ends the game.
                     if button == MouseButton::Left {
                         self.hands.choose(at, c, &mut self.outgoing);
@@ -669,7 +671,8 @@ impl Stage {
     /// The mouse with the button down is at `at`: carries the figure, or pushes
     /// it to the side with what it sits or lies on.
     fn drag(&mut self, at: Vec2) {
-        let has_furniture = self.bedtime.can_slide() || self.pastime.can_slide();
+        let is_close = self.closeup.is_face_to_face();
+        let has_furniture = is_close || self.bedtime.can_slide() || self.pastime.can_slide();
         let c = &mut self.controller;
         self.touch.drag(
             c,
@@ -681,6 +684,11 @@ impl Stage {
         let Some(by) = self.touch.slides_by(at).filter(|_| has_furniture) else {
             return;
         };
+        if is_close {
+            let went = self.closeup.slide(by);
+            self.touch.slid(went);
+            return;
+        }
         let in_bed = self.bedtime.can_slide();
         let extent = if in_bed {
             self.bedtime.extent(c)
@@ -1011,7 +1019,7 @@ impl Stage {
         let c = &self.controller;
         let near = Touch::is_on_figure(c, c.pointer)
             || Ring::is_at(c.space.to_local(c.pointer), &self.panels);
-        let is_over = c.is_carried() || self.closeup.is_playing() || self.corner.is_playing();
+        let is_over = c.is_carried() || self.is_showing() || self.corner.is_playing();
         if self.ring.update(delta, near) || (is_over && self.ring.close()) {
             self.commands.push_back(UiCommand::CloseRing);
         }
@@ -1080,6 +1088,9 @@ impl Stage {
         };
         self.monitors = monitors;
         self.corner.cancel(&mut self.controller);
+        if self.closeup.is_to_talk() {
+            self.cancel_closeup();
+        }
         self.fit_window();
         if layout == self.controller.space.layout {
             return;
@@ -1115,6 +1126,28 @@ impl Stage {
         self.controller.space.aim(anchor, None);
     }
 
+    /// It is large and has no time for the user's hand: it plays, or is on its
+    /// way. Face to face it can be touched.
+    pub(super) fn is_showing(&self) -> bool {
+        let is_at_ease =
+            self.closeup.is_face_to_face() && !self.hands.is_playing() && !self.coin.is_playing();
+        self.closeup.is_playing() && !is_at_ease
+    }
+
+    /// Comes face to face with the user, or goes back.
+    pub(super) fn come_close(&mut self, on: bool) {
+        if !on {
+            self.stop_showing();
+            self.closeup.step_back();
+        } else if !self.closeup.is_to_talk() && self.asks_to_stay.is_none() {
+            self.make_room();
+            self.cancel_closeup();
+            self.chase.stop();
+            self.rhythm.stop(&mut self.outgoing);
+            self.closeup.come_to_talk(&mut self.controller);
+        }
+    }
+
     /// Ends hands and coin; the figure gets its size back with a fade.
     pub(super) fn stop_showing(&mut self) {
         let c = &mut self.controller;
@@ -1131,14 +1164,28 @@ impl Stage {
     }
 
     fn shrink(&mut self, at: Vec2) {
-        if self.controller.is_free() {
-            self.controller.teleport(at);
+        let c = &mut self.controller;
+        if c.space.is_pinned() {
+            c.hold_face_up(false);
+            c.set_look_target(nudgeling_protocol::LookTarget::Cursor);
+            c.space.unpin(at);
+            c.teleport(at);
+        } else if c.is_free() {
+            c.teleport(at);
         }
         self.resize_figure(self.size_share);
     }
 
     fn update_closeup(&mut self, delta: f32) {
-        match self.closeup.update(delta, &mut self.controller) {
+        let has_time = !self.bedtime.is_playing() && !self.pastime.is_getting_up();
+        match (self.closeup).update(delta, has_time, &mut self.controller) {
+            Some(Change::Face(place)) => {
+                let c = &mut self.controller;
+                c.space.set_pixels_per_meter(place.pixels_per_meter);
+                c.space.pin(place.window, place.head);
+                c.teleport(place.feet());
+                c.hold_face_up(true);
+            }
             Some(Change::Grow { height, x }) => {
                 let c = &mut self.controller;
                 c.teleport(vec2(x, c.anchor.y));
@@ -1573,7 +1620,8 @@ impl Stage {
     fn update_ui(&mut self) {
         let c = &self.controller;
         let ui = &mut self.ui;
-        let head = self.corner.head();
+        let head = self.corner.head().or(self.closeup.head());
+        ui.is_close = self.closeup.is_to_talk();
         let figure = head.unwrap_or_else(|| c.screen_bounds().into());
         // The bubble stays above the dice and the umbrella.
         let above = self.dice.area(c).map_or(figure.min.y, |dice| dice.min.y);
@@ -1636,7 +1684,7 @@ impl Stage {
         let c = &self.controller;
         let plays = self.game.is_playing()
             || self.corner.is_playing()
-            || self.closeup.is_playing()
+            || self.is_showing()
             || self.ball.is_playing()
             || self.rhythm.is_playing()
             || self.ring.is_open();
@@ -1671,25 +1719,28 @@ impl Stage {
         let has_menu = self.is_menu_open || self.ring.is_open();
         let (busy, in_menu) = (acts || has_menu, has_menu && !acts);
         let is_elsewhere = self.corner.is_playing() || self.closeup.is_large();
+        let close = self.closeup.is_face_to_face();
         let state = match self.last_state {
             // For the daemon it stays where it was: it will be back there.
-            Some((at, bounds, ..)) if is_elsewhere => (at, bounds, busy, in_menu, None),
+            Some((at, bounds, ..)) if is_elsewhere => (at, bounds, busy, in_menu, close, None),
             _ => (
                 to_point(c.anchor),
                 c.screen_bounds(),
                 busy,
                 in_menu,
+                close,
                 c.seated_on(),
             ),
         };
         if self.last_state != Some(state) {
             self.last_state = Some(state);
-            let (anchor, bounds, busy, in_menu, seated_on) = state;
+            let (anchor, bounds, busy, in_menu, close, seated_on) = state;
             self.outgoing.push(StageToDaemon::AvatarState {
                 anchor,
                 bounds,
                 busy,
                 in_menu,
+                close,
                 seated_on,
             });
         }

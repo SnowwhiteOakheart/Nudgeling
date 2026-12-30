@@ -43,7 +43,7 @@ impl Caress {
             self.last = None;
             return None;
         }
-        let height = c.height_px().max(1.0);
+        let height = c.hand_scale_px().max(1.0);
         let is_closed = c.is_in_hand();
         let wanted = if is_closed {
             CLOSED

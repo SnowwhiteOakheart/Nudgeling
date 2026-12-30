@@ -689,6 +689,14 @@ pub enum DaemonToStage {
         catch: Catch,
     },
 
+    /// It comes so close that it stands face to face with the user, to talk, or
+    /// goes back to its place. [`StageToDaemon::AvatarState`] tells when it is
+    /// there.
+    ComeClose {
+        /// Come, else go back.
+        on: bool,
+    },
+
     /// The user drags the sofa or the tea table that both friends share: it moves
     /// sideways with whoever sits there. Sent to both stages, see
     /// [`StageToDaemon::SeatDragged`].
@@ -1730,6 +1738,60 @@ pub enum Gesture {
     Victory,
 }
 
+impl Gesture {
+    /// It can be seen while only head and chest are in the picture, see
+    /// [`DaemonToStage::ComeClose`].
+    #[must_use]
+    pub const fn shows_close(self) -> bool {
+        matches!(
+            self,
+            Self::Wave
+                | Self::Stretch
+                | Self::Cheer
+                | Self::Flinch
+                | Self::Sulk
+                | Self::Nuzzle
+                | Self::Yawn
+                | Self::RubEyes
+                | Self::Heart
+                | Self::Think
+                | Self::Sigh
+                | Self::Rock
+                | Self::Paper
+                | Self::Scissors
+                | Self::RaiseRightArm
+                | Self::RaiseLeftArm
+                | Self::RaiseArms
+                | Self::PointLeft
+                | Self::PointRight
+                | Self::Nod
+                | Self::ShakeHead
+                | Self::Clap
+                | Self::Shrug
+                | Self::Shiver
+                | Self::FaceUser
+                | Self::TiltHeadLeft
+                | Self::TiltHeadRight
+                | Self::LookUp
+                | Self::LookDown
+                | Self::LookLeft
+                | Self::LookRight
+                | Self::CircleHead
+                | Self::CircleShoulders
+                | Self::WiggleFingers
+                | Self::TouchNose
+                | Self::FingerToLips
+                | Self::TouchCheeks
+                | Self::TouchEars
+                | Self::CoverEyes
+                | Self::TouchHead
+                | Self::TouchShoulders
+                | Self::ThumbsUp
+                | Self::Victory
+        )
+    }
+}
+
 /// How a handstand goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1894,6 +1956,10 @@ pub enum StageToDaemon {
         /// `true` if it is only busy because its menu or ring is open.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         in_menu: bool,
+        /// It stands face to face with the user, see
+        /// [`DaemonToStage::ComeClose`]. Only its head and chest can be seen.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        close: bool,
         /// Window the avatar sits on, if any.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seated_on: Option<WindowId>,
@@ -2598,6 +2664,11 @@ pub enum Together {
     Ball,
     /// Invites a friend over.
     Invite,
+    /// Comes face to face with the user, or steps back.
+    ComeClose {
+        /// Come, else go back.
+        on: bool,
+    },
     /// Plays cards on the sofa, see [`DaemonToStage::CardTable`].
     Cards {
         /// Which game.

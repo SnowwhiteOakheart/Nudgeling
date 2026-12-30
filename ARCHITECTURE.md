@@ -190,6 +190,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition), `thinks` (a language model answers) and `problem` (`no_speakers`, `little_memory` or missing); after connecting and on change |
 | `start_activity` / `stop_activity` | `read`, `tea` (during visits `at` is the shared tabletop centre in desktop pixels, the host draws the table and pours for both), `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`), `television` (on a sofa, `pastime/sofa.rs`; `show` holds the film, which the daemon picks so that the model knows it, and maybe the side of the set, else the stage takes the one with more room; during visits `at` is the foot of the sofa's middle, each stage draws the half of its own figure and the nearer one the set), `cards` (on the same sofa with a table, `pastime/cards.rs`; `at` as for the television) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
+| `come_close` | it stands face to face with the user to talk, only head and chest in the picture, or goes back (`closeup.rs`); `avatar_state` says when it is there |
 | `move_seat` | the user drags the sofa or tea table that both friends share: it goes `by` pixels to the right, in both stages at the same time |
 | `land_catch` | while it fishes: this `catch` is at the hook; the stage winds it in (about six seconds) and shows it until the activity ends |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
@@ -248,7 +249,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `window_contact_reached` | hands docked → daemon starts moving the window |
 | `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
 | `console` | in place of the first `hello`: the token of this run and a command of the developer console (`nudgeling-daemon send …`); answered with `console_answer` |
-| `avatar_state` | anchor + screen bounds + busy + `in_menu` (only busy because the menu or the ring is open; what the user asks for there still works) + `seated_on` (≤10 Hz, on change) |
+| `avatar_state` | anchor + screen bounds + busy + `in_menu` (only busy because the menu or the ring is open; what the user asks for there still works) + `close` (face to face with the user) + `seated_on` (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
 | `takes_clicks` | the pointer came to the avatar or its menu (`on`) or left them; on change and once a second |
 | `seat_shaken` | `rocks`, `wild`, `thrown_off`: the user shakes the window it sits on |
@@ -655,6 +656,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Not before it can be seen**: how a throw or round ended is only said once the stage reports `shown`
   (`Reflexes::until_shown`), at most 14 s later. For hands and coin the figure is over half as high as the screen
   meanwhile (`closeup.rs`); then it has its own size and place again.
+* **Face to face** (`Move::Close`, `closeup.rs`): the figure counts as busy, so nothing begins by itself. `works_close` in the daemon and
+  `Gesture::shows_close` in the protocol say what can be done there; everything else is answered with the offer to step back.
 * **Being called by name** (`wake_word.rs`, switch `needs_name`, names from `wake_words` in `voice.toml` and those of the figure, see below, off by default): works on the transcript,
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it

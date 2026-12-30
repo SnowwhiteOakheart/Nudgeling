@@ -344,6 +344,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         chosen_name: model.chosen_name.clone(),
         online_figures: model.online_figures.clone(),
         offers_dances: model.offers_dances,
+        is_close: model.is_close,
         packs: model.packs.clone(),
         inspecting: model.inspecting.clone(),
         inspected: model.inspected.clone(),

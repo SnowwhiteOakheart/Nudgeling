@@ -363,6 +363,116 @@ fn slides_sideways_with_its_furniture_and_goes_on() {
     }
 }
 
+/// What the daemon heard last about it: busy, face to face.
+fn is_close(stage: &mut Stage) -> Option<(bool, bool)> {
+    let last = |m| match m {
+        StageToDaemon::AvatarState { busy, close, .. } => Some((busy, close)),
+        _ => None,
+    };
+    stage.take_outgoing().into_iter().rev().find_map(last)
+}
+
+#[test]
+fn stands_face_to_face_until_it_is_sent_back() {
+    let mut stage = stage();
+    run(&mut stage, 0.5);
+    let (start, window) = (stage.controller.anchor, stage.window());
+    let scale = stage.controller.space.pixels_per_meter();
+    stage.on_message(DaemonToStage::ComeClose { on: true });
+    run(&mut stage, 2.0);
+    assert_eq!(is_close(&mut stage), Some((true, true)));
+    assert!(stage.controller.space.pixels_per_meter() > 3.0 * scale);
+    let head = stage.closeup.head().expect("a head");
+    assert!(Rect::from(PRIMARY.rect).encloses(&head));
+    // Its feet are far below, the taskbar stays free.
+    assert!(stage.controller.anchor.y > 2000.0);
+    assert_eq!(stage.window().bottom(), PRIMARY.floor as i32);
+
+    // It can be petted, tapped and pushed aside, but not picked up.
+    let at = head.center();
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    stage.on_pointer(PointerEvent::Released(MouseButton::Left), at);
+    let tapped = |m: &StageToDaemon| matches!(m, StageToDaemon::AvatarTouched { .. });
+    assert!(stage.take_outgoing().iter().any(tapped));
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    for i in 1..=20 {
+        stage.update(DT, Some(at + vec2(-10.0, -10.0) * i as f32));
+    }
+    let to = at - 200.0;
+    stage.on_pointer(PointerEvent::Released(MouseButton::Left), to);
+    run(&mut stage, 0.5);
+    let moved = stage.closeup.head().expect("a head").center() - at;
+    assert!(near(moved, vec2(-200.0, 0.0)), "{moved}");
+    let carried = |m: &StageToDaemon| matches!(m, StageToDaemon::AvatarCarried { .. });
+    assert!(!stage.take_outgoing().iter().any(carried));
+
+    // Nothing that needs its legs.
+    stage.on_message(DaemonToStage::PlayGesture {
+        gesture: nudgeling_protocol::Gesture::Backflip,
+    });
+    assert!(stage.controller.is_free());
+    // It eats there, and plays without going away afterwards.
+    stage.on_message(DaemonToStage::TakeFood { food: Food::Apple });
+    run(&mut stage, 0.5);
+    assert!(stage.controller.is_eating());
+    run(&mut stage, 12.0);
+    let ate = |m: &StageToDaemon| matches!(m, StageToDaemon::AvatarFed { .. });
+    assert!(stage.take_outgoing().iter().any(ate));
+    stage.on_message(DaemonToStage::PlayHands);
+    run(&mut stage, 1.0);
+    let hands = stage.hands.targets(&stage.controller);
+    let size = stage.controller.space.window().size();
+    assert_eq!(hands.len(), 3);
+    for hand in &hands {
+        let all = Rect {
+            min: Vec2::ZERO,
+            max: size,
+        };
+        assert!(all.encloses(hand), "{hand:?} in {size}");
+    }
+    stage.on_message(round([2, 0], true));
+    run(&mut stage, 15.0);
+    assert!(!stage.hands.is_playing() && stage.closeup.is_face_to_face());
+
+    stage.on_message(DaemonToStage::ComeClose { on: false });
+    run(&mut stage, 1.5);
+    assert_eq!(is_close(&mut stage), Some((false, false)));
+    assert_eq!(stage.controller.space.pixels_per_meter(), scale);
+    assert!(near(stage.controller.anchor, start));
+    assert_eq!(stage.window(), window);
+}
+
+#[test]
+fn comes_close_from_wherever_it_is_and_is_back_at_once_if_needed() {
+    use nudgeling_protocol::Activity;
+    for activity in [Activity::Sleep, Activity::Television, Activity::Read] {
+        let mut stage = stage();
+        let start = |activity| DaemonToStage::StartActivity {
+            activity,
+            at: None,
+            show: None,
+        };
+        let scale = stage.controller.space.pixels_per_meter();
+        stage.on_message(start(activity));
+        run(&mut stage, 30.0);
+        stage.on_message(DaemonToStage::StopActivity);
+        stage.on_message(DaemonToStage::ComeClose { on: true });
+        run(&mut stage, 20.0);
+        assert!(stage.closeup.is_face_to_face(), "{activity:?}");
+        assert!(!stage.bedtime.is_playing() && stage.pastime.doing().is_none());
+        // The daemon does not do that, but if so it is no giant on a sofa.
+        stage.on_message(start(activity));
+        assert!(!stage.closeup.is_playing());
+        assert_eq!(stage.controller.space.pixels_per_meter(), scale);
+        assert_eq!(stage.controller.anchor.y, PRIMARY.floor);
+    }
+    let mut stage = stage();
+    stage.on_message(DaemonToStage::ComeClose { on: true });
+    run(&mut stage, 2.0);
+    stage.on_disconnected();
+    assert!(!stage.closeup.is_playing(), "nobody would send it back");
+}
+
 #[test]
 fn a_shared_seat_waits_for_the_daemon() {
     use nudgeling_protocol::{Activity, ScreenPoint};

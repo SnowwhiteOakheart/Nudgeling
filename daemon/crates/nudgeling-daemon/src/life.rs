@@ -354,6 +354,8 @@ pub(crate) struct StageView {
     busy: bool,
     /// It is only busy because its menu is open.
     in_menu: bool,
+    /// It stands face to face with the user.
+    pub(crate) close: bool,
     /// It holds one leg up.
     pub(crate) one_leg: bool,
     /// What it says about its acrobatics.
@@ -405,6 +407,7 @@ impl StageView {
             }),
             busy,
             in_menu: false,
+            close: false,
             one_leg: false,
             stunt: None,
         }
@@ -2176,6 +2179,11 @@ impl Life {
     /// Whether it is only busy because its menu is open.
     pub fn in_menu(&self, only: bool) {
         self.lock_stage().in_menu = only;
+    }
+
+    /// Whether it stands face to face with the user.
+    pub fn is_close(&self, close: bool) {
+        self.lock_stage().close = close;
     }
 
     /// Reads a line of a game aloud whose bubble is there already; not in the
@@ -4615,6 +4623,7 @@ mod tests {
             }),
             busy: false,
             in_menu: false,
+            close: false,
             one_leg: false,
             stunt: None,
         };

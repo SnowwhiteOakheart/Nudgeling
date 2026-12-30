@@ -1049,6 +1049,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     _ => 75.0,
                 });
             }
+            // Face to face: "close", "close_hands", "close_ring", "close_says",
+            // "close_<food>", "close_does_<gesture>", each so long "@s" after it began.
+            close if close == "close" || close.starts_with("close_") => {
+                let (what, at) = close.split_once('@').unwrap_or((close, "1.5"));
+                s.tell(json!({"type": "come_close", "on": true}))?;
+                s.play(2.0);
+                match what.strip_prefix("close_").unwrap_or_default() {
+                    "" => {}
+                    "hands" => s.tell(json!({"type": "play_hands"}))?,
+                    "round" => s.tell(json!({"type": "hand_round", "user": "paper", "buddy": "scissors",
+                        "count": ["Schere", "Stein", "Papier"], "wins": [0, 1], "is_last": false}))?,
+                    "coin" => s.tell(json!({"type": "toss_coin", "heads": true}))?,
+                    "dice" => s.tell(json!({"type": "roll_dice", "numbers": [5, 2]}))?,
+                    "ring" => {
+                        let window = s.stage.window();
+                        let head = s.stage.ui().figure.center();
+                        let at = head + Vec2::new(window.x as f32, window.y as f32);
+                        s.click(MouseButton::Right, at);
+                    }
+                    "says" => s.tell(json!({"type": "show_bubble", "duration_ms": 8000,
+                        "text": "Hallo! Schön, dass du dir Zeit für mich nimmst. Wie war dein Tag?"}))?,
+                    does if does.starts_with("does_") => {
+                        s.tell(json!({"type": "play_gesture", "gesture": &does[5..]}))?;
+                    }
+                    food => s.tell(json!({"type": "take_food", "food": food}))?,
+                }
+                s.play(at.parse::<f32>()?);
+            }
             // "pushed_<activity>@x": the user drags it so many pixels to the right.
             // Before, while the button is down, and after it.
             pushed if pushed.starts_with("pushed_") => {

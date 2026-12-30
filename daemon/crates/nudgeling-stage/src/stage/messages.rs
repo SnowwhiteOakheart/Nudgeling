@@ -66,6 +66,7 @@ impl Stage {
             self.chase.stop();
             self.rhythm.stop(&mut self.outgoing);
         }
+        let is_showing = self.is_showing();
         let c = &mut self.controller;
         match message {
             // Handled by the connection.
@@ -383,9 +384,10 @@ impl Stage {
             }
             // Its hands are busy with the ball, or nobody would see them.
             M::PlayGesture { .. }
-                if self.ball.is_playing()
-                    || self.corner.is_playing()
-                    || self.closeup.is_playing() => {}
+                if self.ball.is_playing() || self.corner.is_playing() || is_showing => {}
+            M::PlayGesture { gesture }
+                if self.closeup.is_face_to_face() && !gesture.shows_close() => {}
+            M::ComeClose { on } => self.come_close(on && !self.options.guest),
             M::TakeFood { food } => self.serve(food),
             M::LowerLeg => c.lower_leg(),
             M::PlayGesture { gesture } => {

@@ -315,6 +315,7 @@ fn avatar_state() {
             bounds: ScreenRect::new(450, 700, 100, 300),
             busy: false,
             in_menu: false,
+            close: false,
             seated_on: None,
         },
         json!({
@@ -328,12 +329,13 @@ fn avatar_state() {
             bounds: ScreenRect::new(450, 700, 100, 300),
             busy: true,
             in_menu: true,
+            close: true,
             seated_on: Some(WindowId(4242)),
         },
         json!({
             "type": "avatar_state", "anchor": {"x": 500, "y": 1000},
             "bounds": {"x": 450, "y": 700, "width": 100, "height": 300}, "busy": true,
-            "in_menu": true, "seated_on": 4242
+            "in_menu": true, "close": true, "seated_on": 4242
         }),
     );
 }
@@ -1734,6 +1736,17 @@ fn exploring_a_window() {
             }),
         );
     }
+}
+
+#[test]
+fn comes_face_to_face() {
+    for on in [true, false] {
+        assert_daemon(
+            &DaemonToStage::ComeClose { on },
+            json!({"type": "come_close", "on": on}),
+        );
+    }
+    assert!(Gesture::Nod.shows_close() && !Gesture::Kick.shows_close());
 }
 
 #[test]

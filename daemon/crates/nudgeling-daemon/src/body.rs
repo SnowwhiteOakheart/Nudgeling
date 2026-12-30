@@ -116,6 +116,8 @@ pub enum Move {
     LowerLeg,
     /// Looks in from a corner of the screen with a very large head.
     Corner,
+    /// Comes face to face with the user to talk, or steps back.
+    Close(bool),
     /// Begins a game with the user.
     Game(Game),
     /// Holds itself like this for a while.
@@ -132,6 +134,9 @@ pub enum Move {
     Chase,
 }
 
+/// It stands face to face with the user.
+const TOO_CLOSE: &str = "you are standing face to face with the user and there is no room for that; \
+                         offer to step back first (step_back)";
 /// A body without a life of its own, as in a test.
 const NO_LIFE: &str = "you cannot do that right now";
 
@@ -266,7 +271,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 129] = [
+pub const ABILITIES: [Ability; 131] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -390,6 +395,8 @@ pub const ABILITIES: [Ability; 129] = [
     shows("giggle", Move::Noise(Noise::Giggle), "kicherst hörbar", "giggle out loud"),
     shows("huff", Move::Noise(Noise::Huff), "machst ein beleidigtes „Hmpf!“", "make an offended huff"),
     shows("groan", Move::Noise(Noise::Oof), "ächzt hörbar", "groan with effort"),
+    shows("come_close", Move::Close(true), "kommst ganz nah an den Bildschirm und stehst zum Reden direkt vor dem Nutzer, groß und Auge in Auge", "come very close to the screen and stand right in front of the user to talk, large and face to face"),
+    shows("step_back", Move::Close(false), "gehst wieder zurück an deinen Platz und bist so groß wie sonst", "step back to your place and are as large as usual"),
     going("peek_from_corner", Move::Corner, "schaust zum Spaß mit riesigem Kopf aus einer Bildschirmecke herein (das ist kein Verstecken)", "look in from a corner of the screen with a giant head for fun (that is not hiding)"),
     going("shove_pointer", Move::Prank(Prank::Pointer), "schubst zum Spaß den Mauszeiger weg", "shove the mouse pointer away for fun"),
     going("step_in_front", Move::Prank(Prank::Front), "stellst dich frech vor das Fenster des Nutzers", "cheekily step in front of the user's window"),
@@ -512,6 +519,17 @@ impl Ability {
             (Answer::Refuses(Excuse::Tired), _) => Topic::RefuseTired,
             (Answer::Refuses(Excuse::Grumpy), _) => Topic::RefuseGrumpy,
             (Answer::Refuses(Excuse::NoDesire), _) => Topic::RefuseNoDesire,
+            (Answer::Cannot(TOO_CLOSE), _) => match companion.language() {
+                Language::De => {
+                    return "So nah vor dir geht das nicht. Ich müsste erst zurückgehen."
+                        .to_owned();
+                }
+                Language::En => {
+                    return "I can't do that this close to you. I'd have to step back first."
+                        .to_owned();
+                }
+                _ => Topic::Cannot,
+            },
             (Answer::Cannot(_), _) => Topic::Cannot,
         };
         companion.words(topic)
@@ -581,7 +599,8 @@ impl Body {
     pub fn asked(&self, ability: &'static Ability) -> Answer {
         // The stage waits until it is free to play.
         let is_game = matches!(ability.what, Move::Game(_));
-        if self.view().is_busy() && !is_game {
+        let view = self.view();
+        if view.is_busy() && !view.close && !is_game {
             return Answer::Cannot("you are busy with something else");
         }
         self.asked_in_menu(ability)
@@ -601,7 +620,11 @@ impl Body {
         // Nobody has to be asked twice for that.
         let is_welcome = matches!(
             ability.what,
-            Move::LowerLeg | Move::Game(_) | Move::Tidy | Move::Walk(Way::Screen(_))
+            Move::LowerLeg
+                | Move::Close(_)
+                | Move::Game(_)
+                | Move::Tidy
+                | Move::Walk(Way::Screen(_))
         );
         let excuse = if is_welcome {
             None
@@ -671,6 +694,17 @@ impl Body {
         is_relief.then(|| ability("lower_leg")).flatten()
     }
 
+    /// For the model: it stands face to face with the user.
+    pub(crate) fn note_close(&self, prompts: PromptLanguage) -> Option<String> {
+        let note = prompts.pick(
+            "Du stehst gerade ganz nah vor dem Nutzer, Auge in Auge, um dich zu unterhalten. Man \
+             sieht nur deinen Kopf und Oberkörper.",
+            "You are standing right in front of the user, face to face, to talk. Only your head and \
+             chest can be seen.",
+        );
+        self.view().close.then(|| note.to_owned())
+    }
+
     fn view(&self) -> StageView {
         *self.stage.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -678,6 +712,14 @@ impl Body {
     fn can(&self, what: Move) -> Result<(), &'static str> {
         let already = Err("you are doing that already");
         match what {
+            Move::Close(true) if self.view().close => already,
+            Move::Close(false) if !self.view().close => {
+                Err("you are standing at your usual place already")
+            }
+            Move::Close(true) if self.life.as_ref().is_some_and(|l| l.has_company()) => {
+                Err("you have a visitor whom you cannot leave alone right now")
+            }
+            _ if self.view().close && !works_close(what) => Err(TOO_CLOSE),
             Move::Sit if self.percher.sits_upright() => already,
             Move::Lounge(Lounge::Belly) if self.percher.lies() => already,
             Move::Lounge(how)
@@ -801,6 +843,14 @@ impl Body {
                 Ok(())
             }
             Move::Game(game) => self.begin(game),
+            Move::Close(on) => {
+                if on {
+                    // The stage waits until it is down.
+                    self.percher.leave();
+                }
+                self.hub.send(DaemonToStage::ComeClose { on });
+                Ok(())
+            }
             Move::Corner => {
                 // The stage waits until it is down.
                 self.percher.leave();
@@ -1047,6 +1097,9 @@ impl Body {
 
     /// Works beside the user for `length`.
     pub fn works_along(&self, length: Duration) {
+        if self.view().close {
+            return;
+        }
         if let Err(err) = self.pastimes.start(Activity::Work, length) {
             tracing::debug!(%err, "no laptop");
         }
@@ -1425,6 +1478,21 @@ const fn on_floor(how: Lounge) -> Option<FloorPose> {
     }
 }
 
+/// It can do that while only its head and chest can be seen.
+const fn works_close(what: Move) -> bool {
+    match what {
+        Move::Gesture(gesture) => gesture.shows_close(),
+        Move::Game(game) => matches!(
+            game,
+            Game::Hands
+                | Game::Guessing
+                | Game::OnStage(StageGame::TicTacToe | StageGame::FourInARow)
+        ),
+        Move::Close(_) | Move::Pose(_) | Move::Face(_) | Move::Noise(_) | Move::Tidy => true,
+        _ => false,
+    }
+}
+
 /// Not while it sits, lies or leans.
 const fn needs_the_floor(gesture: Gesture) -> bool {
     matches!(
@@ -1558,6 +1626,8 @@ const GERMAN: &[Phrase] = &[
     phrase("jump", &["spring", "springe", "hüpf", "hüpfe"], &["springen", "hüpfen"], &[]),
     phrase("point_left", &["zeig", "zeige", "deute"], &["zeigen", "deuten"], &[&["links"]]),
     phrase("point_right", &["zeig", "zeige", "deute"], &["zeigen", "deuten"], &[&["rechts"]]),
+    phrase("come_close", &["komm", "komme"], &["kommen"], &[&["näher", "nah", "nahe", "ran", "heran"]]),
+    Phrase { most: 6, ..phrase("step_back", GO_DE, GOING_DE, &[&["zurück", "zurückgehen"]]) },
     phrase("walk_left", GO_DE, GOING_DE, &[&["links"]]),
     phrase("walk_right", GO_DE, GOING_DE, &[&["rechts"]]),
     phrase("walk_to_middle", GO_DE, GOING_DE, &[&["mitte"]]),
@@ -1713,6 +1783,8 @@ const ENGLISH: &[Phrase] = &[
     phrase("next_screen", GO_SCREEN_EN, GO_SCREEN_EN, &[SCREEN_EN, &["next", "other", "second"]]),
     phrase("walk_left", GO_EN, GO_EN, &[&["left"]]),
     phrase("walk_right", GO_EN, GO_EN, &[&["right"]]),
+    phrase("come_close", &["come", "move", "get"], &["come", "move", "get"], &[&["closer", "close", "nearer"]]),
+    Phrase { most: 5, ..phrase("step_back", &["step", "go", "move"], &["step", "go", "move"], &[&["back"]]) },
     phrase("walk_to_middle", GO_EN, GO_EN, &[&["middle", "center", "centre"]]),
     Phrase { most: 5, ..phrase("come_here", &["come"], &["come"], &[&["here", "over"]]) },
     phrase("shake_head", &["shake"], &["shake"], &[&["head"]]),
@@ -2065,6 +2137,9 @@ mod tests {
             ("Spring runter vom Fenster", "get_down"),
             ("Komm runter", "get_down"),
             ("Komm her", "come_here"),
+            ("Komm näher", "come_close"),
+            ("Kannst du ganz nah zu mir kommen?", "come_close"),
+            ("Geh wieder zurück", "step_back"),
             ("Lauf zum nächsten Bildschirm", "next_screen"),
             ("Geh bitte auf den anderen Monitor", "next_screen"),
             ("Kannst du auf den anderen Bildschirm gehen?", "next_screen"),
@@ -2249,6 +2324,8 @@ mod tests {
             ("Jump!", "jump"),
             ("Get down from there", "get_down"),
             ("Come here", "come_here"),
+            ("Come closer", "come_close"),
+            ("Step back please", "step_back"),
             ("Go to the next screen", "next_screen"),
             ("Can you walk to the other monitor?", "next_screen"),
             ("Move to the left screen", "left_screen"),
@@ -2417,6 +2494,44 @@ mod tests {
             let lies = body.percher.floor_pose() == Some(FloorPose::Belly);
             assert_eq!((lies, body.percher.lies()), (on_floor, !on_floor), "{name}");
         }
+    }
+
+    #[test]
+    fn face_to_face_there_is_no_room_for_a_sofa() {
+        let body = body(Arc::new(MockDesktop::new()));
+        let mut stage = body.hub.subscribe_commands();
+        let close = |on| DaemonToStage::ComeClose { on };
+        *body.stage.lock().expect("lock") =
+            StageView::at(ScreenRect::new(0, 0, 2000, 800), 900, false);
+        assert!(matches!(body.asked(get("step_back")), Answer::Cannot(_)));
+        assert_eq!(body.asked(get("come_close")), Answer::Does);
+        let mut sent = std::iter::from_fn(|| stage.try_recv().ok());
+        assert!(sent.any(|m| m == close(true)));
+        assert_eq!(body.note_close(PromptLanguage::En), None);
+        {
+            let mut view = body.stage.lock().expect("lock");
+            *view = StageView::at(ScreenRect::new(0, 0, 2000, 800), 900, true);
+            view.close = true;
+        }
+        assert!(body.note_close(PromptLanguage::De).is_some());
+        for name in [
+            "watch_television",
+            "sleep",
+            "dance",
+            "walk_left",
+            "sit_down",
+            "play_mau_mau",
+        ] {
+            let answer = body.asked(get(name));
+            assert_eq!(answer, Answer::Cannot(TOO_CLOSE), "{name}");
+        }
+        body.works_along(Duration::from_secs(60));
+        assert_eq!(body.pastimes.doing(), None);
+        assert_eq!(body.asked(get("play_rock_paper_scissors")), Answer::Does);
+        assert!(!matches!(body.asked(get("nod")), Answer::Cannot(_)));
+        assert_eq!(body.asked(get("step_back")), Answer::Does);
+        let mut sent = std::iter::from_fn(|| stage.try_recv().ok());
+        assert!(sent.any(|m| m == close(false)));
     }
 
     #[tokio::test]

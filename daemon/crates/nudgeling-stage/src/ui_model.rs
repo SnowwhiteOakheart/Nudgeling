@@ -78,6 +78,8 @@ pub struct UiModel {
     pub online_figures: Option<Vec<OnlineFigure>>,
     /// The daemon can load more dances.
     pub offers_dances: bool,
+    /// It is face to face with the user, or on its way there.
+    pub is_close: bool,
     /// Content folders, and what the user looks into.
     pub packs: Vec<String>,
     pub inspecting: Option<nudgeling_stage_ui::InspectTarget>,

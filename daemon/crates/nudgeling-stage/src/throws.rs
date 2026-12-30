@@ -33,6 +33,9 @@ const DICE_GO_S: f32 = 0.3;
 /// Edge and height above the eyes in body heights.
 const DIE: f32 = 0.17;
 const DIE_UP: f32 = 0.33;
+/// The same if only its head and chest are in the picture: before its chest.
+const DIE_CLOSE: f32 = 0.05;
+const DIE_CLOSE_AT: Vec3 = vec3(0.0, -0.14, 0.2);
 /// It has come to rest almost straight: so one sees that it is a cube.
 const DIE_TILT: (f32, f32) = (0.16, -0.2);
 
@@ -315,7 +318,7 @@ impl DiceRoll {
     /// Desktop pixels the dice need: the bubble has to stay above them.
     #[must_use]
     pub fn area(&self, c: &Controller) -> Option<Rect> {
-        self.is_playing().then(|| {
+        (self.is_playing() && !c.space.is_pinned()).then(|| {
             let height = c.rig().height();
             let half = vec3(0.1, DIE, 0.0) * height;
             let middle = c.rig().eye_position() + Vec3::Y * DIE_UP * height;
@@ -329,13 +332,18 @@ impl DiceRoll {
         let count = self.dice.len();
         let columns = count.min(3);
         // Several of them are smaller.
-        let edge = height * DIE * if count > 1 { 0.75 } else { 1.0 };
+        let (die, place) = if c.space.is_pinned() {
+            (DIE_CLOSE, DIE_CLOSE_AT)
+        } else {
+            (DIE, vec3(0.0, DIE_UP, 0.05))
+        };
+        let edge = height * die * if count > 1 { 0.75 } else { 1.0 };
         let grown = smoothstep(0.0, 0.25, self.time)
             * (1.0 - smoothstep(DICE_MOST_S, DICE_MOST_S + DICE_GO_S, self.time));
         if grown < 0.01 {
             return Vec::new();
         }
-        let middle = c.rig().eye_position() + vec3(0.0, DIE_UP, 0.05) * height;
+        let middle = c.rig().eye_position() + place * height;
         let mut props = Vec::with_capacity(count * 22);
         for (i, die) in self.dice.iter().enumerate() {
             let (column, row) = (i % columns, i / columns);

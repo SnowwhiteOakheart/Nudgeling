@@ -8,6 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Added
 
+- Your companion can now come very close, so that it stands right in front of you to talk, with its head and shoulders filling much of the screen. Choose “Come closer” in the wheel or say it, and “Step back” sends it to its place again. Close to you it can still be petted and fed, makes gestures and plays rock, paper, scissors, coin, dice, guessing a number, tic-tac-toe and four in a row. For everything that needs its legs or its furniture it has to step back first.
 - You can now push your companion to the left or right together with its furniture if you need the space: in its bed, on the sofa, at the card table, over tea or in its armchair. Drag it with the left mouse button, and it goes on with what it is doing. This also works while it shares the sofa or the tea table with a visitor.
 
 ### Changed

@@ -136,6 +136,8 @@ texts! {
     RingAway: "Platz machen", "Make room", "让开";
     RingHands: "Schere, Stein …", "Rock, paper …", "石头剪刀布";
     RingFirefly: "Glühwürmchen", "Firefly", "萤火虫";
+    RingComeClose: "Näher kommen", "Come closer", "靠近点";
+    RingStepBack: "Zurückgehen", "Step back", "退后";
     RingInvite: "Einladen", "Invite", "邀请";
     RingRhythm: "Im Takt", "To the beat", "跟着节拍";
     RingReminders: "Erinnerungen", "Reminders", "提醒";

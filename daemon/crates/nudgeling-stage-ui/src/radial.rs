@@ -126,9 +126,12 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
         // Without the daemon there is nothing else to do.
         _ if !input.connected => return vec![Act::Quit, Act::Close],
         Level::Main => {
-            return vec![
+            let mut all = vec![
                 Act::Open(Level::Food),
                 Act::Open(Level::Games),
+                Act::Together(Together::ComeClose {
+                    on: !input.is_close,
+                }),
                 Act::Open(Level::Busy),
                 Act::Open(Level::Day),
                 Act::Page(Page::Album),
@@ -141,7 +144,20 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
                     Act::Quit
                 },
             ];
+            if input.is_close {
+                all.retain(|act| *act != Act::Open(Level::Busy));
+            }
+            return all;
         }
+        // What needs no legs and no furniture.
+        Level::Games if input.is_close => vec![
+            Act::Together(Together::Hands),
+            Act::Page(Page::Board),
+            Act::Page(Page::Four),
+            Act::Together(Together::Coin),
+            Act::Together(Together::Dice),
+            Act::Together(Together::GuessNumber),
+        ],
         Level::Food => [Food::Apple, Food::Cake, Food::Onigiri, Food::Tea]
             .map(Act::Feed)
             .to_vec(),
@@ -232,6 +248,14 @@ fn middle(wanted: Pos2, area: Rect, panel: f32) -> Pos2 {
             .min(area.bottom() - room - BELOW - panel)
             .max(area.top() + room),
     )
+}
+
+/// Where the wheel leaves this large face free: on the side with more room.
+fn beside(face: Rect, screen: Rect) -> Pos2 {
+    let away = face.width() * 0.6 + OUTER + LIFT + MARGIN;
+    let on_right = screen.right() - face.right() >= face.left() - screen.left();
+    let x = face.center().x + if on_right { away } else { -away };
+    pos2(x, face.center().y)
 }
 
 /// The middle of the wheel and the corner of the panel of this size: below the
@@ -331,7 +355,11 @@ impl Ring {
         }
         // Around its head, which looks through the hole.
         let body = input.body;
-        let head = pos2(body.center().x, body.top() + body.height() * 0.2);
+        let head = if input.is_close {
+            beside(body, input.screen)
+        } else {
+            pos2(body.center().x, body.top() + body.height() * 0.2)
+        };
         // On the whole screen: around a small figure the window has too little room.
         let size = vec2(PANEL_WIDTH, self.panel.unwrap_or(PANEL));
         let (middle, corner) = places(head, input.screen, size);
@@ -554,6 +582,8 @@ fn name(act: Act, language: UiLanguage) -> &'static str {
             Together::Charades => T::Charades,
             Together::Cards { game } => cards::game(game),
             Together::Invite => T::RingInvite,
+            Together::ComeClose { on: true } => T::RingComeClose,
+            Together::ComeClose { on: false } => T::RingStepBack,
             _ => T::Dance,
         },
         Act::Behind(true) => T::RingBehind,
@@ -944,6 +974,15 @@ fn pastime(p: &Painter, c: Pos2, what: Together) {
             sign("1", 12.0, BACK);
         }
         Together::GuessNumber => sign("?", 24.0, ACCENT_HOVER),
+        // A head and shoulders: large in a frame, or small.
+        Together::ComeClose { on } => {
+            let size = if on { 1.0 } else { 0.6 };
+            p.circle_filled(at(0.0, -4.0 * size), 6.0 * size, ACCENT);
+            let shoulders = Rect::from_center_size(at(0.0, 7.5 * size), vec2(18.0, 7.0) * size);
+            p.rect_filled(shoulders, 4.0 * size, ACCENT);
+            let frame = Rect::from_center_size(c, vec2(27.0, 25.0));
+            p.rect_stroke(frame, 4.0, pen, StrokeKind::Middle);
+        }
         // A ball with two seams.
         Together::Ball => {
             p.circle_filled(c, 11.0, HEART);
@@ -1034,9 +1073,24 @@ mod tests {
         let away = items(Level::Away, &input(true));
         assert_eq!(away, [Act::Behind(true), Act::Hide, Act::Quit, Act::Back]);
         let without = items(Level::Main, &input(false));
-        assert_eq!(without.len(), 7);
+        assert_eq!(without.len(), 8);
         assert!(without.contains(&Act::Quit));
         assert!(!without.contains(&Act::Open(Level::Away)));
+    }
+
+    #[test]
+    fn offers_only_what_works_face_to_face() {
+        let input = UiInput {
+            is_close: true,
+            ..input(true)
+        };
+        let main = items(Level::Main, &input);
+        assert!(!main.contains(&Act::Open(Level::Busy)));
+        assert!(main.contains(&Act::Together(Together::ComeClose { on: false })));
+        assert!(main.contains(&Act::Open(Level::Food)));
+        let games = items(Level::Games, &input);
+        assert!(games.contains(&Act::Together(Together::Hands)));
+        assert!(!games.contains(&Act::Together(Together::Ball)));
     }
 
     #[test]
@@ -1049,6 +1103,21 @@ mod tests {
                 assert!(area.contains_rect(cell), "{cell:?}");
                 assert!(!cell.contains(middle));
             }
+        }
+    }
+
+    #[test]
+    fn leaves_the_face_free_if_that_is_close() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1040.0));
+        for x in [200.0, 960.0, 1300.0, 1700.0] {
+            let face = Rect::from_center_size(pos2(x, 400.0), Vec2::splat(370.0));
+            let size = vec2(PANEL_WIDTH, 190.0);
+            let (middle, corner) = places(beside(face, screen), screen, size);
+            assert!(!Rect::from_min_size(corner, size).intersects(face), "{x}");
+            assert!(
+                cells(middle).iter().all(|cell| !cell.intersects(face)),
+                "{x}"
+            );
         }
     }
 

@@ -125,7 +125,7 @@ impl Touch {
 
     /// Every frame: whether the pointer is waved to and fro before its nose.
     pub fn is_waved_at(&mut self, c: &Controller, now: f64) -> bool {
-        let height = c.height_px();
+        let height = c.hand_scale_px();
         let from_head = c.joint_px(nudgeling_figure::Joint::HeadTop) - c.pointer;
         let is_near = from_head.abs().cmplt(WAVES_NEAR * height).all();
         if !is_near || self.is_pressed() {
@@ -156,10 +156,10 @@ impl Touch {
 
     /// Before its face, too fast and too straight for petting.
     fn is_quick(&self, c: &Controller, pointer: Vec2) -> bool {
-        let height = c.height_px();
+        let (height, swing) = (c.height_px(), c.hand_scale_px());
         let top = c.joint_px(nudgeling_figure::Joint::HeadTop).y;
         pointer.y > top + height * FACE_BELOW
-            && self.speed.x > height * WAVES_SPEED
+            && self.speed.x > swing * WAVES_SPEED
             && self.speed.x > self.speed.y * 1.5
     }
 
@@ -179,9 +179,9 @@ impl Touch {
             self.slow.reset();
             return None;
         }
-        self.stroke.min_swing = c.height_px() * STROKE_SWING_SHARE;
+        self.stroke.min_swing = c.hand_scale_px() * STROKE_SWING_SHARE;
         self.slow.min_swing = self.stroke.min_swing;
-        self.middle = if self.middle.distance(pointer) > c.height_px() * 0.25 {
+        self.middle = if self.middle.distance(pointer) > c.hand_scale_px() * 0.25 {
             pointer
         } else {
             self.middle.lerp(pointer, 0.15)

@@ -54,6 +54,9 @@ really mean it.
 **Now and then it vanishes**, and only its head looks in from a corner of the screen, giant and curious. A click shoos it
 away, "Look in from the corner" brings it on.
 
+**Come closer** in the wheel, or said, brings it right in front of you to talk: only its head and shoulders are in the picture then. There you can
+still pet and feed it, play games that need no legs, and drag it to the left or right. "Step back" sends it to its place again.
+
 **Ask it to do things**: "Raise your right arm", "Turn around", "Jump onto the next window" or "Come here". It
 mostly does, but it has a will of its own; ask again and it gives in.
 

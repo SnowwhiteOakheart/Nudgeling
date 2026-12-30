@@ -304,7 +304,9 @@ impl Reflexes {
 
     /// What it is doing, for the model.
     pub(crate) fn doing_note(&self, prompts: PromptLanguage) -> Option<String> {
-        self.body.as_ref()?.pastimes.note(prompts)
+        let body = self.body.as_ref()?;
+        body.note_close(prompts)
+            .or_else(|| body.pastimes.note(prompts))
     }
 
     /// The game of cards that is going on, for the model.
@@ -664,6 +666,8 @@ impl Reflexes {
     /// A game of charades begins, from the menu.
     pub fn starts_charades(&self) {
         if let Some(body) = &self.body {
+            // It acts with all of its body.
+            self.hub.send(DaemonToStage::ComeClose { on: false });
             body.frees_hands();
         }
         let language = self.language();
@@ -1353,6 +1357,8 @@ impl Reflexes {
             Together::Ball => return self.moves("play_ball"),
             Together::Firefly => return self.moves("chase_firefly"),
             Together::Rhythm => return self.moves("play_rhythm"),
+            Together::ComeClose { on: true } => return self.moves("come_close"),
+            Together::ComeClose { on: false } => return self.moves("step_back"),
             // The daemon starts the visitor itself.
             Together::Invite => return None,
         };

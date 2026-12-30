@@ -7,6 +7,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Added
 
+- Deine Figur kann jetzt ganz nah kommen, sodass sie zum Reden direkt vor dir steht und Kopf und Schultern einen großen Teil des Bildschirms füllen. Wähl „Näher kommen“ im Rad oder sag „Komm näher“; mit „Geh zurück“ geht sie wieder an ihren Platz. Auch so nah kannst du sie streicheln und füttern, sie macht Gesten und spielt Schere, Stein, Papier, Münze, Würfel, Zahlenraten, Tic-Tac-Toe und Vier gewinnt. Für alles, was Beine oder Möbel braucht, muss sie erst zurückgehen.
 - Du kannst deine Figur jetzt samt ihren Möbeln nach links oder rechts schieben, wenn du den Platz brauchst: im Bett, auf dem Sofa, am Kartentisch, beim Tee oder im Sessel. Zieh sie mit der linken Maustaste, und sie macht dabei einfach weiter. Das geht auch, wenn sie das Sofa oder den Teetisch mit Besuch teilt.
 
 ### Changed

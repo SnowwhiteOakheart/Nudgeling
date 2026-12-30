@@ -197,6 +197,12 @@ impl Space {
         self.aim(eye, None);
     }
 
+    /// See [`Self::pin`].
+    #[must_use]
+    pub const fn is_pinned(&self) -> bool {
+        self.pinned.is_some()
+    }
+
     /// The window follows the figure again, whose feet are at `focus`.
     pub fn unpin(&mut self, focus: Vec2) {
         self.pinned = None;

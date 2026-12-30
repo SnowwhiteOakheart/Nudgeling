@@ -301,6 +301,15 @@ impl Controller {
         self.rig.height() * self.space.pixels_per_meter()
     }
 
+    /// A body height for what the hand of the user does: at most as high as the
+    /// screen, though it may be so close that only its head fits there.
+    #[must_use]
+    pub fn hand_scale_px(&self) -> f32 {
+        let layout = &self.space.layout;
+        let screen = layout.screens()[layout.index_at(self.pointer)].rect;
+        self.height_px().min(screen.height as f32)
+    }
+
     /// The monitors changed: back onto a visible place if necessary.
     pub fn set_layout(&mut self, layout: Layout) {
         self.space.set_layout(layout);
