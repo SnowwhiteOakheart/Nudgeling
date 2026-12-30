@@ -14,8 +14,9 @@ use crate::body::{Body, Role};
 use crate::bones::HumanBone as B;
 use crate::clip::ClipError;
 use crate::constraints::Constraints;
+use crate::dancing::{self, Beat, Posed};
 use crate::doll_pose::{self, DollPose};
-use crate::ease::{lerp_angle, move_toward, wrap_angle};
+use crate::ease::{lerp_angle, move_toward, smoothstep, wrap_angle};
 use crate::faces::Faces;
 use crate::flow::Flows;
 use crate::gesture::{Gesture, toes};
@@ -28,6 +29,7 @@ use crate::pajamas::Pajamas;
 use crate::passing::{Manner, Passing};
 use crate::ragdoll::{Joint, Ragdoll};
 use crate::rig::{Aabb, BodyState, Grip, Left, PRIVATE_SHARE, Pose, Prop, Rig};
+use crate::rng::Rng;
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
 use crate::springs::{Springs, Whirl};
@@ -102,6 +104,7 @@ pub struct Avatar {
     talking: bool,
     airborne: bool,
     walk_speed: f32,
+    dancing: Dancing,
     facing: f32,
     /// Smoothed facing (radians) and the turn of a gesture on top of it.
     yaw: f32,
@@ -212,6 +215,7 @@ impl Avatar {
             talking: false,
             airborne: false,
             walk_speed: 1.0,
+            dancing: Dancing::default(),
             facing: 0.0,
             yaw: 0.0,
             turn: 0.0,
@@ -393,12 +397,33 @@ impl Avatar {
         }
     }
 
+    /// Moves on in its own dance, or gets out of it.
+    fn step_dance(&mut self, delta: f32) {
+        let sits = self.state == BodyState::Sit;
+        let gesture = self.ik.gesture;
+        let time = self.ik.gesture_time;
+        // Without music it has a beat of its own.
+        let own = (gesture == Some(Gesture::Dance) && self.body.dances_itself()).then_some(Beat {
+            beats: time * Beat::OWN,
+            per_second: Beat::OWN,
+        });
+        let may = (self.state == BodyState::Idle || sits) && (gesture.is_none() || own.is_some());
+        let beat = self.dancing.beat.or(own).filter(|_| may);
+        if let Some(posed) = self.dancing.step(beat, sits, delta) {
+            self.ik.dances_seated = sits;
+            self.ik.dance = Some(posed);
+        } else {
+            self.ik.dance = None;
+        }
+    }
+
     /// `turn` is applied as it is, as a full turn is no way at all for `lerp_angle`.
     fn step_yaw(&mut self, delta: f32) {
         let turn = self
             .ik
             .gesture
-            .map_or(0.0, |g| g.turn(self.ik.gesture_time));
+            .map_or(0.0, |g| g.turn(self.ik.gesture_time))
+            + self.ik.dance.map_or(0.0, |(posed, _)| posed.turn);
         if turn == 0.0 && self.turn != 0.0 {
             // Over, or broken off: from there back the short way.
             self.yaw = wrap_angle(self.yaw + self.turn);
@@ -431,7 +456,7 @@ impl Avatar {
         let sits = self.state == BodyState::Sit;
         let gesture = self.ik.gesture;
         let quiet = !self.talking || self.ik.posture.is_meant();
-        let hands_free = idle && quiet && gesture.is_none();
+        let hands_free = idle && quiet && gesture.is_none() && self.ik.dance.is_none();
         let lounges = Lounging::of(self.state);
         self.ik
             .lounge
@@ -450,7 +475,8 @@ impl Avatar {
         );
         self.ik.dangle = move_toward(self.ik.dangle, if sits { 1.0 } else { 0.0 }, delta * 2.0);
         self.ik.dangle_time = (self.ik.dangle_time + delta) % (PI * 2000.0);
-        let dances = gesture == Some(Gesture::Dance);
+        // The feet of a clip to dance to are placed when it is loaded.
+        let dances = gesture == Some(Gesture::Dance) && !self.body.dances_itself();
         let on_ground = matches!(
             self.state,
             BodyState::Idle
@@ -474,6 +500,49 @@ impl Avatar {
         } else {
             1.0
         }
+    }
+}
+
+/// Its own dance: where in it it is.
+#[derive(Debug, Clone, Default)]
+struct Dancing {
+    /// What it was told to dance to.
+    beat: Option<Beat>,
+    beats: f32,
+    per_second: f32,
+    /// How much of the body dances.
+    weight: f32,
+    /// Which moves follow each other.
+    seed: u32,
+}
+
+impl Dancing {
+    /// Gets into it and out of it within these times (s).
+    const BEGINS_S: f32 = 0.6;
+    const ENDS_S: f32 = 0.45;
+    /// Catches up with music that went ahead by so many beats per second.
+    const CATCHES_UP: f32 = 0.5;
+
+    fn step(&mut self, beat: Option<Beat>, sits: bool, delta: f32) -> Option<(Posed, f32)> {
+        if let Some(beat) = beat {
+            self.per_second = beat.per_second;
+            if self.weight <= 0.0 {
+                self.beats = beat.beats.rem_euclid(1.0);
+                self.seed = Rng::default().pick(840) as u32;
+            } else {
+                self.beats += beat.per_second * delta;
+                // Only the phase counts: it goes on with the move it is in.
+                let off = (beat.beats - self.beats + 0.5).rem_euclid(1.0) - 0.5;
+                let most = Self::CATCHES_UP * delta;
+                self.beats += off.clamp(-most, most);
+            }
+            self.weight = (self.weight + delta / Self::BEGINS_S).min(1.0);
+        } else {
+            self.beats += self.per_second * delta;
+            self.weight = (self.weight - delta / Self::ENDS_S).max(0.0);
+        }
+        let share = smoothstep(0.0, 1.0, self.weight);
+        (share > 0.0).then(|| (dancing::pose(self.beats, self.seed, sits), share))
     }
 }
 
@@ -719,7 +788,11 @@ impl Rig for Avatar {
     }
 
     fn choose_dance(&mut self) -> f32 {
-        self.body.choose_dance()
+        self.body.choose_dance(self.dancing.beat.is_some())
+    }
+
+    fn set_dancing(&mut self, beat: Option<Beat>) {
+        self.dancing.beat = beat.map(Beat::danced);
     }
 
     fn set_gesture(&mut self, gesture: &str, time: f32) {
@@ -810,6 +883,7 @@ impl Rig for Avatar {
         } else {
             0.0
         };
+        self.step_dance(delta);
         let tempo = self.step_posture(delta);
         self.step_yaw(delta);
         let root = self.root();
@@ -839,8 +913,9 @@ impl Rig for Avatar {
             .max(self.ik.lounge.seated())
             .max(self.ik.folded);
         if let Some(costume) = &mut self.costume {
-            let idle = self.state == BodyState::Idle && !self.talking && self.ik.gesture.is_none();
-            let free = self.ik.hands.weight <= 0.001 && self.ik.gesture.is_none();
+            let still = self.ik.gesture.is_none() && self.ik.dance.is_none();
+            let idle = self.state == BodyState::Idle && !self.talking && still;
+            let free = self.ik.hands.weight <= 0.001 && still;
             costume.sit(&mut self.skeleton, seated, free);
             costume.spread(&mut self.skeleton, delta, wish, idle);
             costume.raise_wings(&mut self.skeleton, self.ik.lounge.on_belly());

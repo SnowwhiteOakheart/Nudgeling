@@ -20,8 +20,8 @@ const FLAT: Curls = [0.1, 0.0, 0.0, 0.0, 0.0];
 /// A fist with the thumb on top.
 const FLICKS: Curls = [0.2, 0.9, 1.0, 1.0, 1.0];
 pub(crate) const SOFT: Curls = [0.15, 0.2, 0.25, 0.3, 0.35];
-const FIST: Curls = [0.9, 1.0, 1.0, 1.0, 1.0];
-const POINTING: Curls = [0.5, 0.1, 0.85, 0.95, 1.0];
+pub(crate) const FIST: Curls = [0.9, 1.0, 1.0, 1.0, 1.0];
+pub(crate) const POINTING: Curls = [0.5, 0.1, 0.85, 0.95, 1.0];
 /// How far each of the two fingers of a V goes to its side (radians).
 const SPREADS: f32 = 0.24;
 const SCISSORS: Curls = [0.9, 0.0, 0.0, 1.0, 1.0];

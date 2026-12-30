@@ -6,7 +6,10 @@
 //! `local = parent_rest^-1 * turn * rest`,
 //! so figures whose bones are oriented differently move the same. Heights of
 //! the hips are scaled by the ratio of the hips' heights; the way over the
-//! floor is dropped, as the stage moves the figure itself.
+//! floor is dropped, as the stage moves the figure itself. A dance keeps a
+//! little of it, see `clip/footwork.rs`.
+
+mod footwork;
 
 use std::path::Path;
 
@@ -366,6 +369,8 @@ fn index(v: &Value) -> Option<usize> {
 pub(crate) struct Weights {
     pub(crate) hips_turn: f32,
     pub(crate) hips_move: f32,
+    /// The way over the floor.
+    pub(crate) hips_way: f32,
     pub(crate) legs: f32,
     pub(crate) fingers: f32,
 }
@@ -374,6 +379,7 @@ impl Weights {
     pub(crate) const FULL: Self = Self {
         hips_turn: 1.0,
         hips_move: 1.0,
+        hips_way: 0.0,
         legs: 1.0,
         fingers: 1.0,
     };
@@ -445,9 +451,10 @@ impl Clip {
                     parent.map_or(Affine3A::IDENTITY, |p| skeleton.rest_globals[p].inverse());
                 let lift = |at: &Vec3| {
                     let moved = source.parent.transform_vector3(*at - source.local_rest);
-                    // Only up and down (bobbing, crouching).
-                    let up = Vec3::Y * moved.y * scale * weights.hips_move;
-                    rest.translation + to_local.transform_vector3(up)
+                    // Usually only up and down (bobbing, crouching).
+                    let up = Vec3::Y * moved.y * weights.hips_move;
+                    let way = moved.with_y(0.0) * weights.hips_way;
+                    rest.translation + to_local.transform_vector3((up + way) * scale)
                 };
                 let values = keys.values.iter().map(lift).collect();
                 out.hips = Some((

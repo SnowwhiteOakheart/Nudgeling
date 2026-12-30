@@ -15,6 +15,8 @@ use crate::skeleton::Skeleton;
 const FADE_S: f32 = 0.35;
 /// How fast the talk clip is played, different every time.
 const TALK_TEMPO: (f32, f32) = (0.86, 1.12);
+/// After one from a file, one of so many dances is its own.
+const OWN_DANCES: usize = 3;
 /// So many clips fade into each other at most.
 const MAX_LAYERS: usize = 6;
 /// How much of the clip the legs keep in calm roles (0 = standing straight),
@@ -23,6 +25,7 @@ const MAX_LAYERS: usize = 6;
 const CALM: Weights = Weights {
     hips_turn: 0.3,
     hips_move: 0.15,
+    hips_way: 0.0,
     legs: 0.15,
     fingers: 0.35,
 };
@@ -30,6 +33,7 @@ const CALM: Weights = Weights {
 const STEPPING: Weights = Weights {
     hips_turn: 0.3,
     hips_move: 0.5,
+    hips_way: 0.0,
     legs: 0.5,
     fingers: 0.35,
 };
@@ -48,12 +52,11 @@ pub(crate) enum Role {
     Land,
     Jump,
     Sit,
-    Dance,
     /// One of the dances added later.
     Extra(usize),
 }
 
-const ROLES: [Role; 12] = [
+const ROLES: [Role; 11] = [
     Role::Idle,
     Role::Talk,
     Role::Float,
@@ -65,7 +68,6 @@ const ROLES: [Role; 12] = [
     Role::Land,
     Role::Jump,
     Role::Sit,
-    Role::Dance,
 ];
 
 macro_rules! clip_file {
@@ -89,8 +91,8 @@ pub(crate) struct Body {
     /// In the order of [`ROLES`].
     clips: Vec<Arc<Clip>>,
     dances: Vec<(PathBuf, Arc<Clip>)>,
-    /// The dance chosen for the next time.
-    dance: Role,
+    /// The dance chosen for the next time; `None`: it dances by itself.
+    dance: Option<usize>,
     /// What plays, the oldest first.
     layers: Vec<Layer>,
     before: Vec<Trs>,
@@ -118,12 +120,11 @@ impl Body {
             full(clip_file!("land"))?,
             full(clip_file!("jump"))?,
             full(clip_file!("sit"))?,
-            full(clip_file!("dance"))?,
         ];
         Ok(Self {
             clips,
             dances: Vec::new(),
-            dance: Role::Dance,
+            dance: None,
             layers: vec![Layer {
                 role: Role::Idle,
                 time: 0.0,
@@ -143,7 +144,12 @@ impl Body {
     }
 
     pub(crate) fn dance(&self) -> Role {
-        self.dance
+        self.dance.map_or(Role::Idle, Role::Extra)
+    }
+
+    /// Without a clip, see [`crate::dancing`].
+    pub(crate) const fn dances_itself(&self) -> bool {
+        self.dance.is_none()
     }
 
     /// Files that are no clips are left out with a warning.
@@ -154,7 +160,7 @@ impl Body {
             }
             match Motion::load(file) {
                 Ok(motion) => {
-                    let clip = Clip::new(&motion, skeleton, &Weights::FULL);
+                    let clip = Clip::dance(&motion, skeleton);
                     self.dances.push((file.clone(), Arc::new(clip)));
                 }
                 Err(error) => {
@@ -164,26 +170,21 @@ impl Body {
         }
     }
 
-    /// Chooses the next dance, not the same twice in a row. Returns its length,
-    /// 0 if there is only the usual one.
-    pub(crate) fn choose_dance(&mut self) -> f32 {
-        let last = if let Role::Extra(i) = self.dance {
-            Some(i)
-        } else {
-            None
-        };
+    /// Chooses the next dance, not the same from a file twice in a row; now and
+    /// then, and always `to_music`, one of its own. Returns the length of the
+    /// clip, 0 for its own.
+    pub(crate) fn choose_dance(&mut self, to_music: bool) -> f32 {
+        let own = self.dance.is_some() && self.rng.pick(OWN_DANCES) == 0;
         let others: Vec<usize> = (0..self.dances.len())
-            .filter(|i| Some(*i) != last)
+            .filter(|i| Some(*i) != self.dance)
             .collect();
-        if self.dances.is_empty() {
+        if to_music || own || self.dances.is_empty() {
+            self.dance = None;
             return 0.0;
         }
-        self.dance = Role::Extra(if others.is_empty() {
-            0
-        } else {
-            others[self.rng.pick(others.len())]
-        });
-        self.clip(self.dance).length
+        let next = others.get(self.rng.pick(others.len())).copied();
+        self.dance = Some(next.unwrap_or(0));
+        self.clip(self.dance()).length
     }
 
     pub(crate) fn play(&mut self, role: Role) {

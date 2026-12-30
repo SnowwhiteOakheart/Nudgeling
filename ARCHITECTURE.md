@@ -938,6 +938,11 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   After 3 s it opens the output for listening, looks for a beat in the loudness (100 values a second, the last 8 s, nothing is
   stored or passed on) and dances once it was steady for 6 s. Speech has none, so it closes again. After 6 s of silence it closes
   too, because an open stream keeps the computer awake.
+  The steps are in `nudgeling-figure/src/dancing.rs`: twelve moves of eight beats, each a function of the beat that gives hips,
+  chest, head, feet and hands; two of them blend within a beat, and the feet step over instead of sliding. `groove.rs` only tells
+  the figure the beat; music above 156 beats a minute is danced at half its speed. The gesture `dance` uses the same moves with a
+  beat of its own, or a `.vrma` file. Such a file is worked over while it is read (`clip/footwork.rs`): soles level, the lower
+  foot on the ground, standing feet held in place, the way through the room cut down, the end blended into the beginning.
 * **Songs** (`songs.rs`, `DesktopAdapter::now_playing`): the system knows what the media keys act on, also for a page in a browser
   (Windows: media controls, Linux: MPRIS over D-Bus). A page like YouTube shows films and songs alike and browsers do not tell
   which, so `is_song` decides: a music player, an album, a channel "… - Topic" or "…VEVO", or words like "Official Video" and

@@ -51,7 +51,7 @@ gestures! {
     Heart "heart" 3.4,
     Think "think" 2.8,
     Sigh "sigh" 2.4,
-    Dance "dance" 6.0,
+    Dance "dance" 16.4,
     Rock "rock" 3.4,
     Paper "paper" 3.4,
     Scissors "scissors" 3.4,

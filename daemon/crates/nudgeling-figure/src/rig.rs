@@ -293,8 +293,14 @@ pub trait Rig {
     }
     /// More dances: `.vrma` files.
     fn add_dances(&mut self, files: &[PathBuf]);
-    /// Chooses the clip of the next dance; its length in seconds, 0 if there is only the usual one.
+    /// Chooses the next dance: the length of its clip in seconds, 0 if it
+    /// dances by itself.
     fn choose_dance(&mut self) -> f32;
+    /// Dances by itself to this beat, unless a dance from a file is running;
+    /// `None`: it stops. Tell it in every frame.
+    fn set_dancing(&mut self, beat: Option<crate::dancing::Beat>) {
+        let _ = beat;
+    }
     /// Running gesture and its time in seconds, `""` = none.
     fn set_gesture(&mut self, gesture: &str, time: f32);
     /// Where its hands touch a friend during a gesture that greets, world space.

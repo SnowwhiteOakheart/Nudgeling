@@ -77,6 +77,83 @@ fn cinema(path: &Path, scenes: &mut [&mut Scene]) -> Result<(), Box<dyn std::err
 /// After so long all cards are shuffled and dealt (s).
 const CARDS_DEALT: f32 = 7.0;
 
+/// "strip_<what>@<step>,<from>,<count>": pictures of a movement side by side, every
+/// `step` seconds. `what`: a gesture, "walk", "idle", "music" (120 beats a minute),
+/// or a `.vrma` file to dance to.
+fn strip(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::error::Error>> {
+    use nudgeling_render::offscreen::Picture;
+    const COLUMNS: usize = 8;
+    let (what, how) = what.split_once('@').unwrap_or((what, "0.25"));
+    let mut how = how.split(',').filter_map(|n| n.parse::<f32>().ok());
+    let step = how.next().unwrap_or(0.25);
+    let from = how.next().unwrap_or(0.0);
+    let count = how.next().unwrap_or(16.0) as usize;
+    let name = Path::new(what)
+        .file_stem()
+        .map_or(what.to_owned(), |n| n.to_string_lossy().into_owned());
+    if what.ends_with(".vrma") {
+        s.tell(json!({"type": "dances", "files": [what], "offers_more": false}))?;
+    }
+    match what {
+        "idle" | "music" => {}
+        "walk" => s.tell(
+            json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 0.0,
+            "target": {"x": 200, "y": 1040}, "locomotion": "walk"}),
+        )?,
+        dance if dance.ends_with(".vrma") => {
+            s.tell(json!({"type": "play_gesture", "gesture": "dance"}))?;
+        }
+        gesture => s.tell(json!({"type": "play_gesture", "gesture": gesture}))?,
+    }
+    let mut time = 0.0;
+    let mut told = -10.0;
+    let mut play = |s: &mut Scene, until: f32| -> Result<(), Box<dyn std::error::Error>> {
+        while time < until - 0.001 {
+            // Told on the beat, every few seconds as the daemon does.
+            if what == "music" && time - told > 1.99 {
+                s.tell(json!({"type": "music", "beat": {"period_ms": 500, "next_ms": 500}}))?;
+                told = time;
+            }
+            let next = (until - time).min(1.0 / 60.0);
+            s.play(next);
+            time += next;
+        }
+        Ok(())
+    };
+    play(s, from)?;
+    let high = s.stage.height_px() * 1.35;
+    let (wide, high) = ((high * 0.85) as usize, high as usize);
+    let rows = count.div_ceil(COLUMNS);
+    let mut all = Picture {
+        width: (wide * COLUMNS) as u32,
+        height: (high * rows) as u32,
+        rgba: [96, 122, 140, 255].repeat(wide * COLUMNS * high * rows),
+    };
+    for i in 0..count {
+        play(s, from + step * i as f32)?;
+        let (picture, window) = (s.picture()?.over([96, 122, 140]), s.stage.window());
+        // The figure stays where it is in its cell.
+        let at = s.stage.anchor();
+        let left = at.x as i32 - window.x - wide as i32 / 2;
+        let top = at.y as i32 - window.y - high as i32 + 20;
+        for y in 0..high {
+            for x in 0..wide {
+                let (px, py) = (left + x as i32, top + y as i32);
+                let is_inside = (0..picture.width as i32).contains(&px)
+                    && (0..picture.height as i32).contains(&py);
+                if !is_inside {
+                    continue;
+                }
+                let cell = ((i / COLUMNS) * high + y) * wide * COLUMNS + (i % COLUMNS) * wide + x;
+                all.rgba[cell * 4..cell * 4 + 4]
+                    .copy_from_slice(&picture.pixel(px as u32, py as u32));
+            }
+        }
+    }
+    all.save(&folder.join(format!("strip_{name}.png")))?;
+    Ok(())
+}
+
 /// The message with a table, before or after somebody has done something.
 fn cards(part: &dyn Fn(&str) -> bool, is_before: bool) -> serde_json::Value {
     let french = |suit: &str, rank: &str| json!({"kind": "suited", "suit": suit, "rank": rank});
@@ -737,6 +814,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.play(0.5);
             }
             // A GLB file to wear, as from a content folder.
+            strips if strips.starts_with("strip_") => {
+                strip(&mut s, folder, &strips["strip_".len()..])?;
+                continue;
+            }
             thing if thing.ends_with(".glb") => {
                 let things = json!({"type": "things", "worn": "a", "items": [{"name": "a", "title": "a", "file": thing}]});
                 s.tell(things)?;

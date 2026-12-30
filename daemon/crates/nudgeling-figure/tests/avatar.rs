@@ -4,6 +4,7 @@ mod common;
 
 use common::avatars;
 use glam::Vec3;
+use nudgeling_figure::dancing;
 use nudgeling_figure::rig::{Aabb, BodyState, Grip, Rig};
 use nudgeling_figure::talking::{Beat, Stroke, Talk};
 use nudgeling_figure::{Avatar, Gesture, HumanBone as B, Joint};
@@ -646,15 +647,81 @@ fn learns_dances_from_files() {
         dance.join("ual_talk.vrma"),
     ];
     for (name, mut avatar) in avatars() {
-        assert!(avatar.choose_dance() == 0.0, "{name}: only the usual one");
+        assert!(avatar.choose_dance() == 0.0, "{name}: only its own");
         avatar.add_dances(&files);
-        let lengths = [(); 4].map(|()| avatar.choose_dance());
-        assert!(lengths.iter().all(|l| *l > 0.5), "{name}");
+        let lengths = [(); 40].map(|()| avatar.choose_dance());
+        let own = lengths.iter().filter(|l| **l == 0.0).count();
         assert!(
-            lengths[0] != lengths[1] && lengths[0] == lengths[2],
-            "{name}: takes turns, {lengths:?}"
+            (1..25).contains(&own),
+            "{name}: now and then its own, {own}"
         );
+        let repeats = |pair: &[f32]| pair[0] > 0.0 && pair[0] == pair[1];
+        assert!(!lengths.windows(2).any(repeats), "{name}: {lengths:?}");
+        while avatar.choose_dance() == 0.0 {}
         gesture(&mut avatar, Gesture::Dance, |a, _| assert!(finite(a)));
+        avatar.set_dancing(Some(dancing::Beat {
+            beats: 0.0,
+            per_second: 2.0,
+        }));
+        assert!(avatar.choose_dance() == 0.0, "{name}: to music its own");
+    }
+}
+
+/// Lowest part of each foot above where it rests, and where its ankle is.
+fn soles(avatar: &Avatar) -> [(f32, Vec3); 2] {
+    let rest = avatar.model().rest_globals();
+    let above = |bone: B| {
+        let node = avatar.model().bone(bone)?;
+        let root = avatar.pose().root;
+        let now = root.inverse().transform_point3(at(avatar, bone));
+        Some(now.y - rest[node].translation.y)
+    };
+    [(B::LeftFoot, B::LeftToes), (B::RightFoot, B::RightToes)].map(|(foot, toes)| {
+        let ankle = above(foot).expect("a foot");
+        let low = above(toes).map_or(ankle, |t| t.min(ankle));
+        (low, at(avatar, foot))
+    })
+}
+
+#[test]
+fn dances_with_a_foot_on_the_ground() {
+    let clip = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("assets/quaternius-ual/ual_dance.vrma");
+    for (name, mut avatar) in avatars() {
+        for own in [true, false] {
+            if !own {
+                avatar.add_dances(std::slice::from_ref(&clip));
+                while avatar.choose_dance() == 0.0 {}
+            }
+            let mut last = None;
+            let mut slides = Vec::new();
+            for i in 0..(14.0 / FRAME) as usize {
+                avatar.set_gesture("dance", i as f32 * FRAME);
+                avatar.update(FRAME);
+                assert!(finite(&avatar));
+                if i as f32 * FRAME < 1.0 {
+                    continue;
+                }
+                let feet = soles(&avatar);
+                let low = feet[0].0.min(feet[1].0) / avatar.height();
+                assert!((-0.02..0.03).contains(&low), "{name}, {own}: {low}");
+                if let Some(last) = last.replace(feet) {
+                    for (now, before) in feet.iter().zip::<[(f32, Vec3); 2]>(last) {
+                        let is_down = now.0.max(before.0) < 0.004 * avatar.height();
+                        if is_down {
+                            let way = (now.1 - before.1).with_y(0.0).length();
+                            slides.push(way / FRAME / avatar.height());
+                        }
+                    }
+                }
+            }
+            slides.sort_by(f32::total_cmp);
+            let usual = slides[slides.len() / 2];
+            assert!(
+                usual < 0.06,
+                "{name}, {own}: slides {usual} heights a second"
+            );
+        }
     }
 }
 

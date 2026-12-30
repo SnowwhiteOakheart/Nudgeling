@@ -1,19 +1,16 @@
 //! Moves to the music the computer plays. The daemon hears the beat, here the
-//! figure bounces, sways and claps to it while it has nothing else to do.
+//! figure is told to dance to it while it has nothing else to do; the steps are
+//! in `nudgeling_figure::dancing`.
 
-use std::f32::consts::{PI, TAU};
-
-use glam::{Vec3, vec3};
+use nudgeling_figure::Gesture;
+use nudgeling_figure::dancing::Beat;
 use nudgeling_protocol::MusicBeat;
 
 use crate::controller::Controller;
-use crate::geom::{lerp, move_toward, smoothstep};
-use crate::pastime::Body;
+use crate::geom::move_toward;
 
 /// Gets into it and out of it within this time (s).
 const BLEND_S: f32 = 0.8;
-/// Another move after this many beats.
-const MOVE_BEATS: f32 = 16.0;
 /// A new report shifts the beat by this share, unless it is far off.
 const FOLLOWS: f32 = 0.35;
 const FAR_OFF: f32 = 0.2;
@@ -28,8 +25,6 @@ pub struct Groove {
     beats: f32,
     since_told: f32,
     weight: f32,
-    /// It moves hands, knees or back right now.
-    is_moving: bool,
 }
 
 impl Groove {
@@ -68,71 +63,26 @@ impl Groove {
         if self.since_told > PATIENCE_S {
             self.period = None;
         }
-        let stands = c.is_free() && !c.is_walking();
-        let sits = c.seated_on().is_some() && c.is_at_rest();
-        let may = c.visible && !is_blocked && !c.is_gesturing() && !c.is_talking();
-        let dances = self.period.is_some() && may && (stands || sits);
-        let target = if dances { 1.0 } else { 0.0 };
-        self.weight = move_toward(self.weight, target, delta / BLEND_S);
         if let Some(period) = self.period {
             self.beats += delta / period;
         }
-        // Somebody else needs its body at once.
-        if self.weight <= 0.0 || !(stands || sits) || is_blocked || c.is_gesturing() {
+        // Told to dance it does so to the music, too.
+        let is_told = c.gesture() == Some(Gesture::Dance);
+        let stands = c.is_free() && !c.is_walking();
+        let sits = c.seated_on().is_some() && c.is_at_rest();
+        let is_idle = !is_blocked && !c.is_gesturing() && !c.is_talking();
+        let may = c.visible && (stands || sits) && (is_idle || is_told);
+        let beat = self.beat().filter(|_| may).map(|(beats, period)| Beat {
+            beats,
+            per_second: 1.0 / period,
+        });
+        let target = if beat.is_some() { 1.0 } else { 0.0 };
+        self.weight = move_toward(self.weight, target, delta / BLEND_S);
+        // Somebody else needs its body.
+        if is_blocked || (c.is_gesturing() && !is_told) {
             self.weight = 0.0;
-            self.stop(c, stands && !is_blocked);
-            return;
         }
-        self.is_moving = true;
-        let share = smoothstep(0.0, 1.0, self.weight);
-        // Lowest on the beat.
-        let down = 0.5 + 0.5 * (TAU * self.beats).cos();
-        let sway = (PI * self.beats).sin();
-        if sits {
-            c.rig_mut().set_effort(share * (0.05 + 0.13 * down), 0.0);
-            return;
-        }
-        c.rig_mut().set_crouch(share * 0.12 * down);
-        c.rig_mut().set_facing(share * 0.2 * sway);
-        let body = Body::of(c);
-        let (left, right) = hands((self.beats / MOVE_BEATS) as usize % 3, down, sway);
-        c.rig_mut()
-            .set_hand_targets(body.at(left), body.at(right), share);
-    }
-
-    fn stop(&mut self, c: &mut Controller, stands: bool) {
-        if !std::mem::take(&mut self.is_moving) {
-            return;
-        }
-        let at = c.rig().position();
-        let rig = c.rig_mut();
-        rig.set_hand_targets(at, at, 0.0);
-        rig.set_effort(0.0, 0.0);
-        if stands {
-            rig.set_crouch(0.0);
-            rig.set_facing(0.0);
-        }
-    }
-}
-
-/// Left and right hand, in body heights from between the eyes.
-fn hands(kind: usize, down: f32, sway: f32) -> (Vec3, Vec3) {
-    match kind {
-        // Swings its arms.
-        0 => (
-            vec3(0.17, -0.31 + 0.04 * down, 0.13 + 0.06 * sway),
-            vec3(-0.17, -0.31 + 0.04 * down, 0.13 - 0.06 * sway),
-        ),
-        // Claps on every beat.
-        1 => {
-            let apart = lerp(0.13, 0.022, down.powi(3));
-            (vec3(apart, -0.2, 0.19), vec3(-apart, -0.2, 0.19))
-        }
-        // Arms up, from side to side.
-        _ => (
-            vec3(0.19 + 0.06 * sway, 0.09 - 0.03 * down, 0.07),
-            vec3(-0.19 + 0.06 * sway, 0.09 - 0.03 * down, 0.07),
-        ),
+        c.rig_mut().set_dancing(beat);
     }
 }
 
@@ -140,7 +90,6 @@ fn hands(kind: usize, down: f32, sway: f32) -> (Vec3, Vec3) {
 mod tests {
     use super::*;
     use crate::test_rig::{DT, controller_and_rig, run};
-    use nudgeling_figure::Gesture;
 
     const BEAT: MusicBeat = MusicBeat {
         period_ms: 500,
@@ -148,7 +97,7 @@ mod tests {
     };
 
     #[test]
-    fn bounces_on_the_beat_until_the_music_ends() {
+    fn dances_on_the_beat_until_the_music_ends() {
         let (mut c, seen) = controller_and_rig();
         let mut groove = Groove::default();
         groove.set_beat(Some(BEAT));
@@ -159,15 +108,23 @@ mod tests {
             }
         };
         play(&mut groove, 2.25);
-        let low = seen.borrow().crouch;
-        play(&mut groove, 0.25);
-        assert!(low > 0.11 && seen.borrow().crouch < 0.02, "{low}");
-        assert!(seen.borrow().hands.2 > 0.9);
+        let beat = seen.borrow().dancing.expect("it dances");
+        assert!((beat.beats - 5.0).abs() < 0.05 && beat.per_second == 2.0);
         groove.set_beat(None);
         play(&mut groove, 1.0);
-        assert!(!groove.is_playing());
-        assert_eq!((seen.borrow().crouch, seen.borrow().facing), (0.0, 0.0));
-        assert_eq!(seen.borrow().hands.2, 0.0);
+        assert!(!groove.is_playing() && seen.borrow().dancing.is_none());
+    }
+
+    #[test]
+    fn dances_to_the_music_when_told_to() {
+        let (mut c, seen) = controller_and_rig();
+        let mut groove = Groove::default();
+        c.play(Gesture::Dance);
+        groove.update(DT, false, &mut c);
+        assert!(seen.borrow().dancing.is_none(), "without music as it likes");
+        groove.set_beat(Some(BEAT));
+        groove.update(DT, false, &mut c);
+        assert!(groove.is_playing() && seen.borrow().dancing.is_some());
     }
 
     #[test]
@@ -202,6 +159,6 @@ mod tests {
         assert!(groove.is_playing());
         c.play(Gesture::Wave);
         groove.update(DT, false, &mut c);
-        assert!(!groove.is_playing() && seen.borrow().hands.2 == 0.0);
+        assert!(!groove.is_playing() && seen.borrow().dancing.is_none());
     }
 }

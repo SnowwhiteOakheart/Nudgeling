@@ -6,6 +6,7 @@ use std::f32::consts::PI;
 use glam::{Affine3A, Mat3, Quat, Vec3};
 
 use crate::bones::HumanBone as B;
+use crate::dancing::Posed;
 use crate::doll_pose::{self, DollPose};
 use crate::ease::{smoothstep, wrap_angle};
 use crate::fingers::{self, Fingers};
@@ -91,6 +92,10 @@ pub(crate) struct Ik {
     pub(crate) lean: f32,
     /// About -1 (out) .. 1 (in).
     pub(crate) breath: f32,
+    /// Dances by itself: how, and how much of it.
+    pub(crate) dance: Option<(Posed, f32)>,
+    /// On a seat: hips and legs stay.
+    pub(crate) dances_seated: bool,
     pub(crate) gesture: Option<Gesture>,
     pub(crate) gesture_time: f32,
     /// Where it touches a friend it greets, world space.
@@ -132,6 +137,8 @@ impl Ik {
             crouch: 0.0,
             lean: 0.0,
             breath: 0.0,
+            dance: None,
+            dances_seated: false,
             gesture: None,
             gesture_time: 0.0,
             meeting: None,
@@ -164,6 +171,9 @@ impl Ik {
             doll_pose::apply(skeleton, doll, to_model, rest, self.doll_weight);
             self.rise_above_ground(skeleton);
             return (0.0, 0.0);
+        }
+        if let Some((posed, weight)) = &self.dance {
+            self.dance(skeleton, posed, *weight);
         }
         let t = self.gesture_time;
         let bend =
@@ -206,7 +216,11 @@ impl Ik {
         self.lift_shoulders(skeleton);
         let looks = self.look_weight
             * self.gesture.map_or(1.0, |g| g.gaze(t))
-            * (1.0 - self.lounge.averts());
+            * (1.0 - self.lounge.averts())
+            // Turned away it looks where it goes.
+            * self
+                .dance
+                .map_or(1.0, |(posed, _)| smoothstep(-0.4, 0.5, posed.turn.cos()));
         let target = to_model.transform_point3(self.look_target);
         let head_to = self
             .head_target
@@ -261,6 +275,157 @@ impl Ik {
             self.stand_on_ground(skeleton);
         }
         gaze
+    }
+
+    /// Hips and chest, then the legs to where the feet stand and the arms to
+    /// where the hands are.
+    fn dance(&self, skeleton: &mut Skeleton, posed: &Posed, weight: f32) {
+        let turn = |angles: Vec3| {
+            Quat::from_rotation_y(angles.y)
+                * Quat::from_axis_angle(ROLL, angles.z)
+                * Quat::from_axis_angle(PITCH, angles.x)
+        };
+        let Some(hips) = skeleton.bone(B::Hips) else {
+            return;
+        };
+        let feet = [false, true].map(|is_left| {
+            let foot = skeleton.bone(LEGS[usize::from(is_left)][2])?;
+            Some((foot, skeleton.at(foot), skeleton.turn(foot)))
+        });
+        let hips_turn = if self.dances_seated {
+            Vec3::ZERO
+        } else {
+            let at = skeleton.at(hips);
+            skeleton.move_to(hips, at + posed.hips * self.height * weight);
+            skeleton.rotate(hips, turn(posed.hips_turn * weight));
+            posed.hips_turn
+        };
+        let upper = [B::UpperChest, B::Chest]
+            .into_iter()
+            .find(|b| skeleton.bone(*b).is_some());
+        let twist = (posed.chest - hips_turn) * weight;
+        for (bone, share) in [(Some(B::Spine), 0.45), (upper, 0.55)] {
+            if let Some(node) = bone.and_then(|b| skeleton.bone(b)) {
+                skeleton.rotate(node, turn(twist * share));
+            }
+        }
+        // The head stays level and to the front.
+        if let Some(neck) = skeleton.bone(B::Neck) {
+            skeleton.rotate(neck, turn(posed.chest * weight * 0.8).inverse());
+        }
+        if !self.dances_seated {
+            self.dance_legs(skeleton, hips, feet, posed, weight);
+        }
+        for is_left in [false, true] {
+            self.dance_arm(skeleton, is_left, upper, posed, weight);
+        }
+    }
+
+    fn dance_legs(
+        &self,
+        skeleton: &mut Skeleton,
+        hips: NodeId,
+        feet: [Option<(NodeId, Vec3, Quat)>; 2],
+        posed: &Posed,
+        weight: f32,
+    ) {
+        /// Legs are never quite straight.
+        const STRAIGHT: f32 = 0.99;
+        let wanted = [false, true].map(|is_left| {
+            let side_of = usize::from(is_left);
+            let (node, at, was) = feet[side_of]?;
+            let foot = posed.feet[side_of];
+            let rest = skeleton.rest_at(node);
+            let toes = skeleton.bone(if is_left { B::LeftToes } else { B::RightToes });
+            let ball = toes.map_or(Vec3::new(0.0, -rest.y, 0.07 * self.height), |toes| {
+                skeleton.rest_at(toes) - rest
+            });
+            let around = Quat::from_rotation_y(foot.yaw) * Quat::from_axis_angle(PITCH, foot.heel);
+            // Heels up and turns happen on the ball.
+            let to = rest + foot.at * self.height + ball - around * ball;
+            Some((
+                at.lerp(to, weight),
+                was.slerp(around * skeleton.rest_turns[node], weight),
+                node,
+                toes,
+            ))
+        });
+        // Down until both legs reach.
+        let mut low: f32 = 0.0;
+        for is_left in [false, true] {
+            let side_of = usize::from(is_left);
+            let (Some((to, ..)), [Some(upper), Some(lower), Some(foot)]) =
+                (wanted[side_of], LEGS[side_of].map(|b| skeleton.bone(b)))
+            else {
+                continue;
+            };
+            let (from, knee) = (skeleton.at(upper), skeleton.at(lower));
+            let leg = from.distance(knee) + knee.distance(skeleton.at(foot));
+            let way = from - to;
+            let reach = leg * STRAIGHT;
+            let high = (reach * reach - way.with_y(0.0).length_squared()).max(0.0);
+            low = low.max(way.y - high.sqrt());
+        }
+        let at = skeleton.at(hips);
+        skeleton.move_to(hips, at - Vec3::Y * low);
+        for is_left in [false, true] {
+            let side_of = usize::from(is_left);
+            let Some((to, turn, node, toes)) = wanted[side_of] else {
+                continue;
+            };
+            let foot = posed.feet[side_of];
+            let ahead = Quat::from_rotation_y(foot.yaw * weight) * Vec3::Z;
+            let pole = ahead + Vec3::X * 0.12 * side(is_left);
+            solve_limb(skeleton, LEGS[side_of], to, 1.0, pole);
+            skeleton.set_turn(node, turn);
+            // The toes stay flat, unless the foot is in the air.
+            if let Some(toes) = toes {
+                let stands = 1.0 - smoothstep(0.02, 0.06, foot.at.y);
+                let across = ahead.cross(Vec3::NEG_Y).normalize_or(PITCH);
+                skeleton.rotate(
+                    toes,
+                    Quat::from_axis_angle(across, -foot.heel * weight * stands),
+                );
+            }
+        }
+    }
+
+    fn dance_arm(
+        &self,
+        skeleton: &mut Skeleton,
+        is_left: bool,
+        chest: Option<B>,
+        posed: &Posed,
+        weight: f32,
+    ) {
+        let arm = &posed.arms[usize::from(is_left)];
+        let bones = ARMS[usize::from(is_left)];
+        let shoulder = if is_left {
+            B::LeftShoulder
+        } else {
+            B::RightShoulder
+        };
+        // High hands take the shoulder along.
+        let lift = 0.28 * smoothstep(0.0, 0.9, arm.at.y) * weight;
+        skeleton.rotate_bone(shoulder, ROLL, lift * side(is_left));
+        let [Some(upper), Some(lower), Some(hand)] = bones.map(|b| skeleton.bone(b)) else {
+            return;
+        };
+        let frame = chest
+            .and_then(|b| skeleton.bone(b))
+            .map_or(Quat::IDENTITY, |node| {
+                skeleton.turn(node) * skeleton.rest_turns[node].inverse()
+            });
+        let (from, elbow) = (skeleton.at(upper), skeleton.at(lower));
+        let long = from.distance(elbow) + elbow.distance(skeleton.at(hand));
+        let own = |v: Vec3| frame * Vec3::new(v.x * side(is_left), v.y, v.z);
+        // The middle between the shoulders, seen from this one.
+        let inside = skeleton.rest_at(upper).x.abs() * arm.mid;
+        let to = from + own(arm.at * long - Vec3::X * inside);
+        solve_limb(skeleton, bones, to, weight, own(arm.elbow));
+        let fingers = own(arm.fingers).normalize_or(Vec3::Y);
+        aim_hand(skeleton, is_left, fingers, own(arm.palm), weight);
+        self.fingers.apply(skeleton, is_left, &arm.curls, weight);
     }
 
     /// Clips come from bodies with other proportions: lifts or lowers the hips so
@@ -326,7 +491,8 @@ impl Ik {
         let tilt = self.posture.head
             + self
                 .gesture
-                .map_or(Vec3::ZERO, |g| g.head_tilt(self.gesture_time));
+                .map_or(Vec3::ZERO, |g| g.head_tilt(self.gesture_time))
+            + (self.dance).map_or(Vec3::ZERO, |(posed, weight)| posed.head * weight);
         skeleton.rotate_bone(B::Head, Vec3::Y, tilt.y);
         skeleton.rotate_bone(B::Head, PITCH, tilt.x);
         skeleton.rotate_bone(B::Head, ROLL, tilt.z);
@@ -800,6 +966,22 @@ fn solve_leg(skeleton: &mut Skeleton, is_left: bool, target: Vec3, weight: f32) 
     };
     let before = skeleton.turn(foot);
     solve_limb(skeleton, bones, target, weight, KNEE_POLE);
+    skeleton.set_turn(foot, before);
+}
+
+/// The leg reaches there, bent the way it was, and the foot keeps its direction.
+pub(crate) fn bend_leg(skeleton: &mut Skeleton, is_left: bool, target: Vec3) {
+    let bones = LEGS[usize::from(is_left)];
+    let [Some(upper), Some(lower), Some(foot)] = bones.map(|b| skeleton.bone(b)) else {
+        return;
+    };
+    let before = skeleton.turn(foot);
+    let (from, knee, to) = (skeleton.at(upper), skeleton.at(lower), skeleton.at(foot));
+    let bent = knee - (from + to) * 0.5;
+    // A straight leg says little about where the knee goes.
+    let ahead = skeleton.turn(upper) * skeleton.rest_turns[upper].inverse() * Vec3::Z;
+    let pole = bent / from.distance(to).max(0.01) + ahead * 0.1;
+    solve_limb(skeleton, bones, target, 1.0, pole);
     skeleton.set_turn(foot, before);
 }
 

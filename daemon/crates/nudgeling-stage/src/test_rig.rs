@@ -35,6 +35,7 @@ pub struct Seen {
     pub blossom: String,
     pub accessory: String,
     pub dances: usize,
+    pub dancing: Option<nudgeling_figure::dancing::Beat>,
     pub wishes: std::collections::BTreeMap<String, bool>,
     pub talking: bool,
     pub tilt: f32,
@@ -144,6 +145,9 @@ impl Rig for TestRig {
     }
     fn choose_dance(&mut self) -> f32 {
         0.0
+    }
+    fn set_dancing(&mut self, beat: Option<nudgeling_figure::dancing::Beat>) {
+        self.seen.borrow_mut().dancing = beat;
     }
     fn set_gesture(&mut self, gesture: &str, _: f32) {
         self.seen.borrow_mut().gesture = gesture.to_owned();
