@@ -12,14 +12,14 @@ use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
     BoardResult, Card, CardAct, CardGame, CardHand, CardMove, CardPick, CardPlayer, CardSeat,
     CardTable, CardWish, CatchItem, DiaryPage, DropUse, FigureVoice, FirstItem, FirstPhoto, Food,
-    HandCard, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, OpenSheet, Paint,
-    SheetItem, SheetPart, SheetWish, SkillItem, StageToDaemon, TalkItem, TaskItem, Together,
-    UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    HandCard, Keepsake, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, NookNeed, NookPiece,
+    OnlineFigure, OpenSheet, Paint, SheetItem, SheetPart, SheetWish, SkillItem, StageToDaemon,
+    TalkItem, TaskItem, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, GarmentEntry, Hours,
-    InnerLife, Look, NotepadView, Page, Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent,
-    UiInput, Voice,
+    InnerLife, Look, Nook, NotepadView, Page, Question, Settings, SettingsChange, Shortcuts, Ui,
+    UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -117,6 +117,9 @@ fn input() -> UiInput {
                 id: "2026-02-01".into(),
                 day: "1.2.2026".into(),
                 text: "Es gab Kuchen.".into(),
+                looks_back: false,
+                photos: Vec::new(),
+                doodles: Vec::new(),
             }],
             skills: vec![SkillItem {
                 name: "Angeln".into(),
@@ -149,6 +152,32 @@ fn input() -> UiInput {
                     photo: None,
                 },
             ],
+        },
+        nook: Nook {
+            pieces: vec![
+                piece(Keepsake::Plant, "eine Topfpflanze", true, &[]),
+                piece(
+                    Keepsake::Chest,
+                    "eine Schatztruhe",
+                    true,
+                    &[("eine Münze", 1, 1)],
+                ),
+                piece(
+                    Keepsake::Rug,
+                    "ein Knopfteppich",
+                    false,
+                    &[("ein Knopf", 3, 1)],
+                ),
+                piece(
+                    Keepsake::Crystal,
+                    "eine Kristalllampe",
+                    false,
+                    &[("", 1, 0)],
+                ),
+            ],
+            spots: vec![None, Some(Keepsake::Plant), None, None, None],
+            has_place: true,
+            is_settled: true,
         },
         memories: vec![
             MemoryItem {
@@ -186,6 +215,22 @@ fn input() -> UiInput {
         offers_dances: true,
         version: "0.1.0".into(),
         ..UiInput::default()
+    }
+}
+
+fn piece(what: Keepsake, name: &str, is_there: bool, needs: &[(&str, u32, u32)]) -> NookPiece {
+    NookPiece {
+        what,
+        name: name.into(),
+        is_there,
+        needs: needs
+            .iter()
+            .map(|(name, count, has)| NookNeed {
+                name: (*name).into(),
+                count: *count,
+                has: *has,
+            })
+            .collect(),
     }
 }
 
@@ -301,6 +346,13 @@ fn switch(h: &mut Harness<'static, State>, label: &str) {
 
 fn events(h: &mut Harness<'static, State>) -> Vec<UiEvent> {
     std::mem::take(&mut h.state_mut().events)
+}
+
+/// The book tells all the time which page is open.
+fn without_reading(h: &mut Harness<'static, State>) -> Vec<UiEvent> {
+    let mut all = events(h);
+    all.retain(|event| !matches!(event, UiEvent::DiaryRead(_)));
+    all
 }
 
 fn changed(change: SettingsChange) -> UiEvent {
@@ -1294,15 +1346,87 @@ fn the_menu_language_changes_at_once() {
 #[test]
 fn the_diary_is_in_the_album_and_pages_can_go() {
     let mut h = open(input(), Page::Album);
-    h.get_by_label_contains("Alle Seiten").click();
+    h.get_by_label_contains("Tagebuch aufschlagen").click();
     h.run_ok();
-    click(&mut h, "Seite entfernen: 1.2.2026");
-    assert_eq!(events(&mut h), []);
-    click(&mut h, "Vergessen?");
+    assert_eq!(without_reading(&mut h), []);
+    press(&mut h, "Seite entfernen: 1.2.2026");
+    assert_eq!(without_reading(&mut h), []);
+    press(&mut h, "Vergessen?");
     assert_eq!(
-        events(&mut h),
+        without_reading(&mut h),
         [UiEvent::DiaryPageRemoved("2026-02-01".into())]
     );
+}
+
+#[test]
+fn the_place_is_furnished_piece_by_piece() {
+    let mut h = open(input(), Page::Album);
+    h.get_by_label_contains("Eigener Platz").click();
+    h.run_ok();
+    let mut arrange = |name: &str| {
+        click(&mut h, name);
+        events(&mut h)
+    };
+    let put = |spot, piece| [UiEvent::NookArranged { spot, piece }];
+    // The plant stands elsewhere already, so only the chest is left.
+    let chest = Some(Keepsake::Chest);
+    assert_eq!(arrange("Ganz rechts: Nächstes Stück"), put(3, chest));
+    assert_eq!(arrange("Links: Nächstes Stück"), put(1, chest));
+    assert_eq!(arrange("Links: Vorheriges Stück"), put(1, None));
+    assert_eq!(arrange("Hier einrichten"), [UiEvent::NookSettled(true)]);
+    assert_eq!(arrange("Dorthin gehen"), [UiEvent::NookVisited]);
+    assert_eq!(
+        arrange("Selbst aussuchen lassen"),
+        [UiEvent::NookSettled(false)]
+    );
+    h.get_by_label("ein Knopfteppich: ein Knopf 1/3");
+    h.get_by_label("eine Kristalllampe: noch nicht gefunden");
+    assert!(h.query_by_label("Auf dem Boden: Nächstes Stück").is_none());
+}
+
+#[test]
+fn the_diary_is_a_book_to_leaf_through() {
+    let mut input = input();
+    input.voice = Some(Voice {
+        state: VoiceState::Ready,
+        ..input.voice.unwrap_or_else(|| panic!("a voice"))
+    });
+    let page = |id: &str, text: &str, looks_back| DiaryPage {
+        id: id.into(),
+        day: id.into(),
+        text: text.into(),
+        looks_back,
+        photos: Vec::new(),
+        doodles: nudgeling_protocol::Doodle::ALL.to_vec(),
+    };
+    input.album.pages = vec![
+        page("2026-02", "Ein schöner Monat.", true),
+        page("2026-02-02", "Viel zu erzählen. ".repeat(90).trim(), false),
+        page("2026-02-01", "Es gab Kuchen.", false),
+    ];
+    let mut h = open(input, Page::Diary);
+    h.run_ok();
+    h.get_by_label("2026-02: Ein schöner Monat.");
+    assert!(h.query_by_label_contains("Seite entfernen").is_none());
+    h.key_press(egui::Key::ArrowLeft);
+    h.run_ok();
+    h.get_by_label_contains("2026-02-02: Viel zu erzählen.");
+    click(&mut h, "Zurückblättern");
+    h.get_by_label("2026-02-01: Es gab Kuchen.");
+    h.run_ok();
+    click(&mut h, "Zurückblättern");
+    h.get_by_label("2026-02-01: Es gab Kuchen.");
+    let read: Vec<UiEvent> = events(&mut h);
+    let opened = |page: &str| UiEvent::DiaryRead(Some(page.into()));
+    assert!(read.contains(&opened("2026-02-01")), "{read:?}");
+    click(&mut h, "Vorlesen");
+    assert_eq!(
+        without_reading(&mut h),
+        [UiEvent::DiaryReadAloud("2026-02-01".into())]
+    );
+    h.key_press(egui::Key::ArrowRight);
+    h.run_ok();
+    h.get_by_label_contains("2026-02-02: Viel zu erzählen.");
 }
 
 #[test]

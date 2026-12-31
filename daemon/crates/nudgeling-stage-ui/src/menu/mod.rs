@@ -5,10 +5,12 @@
 mod about;
 mod album;
 mod bond;
+mod book;
 mod day;
 mod games;
 pub use games::{BoardScene, Pieces};
 mod inspector;
+mod nook;
 mod notepad;
 mod pages;
 mod photos;
@@ -60,6 +62,8 @@ const PAGE_HEIGHT: f32 = 400.0;
 const FORGOTTEN_S: f64 = 45.0;
 /// The notepad stays longer: writing needs time to think.
 const NOTEPAD_FORGOTTEN_S: f64 = 900.0;
+/// So does the diary, while the user reads.
+const DIARY_FORGOTTEN_S: f64 = 300.0;
 /// Hours are sent once the user pauses this long (s).
 const PAUSE_S: f64 = 0.35;
 /// A button that asks back waits this long for the second click (s).
@@ -92,6 +96,8 @@ pub enum Page {
     Four,
     Album,
     Diary,
+    /// Its own place and what stands there.
+    Nook,
     Reminders,
     Appointments,
     Tasks,
@@ -102,7 +108,7 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Figure,
         Self::Behaviour,
         Self::Daily,
@@ -123,6 +129,7 @@ impl Page {
         Self::Four,
         Self::Album,
         Self::Diary,
+        Self::Nook,
         Self::Reminders,
         Self::Appointments,
         Self::Tasks,
@@ -187,7 +194,7 @@ impl Page {
             Self::Weather => Self::Daily,
             Self::Speakers | Self::Microphones => Self::Voice,
             Self::About => Self::System,
-            Self::Diary => Self::Album,
+            Self::Diary | Self::Nook => Self::Album,
             _ => return None,
         })
     }
@@ -212,6 +219,7 @@ impl Page {
             Self::Four => T::FourInARow.get(language),
             Self::Album => T::Album.get(language),
             Self::Diary => T::Diary.get(language),
+            Self::Nook => T::Nook.get(language),
             Self::Reminders => T::Reminders.get(language),
             Self::Appointments => T::Appointments.get(language),
             Self::Tasks => T::Tasks.get(language),
@@ -344,6 +352,7 @@ pub(crate) struct Menu {
     town: String,
     about: about::About,
     photos: photos::Photos,
+    book: book::Book,
     /// What is typed as the name of the figure, and what it was filled with:
     /// file and name.
     figure_name: String,
@@ -382,6 +391,7 @@ impl Menu {
             town: String::new(),
             about: about::About::default(),
             photos: photos::Photos::default(),
+            book: book::Book::default(),
             figure_name: String::new(),
             name_filled: None,
             shaping: shaping::Shaping::default(),
@@ -488,8 +498,11 @@ impl Menu {
         if page == Page::About {
             self.about.starts();
         }
-        if page != Page::Album {
+        if !matches!(page, Page::Album | Page::Diary) {
             self.photos.drop_all();
+        }
+        if page == Page::Diary && self.page != page {
+            self.book.starts();
         }
         self.sure = None;
         self.pad.has_keys = false;
@@ -586,6 +599,7 @@ impl Menu {
         let idle = now - *self.used.get_or_insert(now);
         let patience = match self.page {
             Page::Notepad => NOTEPAD_FORGOTTEN_S,
+            Page::Diary => DIARY_FORGOTTEN_S,
             _ => FORGOTTEN_S,
         };
         if idle >= patience {
@@ -612,6 +626,10 @@ impl Menu {
             .show(ctx, |ui| {
                 // The area remembers its size; a longer page may grow.
                 ui.set_max_height(input.screen.height());
+                if self.page == Page::Diary {
+                    self.book(ui, &view, events);
+                    return;
+                }
                 egui::Frame::new()
                     .fill(BACK)
                     .stroke(Stroke::new(1.0, EDGE))
@@ -739,7 +757,9 @@ impl Menu {
                 Page::Timer => self.timer(ui, view, events),
                 Page::Four => {}
                 Page::Album => self.album(ui, view, events),
-                Page::Diary => self.diary(ui, view, events),
+                // It is a book instead of a panel.
+                Page::Diary => {}
+                Page::Nook => nook::show(ui, view, events),
                 Page::Reminders => self.reminders(ui, view, events),
                 Page::Appointments => self.appointments(ui, view, events),
                 Page::Tasks => self.tasks(ui, view, events),

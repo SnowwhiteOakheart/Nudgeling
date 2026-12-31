@@ -6,9 +6,9 @@ use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardMoment,
     BoardResult, CardPick, CardTable, CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse,
-    FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars,
-    OnlineFigure, OpenSheet, QuietHours, SheetItem, SkillItem, StageToDaemon, TalkItem, TaskItem,
-    Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    FigureVoice, FirstItem, Food, Keepsake, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel,
+    NeedBars, NookPiece, OnlineFigure, OpenSheet, QuietHours, SheetItem, SkillItem, StageToDaemon,
+    TalkItem, TaskItem, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use crate::menu::Page;
@@ -126,6 +126,8 @@ settings!(
     keepsakes: bool,
     /// It finds small things while the user works.
     finds: bool,
+    /// Every day something small and new.
+    daily: bool,
     /// Watches the user play.
     watches_games: bool,
     /// Talks about the game.
@@ -194,6 +196,7 @@ impl Default for Settings {
             comic_effects: true,
             keepsakes: true,
             finds: true,
+            daily: true,
             watches_games: false,
             comments_games: false,
             notices_computer: false,
@@ -250,6 +253,19 @@ pub struct Album {
     pub firsts: Vec<FirstItem>,
     /// Its diary, newest first.
     pub pages: Vec<DiaryPage>,
+}
+
+/// Its own place, which the two furnish.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Nook {
+    /// All pieces there are.
+    pub pieces: Vec<NookPiece>,
+    /// What stands where, from left to right and the last one on the floor.
+    pub spots: Vec<Option<Keepsake>>,
+    /// It has a place.
+    pub has_place: bool,
+    /// The user chose where that is.
+    pub is_settled: bool,
 }
 
 /// How close the two are (`bond`).
@@ -567,6 +583,8 @@ pub struct UiInput {
     pub is_behind: bool,
     /// Last `album`.
     pub album: Album,
+    /// What stands at its own place.
+    pub nook: Nook,
     /// The alarms that are set.
     pub alarms: Vec<AlarmItem>,
     /// Appointments and what it does around the day.
@@ -623,6 +641,7 @@ impl Default for UiInput {
             body,
             area,
             screen: area,
+            nook: Nook::default(),
             menu_at: None,
             face: None,
             connected: false,
@@ -694,6 +713,21 @@ pub enum UiEvent {
     CharacterReset,
     /// Removes this page of the diary.
     DiaryPageRemoved(String),
+    /// Reads this page of the diary, `None`: opened the book.
+    DiaryRead(Option<String>),
+    /// The figure is to read this page of the diary aloud.
+    DiaryReadAloud(String),
+    /// Put a piece into this spot of its own place, or nothing.
+    NookArranged {
+        /// From left to right, the last one is the floor.
+        spot: u8,
+        /// `None`: it is to be free.
+        piece: Option<Keepsake>,
+    },
+    /// The place is where the figure stands, or where it likes to be.
+    NookSettled(bool),
+    /// The figure is to go there.
+    NookVisited,
     /// Removes this picture from the album.
     PhotoRemoved(String),
     /// Chose a model.
@@ -934,6 +968,7 @@ mod tests {
             comic_effects: false,
             keepsakes: true,
             finds: true,
+            daily: true,
             watches_games: true,
             comments_games: false,
             notices_computer: false,

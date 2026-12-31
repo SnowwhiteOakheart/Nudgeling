@@ -50,6 +50,9 @@ day_ahead|was steht heute an|was steht heute alles an|was liegt heute an|wie sie
 day_back|wie war unser tag|was war heute alles|was haben wir heute gemacht|gib mir einen tagesrückblick|tagesrückblick|fass den tag zusammen|was habe ich heute geschafft
 day_done|ich mache feierabend|feierabend für heute|schluss für heute|ich mache schluss für heute|lass uns den tag abschließen|was mache ich morgen zuerst
 finds|was hast du gefunden|zeig mir deine fundstücke|was hast du schon alles gefunden|hast du etwas gefunden
+diary|zeig mir dein tagebuch|schlag dein tagebuch auf|darf ich dein tagebuch lesen|öffne das tagebuch
+diary_aloud|lies mir aus deinem tagebuch vor|lies dein tagebuch vor|was steht in deinem tagebuch
+nook|zeig mir deine sachen an deinem platz|ich will deinen platz einrichten|lass uns deinen platz einrichten|wie sieht dein platz aus
 meeting_over|das meeting ist vorbei|die besprechung ist zu ende|das meeting ist zu ende|du darfst wieder reden|beende den besprechungsmodus|das meeting ist aus
 stay_here|bleib auf diesem monitor|bleib auf diesem bildschirm|wechsle nicht mehr den monitor|geh nicht auf den anderen monitor|beweg dich nur auf diesem bildschirm|bewege dich nur auf dem jetzigen bildschirm|du sollst nur auf diesem bildschirm bleiben|bleib nur auf dem aktuellen bildschirm|bleib auf dem bildschirm
 stay_free|du darfst wieder auf andere monitore|du darfst den monitor wieder wechseln|du musst nicht mehr auf diesem monitor bleiben|du darfst wieder überall hin|du darfst dich wieder überall bewegen|du kannst wieder überall hingehen|beweg dich wieder auf allen bildschirmen|du darfst wieder auf alle bildschirme

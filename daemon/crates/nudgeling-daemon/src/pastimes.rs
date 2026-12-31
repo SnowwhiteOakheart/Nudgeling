@@ -16,6 +16,7 @@ use crate::doing::{Doing, Occupation};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::perch::{PerchError, Percher};
+use crate::photos;
 
 /// It gives up on a window it does not reach within this time.
 const WAY_TO_THE_SEAT: Duration = Duration::from_secs(40);
@@ -365,15 +366,22 @@ impl Pastimes {
                 .album
                 .day(First::Caught)
                 .is_none();
-        let is_new = self.lock().as_mut().is_some_and(|current| {
-            !std::mem::replace(&mut current.is_photographed, true) && is_first
-        });
-        if is_new {
-            self.hub.send(DaemonToStage::TakePhoto {
-                id: First::Caught.id().to_owned(),
-                after_ms: 0,
-            });
+        let is_new = self
+            .lock()
+            .as_mut()
+            .is_some_and(|current| !std::mem::replace(&mut current.is_photographed, true));
+        if !is_new || activity != Activity::Fish {
+            return;
         }
+        let now = Now::at(&jiff::ZonedDateTime::now());
+        let id = if is_first {
+            First::Caught.id().to_owned()
+        } else if life::lock(&self.companion).deserves_picture(now, First::Caught) {
+            photos::id_of_day(now.day, First::Caught)
+        } else {
+            return;
+        };
+        self.hub.send(DaemonToStage::TakePhoto { id, after_ms: 0 });
     }
 
     /// Goes on; call about once a second. Returns what it says when it is done.

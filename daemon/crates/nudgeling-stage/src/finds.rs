@@ -55,7 +55,7 @@ pub fn props(find: Option<Find>, c: &Controller) -> Vec<Prop> {
 }
 
 /// One of them, in body heights; it lies at 0 and faces the user.
-fn draw(find: Find, p: &mut Parts<'_>, time: f32) {
+pub(crate) fn draw(find: Find, p: &mut Parts<'_>, time: f32) {
     match find {
         Find::Button => button(p),
         Find::Acorn => acorn(p),

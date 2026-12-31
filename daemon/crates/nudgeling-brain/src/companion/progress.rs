@@ -385,7 +385,7 @@ impl Album {
     }
 
     /// `true` if it is new.
-    pub(super) fn note(&mut self, first: First, day: Date) -> bool {
+    pub fn note(&mut self, first: First, day: Date) -> bool {
         let mut is_new = false;
         self.0.entry(first).or_insert_with(|| {
             is_new = true;

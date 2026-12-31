@@ -611,10 +611,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             // At its favourite place: from milestones, and with gifts.
-            "keepsakes" | "gifts" => {
-                let items = if name == "gifts" { ["lantern", "shell", "cushion"] } else { ["cushion", "plant", "cup"] };
+            "keepsakes" | "gifts" | "nook_a" | "nook_b" => {
+                let items = match name.as_str() {
+                    "gifts" => json!(["cup", "lantern", "shell", "cushion", null]),
+                    "nook_a" => json!(["oak", "dreamcatcher", "terrarium", "marbles", "rug"]),
+                    "nook_b" => json!(["picture", "chest", "crystal", "starlight", "rug"]),
+                    _ => json!([null, "cushion", "plant", "cup", null]),
+                };
                 s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
-                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 100,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": if name.starts_with("nook") { 200 } else { 100 },
                     "barge_in": false, "needs_name": false}))?;
                 let at = s.stage.window().x as f32 + s.stage.ui().figure.center().x;
                 s.tell(json!({"type": "keepsakes", "items": items, "spot": {"x": at as i32, "y": 0}}))?;

@@ -28,6 +28,8 @@ const KEY: &str = "notepad";
 /// Longest text of a sheet.
 pub const MOST_CHARS: usize = 20_000;
 const MOST_SHEETS: usize = 40;
+/// The first one has the number 1.
+const NO_SHEET: u32 = 0;
 const TITLE_CHARS: usize = 40;
 /// So many texts are remembered, to know what an edit began with.
 const MOST_REVISIONS: usize = 64;
@@ -483,21 +485,36 @@ impl Notepad {
     /// and how long it counts. `None`: there is nothing on it, or it reads.
     #[must_use]
     pub fn read(&self, id: u32, part: Option<SheetPart>) -> Option<Reading> {
-        let (pieces, stop) = {
+        let pieces = {
             let mut state = self.lock();
-            if state.reading.is_some() {
-                return None;
-            }
             let text = &state.sheet(id)?.text;
             let part = part.and_then(|part| bytes(text, part));
-            let pieces = aloud::pieces(&text[part.unwrap_or(0..text.len())]);
-            if pieces.is_empty() {
+            aloud::pieces(&text[part.unwrap_or(0..text.len())])
+        };
+        self.reads(id, pieces)
+    }
+
+    /// The same for a text that is on no sheet.
+    #[must_use]
+    pub fn read_text(&self, text: &str) -> Option<Reading> {
+        self.reads(NO_SHEET, aloud::pieces(text))
+    }
+
+    /// Whether the figure is reading aloud.
+    #[must_use]
+    pub fn is_reading(&self) -> bool {
+        self.lock().reading.is_some()
+    }
+
+    fn reads(&self, id: u32, pieces: Vec<String>) -> Option<Reading> {
+        let stop = CancellationToken::new();
+        {
+            let mut state = self.lock();
+            if state.reading.is_some() || pieces.is_empty() {
                 return None;
             }
-            let stop = CancellationToken::new();
             state.reading = Some((id, stop.clone()));
-            (pieces, stop)
-        };
+        }
         self.send();
         Some(Reading {
             pieces,

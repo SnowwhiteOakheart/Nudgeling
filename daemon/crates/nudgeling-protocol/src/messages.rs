@@ -344,11 +344,19 @@ pub enum DaemonToStage {
 
     /// What stands at its favourite place; sent on every change.
     Keepsakes {
-        /// A few at most, the most important first.
-        items: Vec<Keepsake>,
+        /// From left to right, the last one lies on the floor; `None`: free.
+        items: Vec<Option<Keepsake>>,
         /// The middle of the place on the floor, desktop pixels; `None` as long
         /// as it has none.
         spot: Option<ScreenPoint>,
+    },
+
+    /// Its own place, for the page of the menu; sent on every change.
+    Nook {
+        /// All pieces there are.
+        pieces: Vec<NookPiece>,
+        /// The user chose where it is.
+        is_settled: bool,
     },
 
     /// The user's switches: some concern the stage, all are shown in its menu.
@@ -443,6 +451,10 @@ pub enum DaemonToStage {
         /// It finds small things while the user works, and shows them.
         #[serde(default = "yes")]
         finds: bool,
+        /// Every day something small and new: a question or an early find, and
+        /// a look back at the end of a month.
+        #[serde(default = "yes")]
+        daily: bool,
         /// It watches the user play a game.
         #[serde(default)]
         watches_games: bool,
@@ -524,6 +536,12 @@ pub enum DaemonToStage {
 
     /// Show the notepad, because the user asked for it or put something there.
     ShowNotepad,
+
+    /// Open this page of the menu, because the user asked for it.
+    ShowMenu {
+        /// Which one.
+        page: MenuPage,
+    },
 
     /// The user dropped this onto the figure: ask what to do with it. Answered
     /// with [`StageToDaemon::UseDrop`].
@@ -1173,6 +1191,70 @@ pub struct DiaryPage {
     pub day: String,
     /// What it wrote.
     pub text: String,
+    /// It looks back on a whole month and is not a page of one day: it goes
+    /// with those pages and cannot be removed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looks_back: bool,
+    /// Pictures of that time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub photos: Vec<DiaryPhoto>,
+    /// What it drew beside the words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doodles: Vec<Doodle>,
+}
+
+/// A picture stuck into the diary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiaryPhoto {
+    /// For [`StageToDaemon::RemovePhoto`].
+    pub id: String,
+    /// The PNG on this computer.
+    pub path: String,
+    /// What it wrote below, in the language of the menu.
+    pub caption: String,
+}
+
+/// A small drawing in the diary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(missing_docs)]
+pub enum Doodle {
+    Heart,
+    Speech,
+    Cake,
+    Ball,
+    Game,
+    Eyes,
+    Cup,
+    Fish,
+    Note,
+    Star,
+    Rope,
+    Clock,
+    Tick,
+    House,
+    Bow,
+}
+
+impl Doodle {
+    /// All of them.
+    pub const ALL: [Self; 15] = [
+        Self::Heart,
+        Self::Speech,
+        Self::Cake,
+        Self::Ball,
+        Self::Game,
+        Self::Eyes,
+        Self::Cup,
+        Self::Fish,
+        Self::Note,
+        Self::Star,
+        Self::Rope,
+        Self::Clock,
+        Self::Tick,
+        Self::House,
+        Self::Bow,
+    ];
 }
 
 /// Something that happens for the first time once.
@@ -1597,6 +1679,16 @@ impl BeatKind {
     ];
 }
 
+/// A page of the menu the user can ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MenuPage {
+    /// The diary, as an open book.
+    Diary,
+    /// What stands at the favourite place of the figure.
+    Nook,
+}
+
 /// How it holds itself until it is told otherwise, beside its mood.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1628,6 +1720,30 @@ impl Posture {
     ];
 }
 
+/// A piece for its own place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NookPiece {
+    /// Which one.
+    pub what: Keepsake,
+    /// In the language of the menu.
+    pub name: String,
+    /// It has it.
+    pub is_there: bool,
+    /// The finds it is made of; empty if it comes in another way.
+    pub needs: Vec<NookNeed>,
+}
+
+/// Finds for a [`NookPiece`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NookNeed {
+    /// In the language of the menu; empty if it never found one.
+    pub name: String,
+    /// So many of them are needed.
+    pub count: u32,
+    /// So many it has, `count` at most.
+    pub has: u32,
+}
+
 /// Something small it keeps at its favourite place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1642,6 +1758,44 @@ pub enum Keepsake {
     Shell,
     /// It glows.
     Lantern,
+    /// Lies on the floor; made of buttons, as all that follow are of finds.
+    Rug,
+    /// A small oak, grown from acorns.
+    Oak,
+    /// With feathers.
+    Dreamcatcher,
+    /// Moss, a stone and a snail's shell under glass.
+    Terrarium,
+    /// Marbles in a jar.
+    Marbles,
+    /// A leaf and a clover in a frame.
+    Picture,
+    /// With coins.
+    Chest,
+    /// A lamp of crystal.
+    Crystal,
+    /// A star that shines.
+    Starlight,
+}
+
+impl Keepsake {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 14] = [
+        Self::Cushion,
+        Self::Plant,
+        Self::Cup,
+        Self::Shell,
+        Self::Lantern,
+        Self::Rug,
+        Self::Oak,
+        Self::Dreamcatcher,
+        Self::Terrarium,
+        Self::Marbles,
+        Self::Picture,
+        Self::Chest,
+        Self::Crystal,
+        Self::Starlight,
+    ];
 }
 
 /// Something small it finds while the user works, the precious ones last.
@@ -2352,6 +2506,9 @@ pub enum StageToDaemon {
         finds: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        daily: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         watches_games: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2763,6 +2920,36 @@ pub enum StageToDaemon {
         /// [`DiaryPage::id`].
         id: String,
     },
+
+    /// The user reads in the diary, and the figure may say something to it.
+    ReadDiary {
+        /// [`DiaryPage::id`] of the open page; missing: the book was opened.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+    },
+
+    /// The figure reads this page of the diary aloud.
+    ReadDiaryAloud {
+        /// [`DiaryPage::id`].
+        id: String,
+    },
+
+    /// The user puts something into a spot of its own place.
+    ArrangeNook {
+        /// From left to right, the last one is the floor.
+        spot: u8,
+        /// `None`: nothing stands there.
+        piece: Option<Keepsake>,
+    },
+
+    /// The user chooses where its own place is.
+    SettleNook {
+        /// Where it stands now, otherwise where it likes to be.
+        here: bool,
+    },
+
+    /// The figure walks to its own place.
+    VisitNook,
 
     /// The user takes the character of the figure back to its origin.
     ResetCharacter,

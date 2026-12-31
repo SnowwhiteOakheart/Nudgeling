@@ -23,6 +23,7 @@ pub mod emotes;
 pub mod figures;
 pub mod finds;
 pub mod foley;
+mod furniture;
 pub mod geom;
 pub mod glass;
 pub mod groove;

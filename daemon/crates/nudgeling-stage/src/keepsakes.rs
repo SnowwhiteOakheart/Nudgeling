@@ -9,12 +9,14 @@ use nudgeling_figure::rig::{Prop, PropMesh, PropShape};
 use nudgeling_protocol::{Keepsake, ScreenPoint};
 
 use crate::controller::Controller;
+use crate::furniture;
 use crate::geom::{from_point, move_toward, smoothstep};
 use crate::pastime::COVER;
 use crate::weather_props::{mesh_at, quad, tube};
 
-/// Where they stand beside the middle of the place, in body heights.
-const PLACES: [f32; 3] = [-0.37, 0.36, 0.58];
+/// Where they stand beside the middle of the place, in body heights; the last
+/// one lies on the floor below the figure.
+const PLACES: [f32; 5] = [-0.6, -0.37, 0.36, 0.58, 0.0];
 /// Behind the figure, so that it can walk past them.
 const BEHIND: f32 = -0.14;
 /// Half as wide and as high as the largest of them.
@@ -40,7 +42,8 @@ const GLOW: [f32; 4] = [1.0, 0.83, 0.42, 1.0];
 pub struct Keepsakes {
     flame_time: f32,
     is_on: bool,
-    items: Vec<Keepsake>,
+    /// One for each of [`PLACES`].
+    items: [Option<Keepsake>; PLACES.len()],
     /// Desktop pixels; the height is that of the floor there.
     spot: Option<Vec2>,
     /// How much of each there is, `0.0..=1.0`.
@@ -53,8 +56,8 @@ impl Keepsakes {
         self.is_on = on;
     }
 
-    pub fn set(&mut self, items: Vec<Keepsake>, spot: Option<ScreenPoint>) {
-        self.items = items;
+    pub fn set(&mut self, items: &[Option<Keepsake>], spot: Option<ScreenPoint>) {
+        self.items = std::array::from_fn(|i| items.get(i).copied().flatten());
         self.spot = spot.map(from_point);
     }
 
@@ -85,7 +88,7 @@ impl Keepsakes {
                 let x = spot.x + PLACES[i] * height;
                 x - ROOM.x * height > window.min.x && x + ROOM.x * height < window.max.x
             });
-            let wanted = is_there && fits && i < self.items.len();
+            let wanted = is_there && fits && self.items[i].is_some();
             let wanted = if wanted { 1.0 } else { 0.0 };
             let before = *shown;
             *shown = move_toward(before, wanted, delta / COMES_S);
@@ -101,9 +104,9 @@ impl Keepsakes {
         let height = c.rig().height();
         let mut all = Vec::new();
         for ((item, shown), x) in self.items.iter().zip(self.shown).zip(PLACES) {
-            if shown <= 0.0 {
+            let Some(item) = item.filter(|_| shown > 0.0) else {
                 continue;
-            }
+            };
             let floor = c.space.screen_to_world(spot, 0.0);
             let at = floor + vec3(x, 0.0, BEHIND) * height;
             let size = Vec3::splat(height * smoothstep(0.0, 1.0, shown).max(0.01));
@@ -119,6 +122,7 @@ impl Keepsakes {
                 Keepsake::Cup => cup(&mut thing),
                 Keepsake::Shell => shell(&mut thing),
                 Keepsake::Lantern => lantern(&mut thing, self.flame_time),
+                made => furniture::draw(made, &mut thing, self.flame_time),
             }
         }
         all
@@ -157,7 +161,7 @@ impl Parts<'_> {
     }
 
     /// Something round: `wide` and `high`, its middle at `y`.
-    fn round(&mut self, shape: PropShape, wide: f32, high: f32, y: f32, color: [f32; 4]) {
+    pub fn round(&mut self, shape: PropShape, wide: f32, high: f32, y: f32, color: [f32; 4]) {
         let size = vec3(wide, high, wide);
         self.turned(shape, size, Quat::IDENTITY, Vec3::Y * y, color);
     }
@@ -452,8 +456,8 @@ mod tests {
     fn stand_where_it_likes_to_be() {
         let mut c = controller();
         let mut k = Keepsakes::default();
-        let all = vec![Keepsake::Cushion, Keepsake::Shell, Keepsake::Lantern];
-        k.set(all, Some(to_point(c.anchor)));
+        let all = [Keepsake::Cushion, Keepsake::Shell, Keepsake::Lantern].map(Some);
+        k.set(&all, Some(to_point(c.anchor)));
         play(&mut k, &mut c, true);
         assert!(k.props(&c).is_empty(), "switched off");
         k.switch(true);
@@ -467,10 +471,29 @@ mod tests {
 
         play(&mut k, &mut c, true);
         let far = c.anchor + vec2(c.height_px(), 0.0);
-        k.set(vec![Keepsake::Plant, Keepsake::Cup], Some(to_point(far)));
+        k.set(&all, Some(to_point(far)));
         play(&mut k, &mut c, true);
         assert!(k.props(&c).is_empty(), "it is somewhere else");
-        k.set(vec![Keepsake::Plant], None);
+        k.set(&all, None);
         assert!(k.props(&c).is_empty());
+    }
+
+    #[test]
+    fn every_piece_has_a_shape_and_every_spot_is_seen() {
+        let mut c = controller();
+        let spot = Some(to_point(c.anchor));
+        for piece in Keepsake::ALL {
+            for i in 0..PLACES.len() {
+                let mut k = Keepsakes::default();
+                k.switch(true);
+                let mut items = [None; PLACES.len()];
+                items[i] = Some(piece);
+                k.set(&items, spot);
+                play(&mut k, &mut c, true);
+                let props = k.props(&c);
+                assert!(props.len() > 4, "{piece:?} at {i}: {}", props.len());
+                assert!(props.iter().all(|p| p.transform.is_finite()), "{piece:?}");
+            }
+        }
     }
 }

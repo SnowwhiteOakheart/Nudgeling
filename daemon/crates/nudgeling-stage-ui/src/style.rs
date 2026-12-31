@@ -58,6 +58,18 @@ pub const TITLE_PX: f32 = 17.0;
 pub const RADIUS: CornerRadius = CornerRadius::same(9);
 
 const STRONG: &str = "strong";
+const HAND: &str = "hand";
+
+/// Handwriting, where the system has some.
+pub fn hand(ctx: &Context) -> FontFamily {
+    let hand = FontFamily::Name(HAND.into());
+    let known = ctx.fonts_mut(|fonts| fonts.definitions().families.contains_key(&hand));
+    if known {
+        hand
+    } else {
+        FontFamily::Proportional
+    }
+}
 
 /// Font of the title: semibold where the system has one.
 pub fn title_font(ctx: &Context) -> FontId {
@@ -146,6 +158,7 @@ const SEMIBOLD: &[&str] = &[
     "/usr/share/fonts/truetype/noto/NotoSans-SemiBold.ttf",
     "/usr/share/fonts/noto/NotoSans-SemiBold.ttf",
 ];
+const HANDWRITING: &[&str] = &["C:/Windows/Fonts/segoepr.ttf"];
 /// Those that draw simplified Chinese as it is written in China. Behind the
 /// Japanese font a sentence would come out of two fonts, letter by letter.
 const CHINESE: &[&str] = &["C:/Windows/Fonts/msyh.ttc"];
@@ -179,6 +192,12 @@ fn definitions() -> egui::FontDefinitions {
         if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
             family.insert(0, "system".to_owned());
         }
+    }
+    if let Some(data) = HANDWRITING.iter().find_map(|path| read(path)) {
+        fonts.font_data.insert(HAND.to_owned(), Arc::new(data));
+        let mut family = vec![HAND.to_owned()];
+        family.extend(fallback.clone());
+        (fonts.families).insert(FontFamily::Name(HAND.into()), family);
     }
     if let Some(data) = SEMIBOLD.iter().find_map(|path| read(path)) {
         fonts.font_data.insert(STRONG.to_owned(), Arc::new(data));

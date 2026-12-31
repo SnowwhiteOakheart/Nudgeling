@@ -103,6 +103,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         comic_effects: true,
         keepsakes: true,
         finds: true,
+        daily: true,
         watches_games: true,
         comments_games: false,
         full_access: None,

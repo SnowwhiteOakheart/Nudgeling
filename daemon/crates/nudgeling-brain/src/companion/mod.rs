@@ -13,9 +13,11 @@ pub mod alarms;
 pub mod antics;
 pub mod appointments;
 pub mod bond;
+pub mod book;
 mod calendar;
 pub mod character;
 pub mod closing;
+mod daily;
 mod diary;
 pub mod feeling;
 pub mod finds;
@@ -29,6 +31,7 @@ pub mod keepsakes;
 pub mod lines;
 pub mod lives;
 pub mod needs;
+pub mod nook;
 pub mod open_topics;
 pub mod parts;
 pub mod pastimes;
@@ -227,8 +230,14 @@ pub struct CompanionState {
     pub finds: finds::Finds,
     /// What it was given for its favourite place.
     pub keepsakes: keepsakes::Gifts,
+    /// Its own place.
+    pub nook: nook::Nook,
     /// Its diary.
     pub journal: Journal,
+    /// The first of the month in which it last looked back on the one before.
+    pub looked_back: Option<jiff::civil::Date>,
+    /// The small new thing of the day.
+    pub daily: daily::Daily,
     /// The chat in the evening.
     pub evening: Evening,
     /// The end of the user's working day.
@@ -306,6 +315,8 @@ pub struct Companion {
     dirty: bool,
     /// Happened for the first time, and nobody took a picture yet.
     new_firsts: Vec<progress::First>,
+    snapshots: book::Snapshots,
+    reading: book::Reading,
     /// See [`Self::set_strict`].
     strict: bool,
     asleep_since: Option<i64>,
@@ -342,6 +353,9 @@ pub struct Companion {
     playing: play::Playing,
     /// When it asked how the day was.
     evening_ms: Option<i64>,
+    daily_ms: Option<i64>,
+    /// The user last changed something at its place.
+    arranged_ms: Option<i64>,
     /// When it asked what comes first tomorrow.
     closing_ms: Option<i64>,
     /// How the other figures felt.
@@ -372,6 +386,8 @@ impl Companion {
             next_corner_ms: now.ms + CORNER_FIRST_MS,
             dirty: false,
             new_firsts: Vec::new(),
+            snapshots: book::Snapshots::default(),
+            reading: book::Reading::default(),
             strict: false,
             asleep_since: None,
             sleeps_until_ms: 0,
@@ -394,6 +410,8 @@ impl Companion {
             asks_from_ms: None,
             playing: play::Playing::default(),
             evening_ms: None,
+            daily_ms: None,
+            arranged_ms: None,
             closing_ms: None,
             reasons: std::collections::BTreeMap::new(),
         }
@@ -1428,7 +1446,7 @@ impl Companion {
         }
         let (temperament, likings) = (self.temperament(), self.likings());
         Some(self.state.needs.choose(
-            self.state.habits.favorite_spot(),
+            self.state.favorite_spot(),
             self.state.bond.level(),
             (temperament, likings),
             &mut self.rng,

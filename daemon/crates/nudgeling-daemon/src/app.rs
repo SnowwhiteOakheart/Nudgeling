@@ -16,7 +16,7 @@ use nudgeling_brain::companion::lines;
 use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::companion::profile::About;
 use nudgeling_brain::companion::recurrence::{Repeat, Weekdays};
-use nudgeling_brain::companion::{CompanionState, Now, Reaction};
+use nudgeling_brain::companion::{CompanionState, Now, Reaction, book};
 use nudgeling_brain::dates;
 use nudgeling_brain::llm::LlmProvider;
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
@@ -1903,6 +1903,17 @@ impl Ctx {
                 );
                 plain.push_str(&format!(" {label}: „{told}“"));
             }
+            if let Some((question, answer)) = companion.answered_on(notes.day) {
+                let label = prompts.pick("Du fragtest", "You asked");
+                let said = prompts.pick("Der Nutzer antwortete", "The user answered");
+                facts.push_str(&format!("\n- {label}: „{question}“ {said}: „{answer}“"));
+                let label = settings.ui_language.pick(
+                    "Auf meine Frage hast du gesagt",
+                    "You answered my question with",
+                    "你回答了我的问题",
+                );
+                plain.push_str(&format!(" {label}: „{answer}“"));
+            }
             (notes, facts, plain)
         };
         let conversation = self.conversation.get();
@@ -1939,6 +1950,7 @@ impl Ctx {
         };
         life::lock(self.life.companion()).write_page(notes.day, &page.unwrap_or(plain));
         tracing::info!(day = %notes.day, "wrote into the diary");
+        self.life.tidies_photos(now.day);
         if notes.day == now.day {
             self.life.react(Reaction {
                 face: Some((nudgeling_protocol::Expression::Relaxed, 3000)),
@@ -2339,6 +2351,26 @@ impl Ctx {
             return;
         };
         if let Some(reading) = self.notepad.read(id, part) {
+            self.reads_out(&conversation, &reading.pieces, &reading.stop)
+                .await;
+        }
+    }
+
+    /// Reads a page of the diary aloud, as the user asked for it.
+    async fn reads_diary_aloud(&self, id: &str) {
+        let (today, language) = (
+            Now::at(&ZonedDateTime::now()).day,
+            self.settings().ui_language,
+        );
+        let entries = book::entries(life::lock(self.life.companion()).state(), today, language);
+        let Some(entry) = entries.into_iter().find(|entry| entry.id == id) else {
+            return;
+        };
+        let Some(conversation) = self.reader() else {
+            return;
+        };
+        let text = format!("{}.\n{}", entry.title, entry.text);
+        if let Some(reading) = self.notepad.read_text(&text) {
             self.reads_out(&conversation, &reading.pieces, &reading.stop)
                 .await;
         }
@@ -3237,6 +3269,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 comic_effects,
                 keepsakes,
                 finds,
+                daily,
                 watches_games,
                 comments_games,
                 full_access,
@@ -3290,6 +3323,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.comic_effects = comic_effects.unwrap_or(s.comic_effects);
                     s.keepsakes = keepsakes.unwrap_or(s.keepsakes);
                     s.finds = finds.unwrap_or(s.finds);
+                    s.daily = daily.unwrap_or(s.daily);
                     s.watches_games = watches_games.unwrap_or(s.watches_games);
                     s.comments_games = comments_games.unwrap_or(s.comments_games);
                     s.full_access = s.thinks_here && full_access.unwrap_or(s.full_access);
@@ -3398,10 +3432,38 @@ async fn stage_event_loop(ctx: Ctx) {
             }
             StageToDaemon::RemoveDiaryPage { id } => {
                 let day = id.parse::<jiff::civil::Date>().ok();
-                if day.is_some_and(|day| life::lock(ctx.life.companion()).tear_out(day)) {
+                if let Some(day) = day
+                    && life::lock(ctx.life.companion()).tear_out(day)
+                {
                     ctx.backups.forget();
+                    let life = ctx.life.clone();
+                    tokio::task::spawn_blocking(move || {
+                        if let Some(photos) = life.photos() {
+                            photos.forget_day(day);
+                        }
+                    });
                 }
             }
+            StageToDaemon::ReadDiary { id } => {
+                if !ctx.notepad.is_reading() {
+                    ctx.life.diary_is_read(id.as_deref());
+                }
+            }
+            StageToDaemon::ReadDiaryAloud { id } => {
+                let ctx = ctx.clone();
+                tokio::spawn(async move { ctx.reads_diary_aloud(&id).await });
+            }
+            StageToDaemon::ArrangeNook { spot, piece } => {
+                ctx.life.nook_changes(|companion, now, _| {
+                    companion.arranges(now, usize::from(spot), piece)
+                });
+            }
+            StageToDaemon::SettleNook { here } => {
+                ctx.life.nook_changes(|companion, now, share| {
+                    companion.settles(now, share.filter(|_| here))
+                });
+            }
+            StageToDaemon::VisitNook => ctx.life.visits_nook(),
             StageToDaemon::ResetCharacter => {
                 life::lock(ctx.life.companion()).forgets_character();
                 ctx.backups.forget();
@@ -4087,7 +4149,7 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
                     || "unknown".to_owned(),
                     |m| format!("{:02}:{:02}", m / 60, m % 60)
                 ),
-                state.habits.favorite_spot(),
+                state.favorite_spot(),
                 state.habits.favorite_thing(),
                 state.needs.levels,
             )

@@ -7,8 +7,6 @@ use serde::{Deserialize, Serialize};
 use super::CompanionState;
 use super::progress::{First, Skill};
 
-/// More would be clutter.
-const MOST: usize = 3;
 /// Reads so well that it earned a cushion.
 const READS_FROM: usize = 2;
 /// Caught so many kinds of things that it kept one.
@@ -30,7 +28,7 @@ impl Gifts {
     }
 }
 
-/// What stands there: the last gifts first, then what it reached last.
+/// What it has: the last gifts first, then what it reached last.
 #[must_use]
 pub fn of(state: &CompanionState) -> Vec<Keepsake> {
     let kinds = (0..super::Collection::KINDS)
@@ -51,7 +49,6 @@ pub fn of(state: &CompanionState) -> Vec<Keepsake> {
             all.push(what);
         }
     }
-    all.truncate(MOST);
     all
 }
 
@@ -75,8 +72,13 @@ mod tests {
         assert_eq!(of(&state), all);
         assert!(state.keepsakes.add(Keepsake::Lantern));
         assert!(!state.keepsakes.add(Keepsake::Lantern), "has one");
-        let all = [Keepsake::Lantern, Keepsake::Cushion, Keepsake::Cup];
-        assert_eq!(of(&state), all, "only a few");
+        let all = [
+            Keepsake::Lantern,
+            Keepsake::Cushion,
+            Keepsake::Cup,
+            Keepsake::Plant,
+        ];
+        assert_eq!(of(&state), all, "the latest first");
         let json = serde_json::to_string(&state).expect("json");
         let read: CompanionState = serde_json::from_str(&json).expect("state");
         assert_eq!(read.keepsakes, state.keepsakes);

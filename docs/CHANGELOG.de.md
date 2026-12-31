@@ -15,6 +15,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Neue Zeichen wie im Manga: eine pochende Ader, wenn deine Figur wütend ist, ein großer Tropfen, wenn etwas peinlich ist, dunkle Linien, wenn sie traurig ist.
 - Gesichter wie im Anime: Sterne in den Augen, wenn ein Wunsch wahr wird, Herzen beim Lieblingsessen, Spiralen nach einem Sturz oder einer Pirouette, aufgeblasene Backen beim Schmollen, Tränenbäche und ein dunkler Schatten über den Augen. Oder sag es ihr: „Mach Herzaugen“, „Blas die Backen auf“, „Wein mal“.
 - Drei weitere Zeichen: eine Blase an der Nase, wenn sie schläft, eine Glühbirne, wenn sie eine Idee hat, und ein Ausrufezeichen, wenn sie erschrickt. Schaltest du die kleinen Zeichen aus, verschwinden auch die Anime-Gesichter.
+- Das Tagebuch ist jetzt ein richtiges Buch: Es klappt groß auf dem Bildschirm auf, du blätterst darin, und neben dem, was deine Figur geschrieben hat, kleben Bilder von euren Erlebnissen. Während du liest, sagt sie etwas zu der Seite, oder sie liest sie dir vor. Du schlägst es im Album auf, oder du sagst „Zeig mir dein Tagebuch“.
+- Jeden Monat blickt deine Figur im Tagebuch zurück, mit einer eigenen Seite, den schönsten Momenten und Bildern.
+- Jeden Tag etwas Kleines, Neues: eine Frage des Tages, deren Antwort sie in ihr Tagebuch schreibt, oder ein frühes Fundstück. Lässt du einen Tag aus, verpasst du nichts. Abschalten kannst du das unter Einstellungen → Tagesablauf.
+- Deine Figur denkt an Jahrestage: was ihr vor einem Monat, einem halben Jahr oder einem Jahr zusammen gemacht habt.
+- Ein eigener Platz: Aus den Fundstücken werden neun neue Dinge, zum Beispiel ein Traumfänger, eine kleine Eiche oder eine Schatztruhe. Im Album unter „Eigener Platz“ bestimmt ihr zusammen, was wo steht und wo der Platz ist. Oder sag „Lass uns deinen Platz einrichten“.
 
 ### Changed
 

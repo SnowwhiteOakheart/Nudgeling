@@ -98,6 +98,9 @@ pub struct Settings {
     pub keepsakes: bool,
     /// It finds small things while the user works.
     pub finds: bool,
+    /// Every day something small and new: a question or an early find, and a
+    /// look back at the end of a month.
+    pub daily: bool,
     /// It watches the user play a game.
     pub watches_games: bool,
     /// It takes pictures of the game by itself and says something about them.
@@ -247,6 +250,7 @@ impl Default for Settings {
             comic_effects: true,
             keepsakes: true,
             finds: true,
+            daily: true,
             watches_games: true,
             // Pictures without a question need a yes first.
             comments_games: false,
@@ -516,6 +520,7 @@ impl Settings {
             comic_effects: self.comic_effects,
             keepsakes: self.keepsakes,
             finds: self.finds,
+            daily: self.daily,
             watches_games: self.watches_games,
             comments_games: self.comments_games,
             full_access: self.thinks_here.then_some(self.full_access),
@@ -637,6 +642,7 @@ mod tests {
             comic_effects: false,
             keepsakes: false,
             finds: false,
+            daily: false,
             watches_games: false,
             comments_games: true,
             full_access: true,

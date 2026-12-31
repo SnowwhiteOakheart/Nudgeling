@@ -16,6 +16,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - New signs as in a manga: a throbbing vein when your companion is angry, a large drop when something is embarrassing, dark lines when it is sad.
 - Faces as in an anime: stars in its eyes when a wish comes true, hearts for its favorite food, spirals after a fall or a pirouette, puffed cheeks when it sulks, streams of tears and a dark shadow over its eyes. Or ask for them: “Make heart eyes”, “Puff out your cheeks”, “Cry for me”.
 - Three more signs: a bubble at its nose while it sleeps, a light bulb when it has an idea and an exclamation mark when it gets a fright. If you switch off the little signs, the anime faces go too.
+- The diary is a real book now: it opens large on the screen, you leaf through it, and beside what your companion wrote stick pictures of what you did together. While you read, it says something about the page, or it reads it aloud. Open it in the album, or say “Show me your diary”.
+- Every month your companion looks back in the diary, with a page of its own, the finest moments and pictures.
+- Something small and new every day: a question of the day, whose answer it writes into its diary, or an early find. If you skip a day, you miss nothing. You can switch this off under Settings → Daily life.
+- Your companion remembers anniversaries: what you did together a month, half a year or a year ago.
+- A place of its own: the finds become nine new things, such as a dreamcatcher, a little oak or a treasure chest. In the album under “Own place” you decide together what stands where, and where the place is. Or say “Let us arrange your place”.
 
 ### Changed
 

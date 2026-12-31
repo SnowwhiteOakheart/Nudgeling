@@ -74,7 +74,7 @@ const fn season(month: i8) -> Topic {
 }
 
 /// What it says about something they did.
-const fn memory_of(what: First) -> Option<Topic> {
+pub(super) const fn memory_of(what: First) -> Option<Topic> {
     Some(match what {
         First::Talked => Topic::PastTalked,
         First::Ball => Topic::PastBall,
@@ -170,6 +170,7 @@ impl Companion {
         let asked_before = |past: &str| past.contains(['?', '？']) && self.knows_about(past);
         let line = asks
             .or_else(|| news.past.clone().filter(|past| !asked_before(past)))
+            .or_else(|| self.anniversary(now.day))
             .or_else(|| self.remembers(now));
         if line.is_some() {
             self.looked_back(now);

@@ -327,6 +327,8 @@ impl Companion {
     pub fn first(&mut self, now: Now, first: First) {
         if self.state.album.note(first, now.day) {
             self.new_firsts.push(first);
+        } else {
+            self.wants_picture(first, now.day);
         }
         self.state.journal.note(first, now.day);
         self.dirty = true;
@@ -355,6 +357,12 @@ impl Companion {
         self.state.journal.write(day, text);
         self.state.evening.told.take_if(|(then, _)| *then <= day);
         self.dirty = true;
+    }
+
+    /// The days with a page.
+    #[must_use]
+    pub fn pages_of_days(&self) -> std::collections::BTreeSet<Date> {
+        self.state.journal.pages().map(|page| page.day).collect()
     }
 
     /// Removes a page of its diary; `false` if there is none.

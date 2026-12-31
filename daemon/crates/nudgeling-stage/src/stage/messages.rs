@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use nudgeling_figure::thing::{Place, Thing};
 use nudgeling_protocol::{
-    Accessory, Activity, BlossomColor, DaemonToStage, Expression, StageGame, WornAt,
+    Accessory, Activity, BlossomColor, DaemonToStage, Expression, MenuPage, StageGame, WornAt,
 };
-use nudgeling_stage_ui::{CharadesView, DropView, NotepadView, Page};
+use nudgeling_stage_ui::{CharadesView, DropView, Nook, NotepadView, Page};
 
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
@@ -540,6 +540,10 @@ impl Stage {
                 }));
             }
             M::ShowNotepad => self.open_menu(Page::Notepad),
+            M::ShowMenu { page } => self.open_menu(match page {
+                MenuPage::Diary => Page::Diary,
+                MenuPage::Nook => Page::Nook,
+            }),
             M::DropOffered {
                 name,
                 can_look,
@@ -622,7 +626,18 @@ impl Stage {
                 self.commands
                     .push_back(UiCommand::ShowBubble { text, duration_ms });
             }
-            M::Keepsakes { items, spot } => self.keepsakes.set(items, spot),
+            M::Keepsakes { items, spot } => {
+                self.keepsakes.set(&items, spot);
+                self.ui.nook.spots = items;
+                self.ui.nook.has_place = spot.is_some();
+            }
+            M::Nook { pieces, is_settled } => {
+                self.ui.nook = Nook {
+                    pieces,
+                    is_settled,
+                    ..std::mem::take(&mut self.ui.nook)
+                };
+            }
             M::ShowNote {
                 text,
                 duration_ms,

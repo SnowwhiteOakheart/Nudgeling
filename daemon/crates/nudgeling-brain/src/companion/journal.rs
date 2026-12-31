@@ -12,7 +12,7 @@ use super::friends::Guest;
 use super::progress::{Album, First};
 
 /// Older pages go.
-const PAGES: usize = 60;
+const PAGES: usize = 366;
 /// Longest page in characters.
 const PAGE_CHARS: usize = 500;
 /// It writes at this minute of the day, or an hour before its quiet hours.
@@ -57,6 +57,9 @@ pub struct JournalPage {
     pub day: Date,
     /// What it wrote.
     pub text: String,
+    /// What happened then, what is worth most first.
+    #[serde(default)]
+    moments: Vec<First>,
 }
 
 /// The diary.
@@ -163,8 +166,9 @@ impl Journal {
         }
         self.written = self.written.max(Some(day));
         let text: String = text.trim().chars().take(PAGE_CHARS).collect();
+        let moments = self.of_day_by_worth(day).collect();
         self.pages.retain(|page| page.day != day);
-        self.pages.push(JournalPage { day, text });
+        self.pages.push(JournalPage { day, text, moments });
         self.pages.sort_by_key(|page| page.day);
         let excess = self.pages.len().saturating_sub(PAGES);
         self.pages.drain(..excess);
@@ -193,6 +197,15 @@ impl Journal {
         let mut all: Vec<First> = self.of_day(day).collect();
         all.sort_by_key(|what| std::cmp::Reverse(rarity(*what)));
         all.into_iter()
+    }
+
+    /// What happened on the day of `page`, what is worth most first.
+    pub(super) fn moments_of(&self, page: &JournalPage) -> Vec<First> {
+        if page.moments.is_empty() {
+            // Written before pages knew it.
+            return self.of_day_by_worth(page.day).collect();
+        }
+        page.moments.clone()
     }
 
     /// Its pages, newest first.
@@ -484,10 +497,10 @@ mod tests {
     #[test]
     fn keeps_the_latest_pages() {
         let mut journal = Journal::default();
-        for n in 0..70_i64 {
+        for n in 0..370_i64 {
             journal.write(day(1) + n.days(), &n.to_string());
         }
         assert_eq!(journal.pages().count(), PAGES);
-        assert_eq!(journal.pages().next().expect("page").text, "69");
+        assert_eq!(journal.pages().next().expect("page").text, "369");
     }
 }

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use jiff::ZonedDateTime;
 use nudgeling_brain::companion::alarms::{Alarm, AlarmWish, ClockTime};
+use nudgeling_brain::companion::book;
 use nudgeling_brain::companion::closing::is_nothing;
 use nudgeling_brain::companion::friends::cards::wants_card;
 use nudgeling_brain::companion::friends::words::Say;
@@ -25,7 +26,7 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
     Activity, CardGame, CardPick, CharadesPick, DaemonToStage, Expression, Gesture, Language,
-    PromptLanguage, Shown, Together,
+    MenuPage, PromptLanguage, Shown, Together,
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -917,6 +918,8 @@ impl Reflexes {
             .or_else(|| self.pomodoro_goal(text))
             .or_else(|| self.hears_plan(text))
             .or_else(|| self.hears_evening(text))
+            .or_else(|| self.hears_daily(text))
+            .or_else(|| self.opens_page(text))
             .or_else(|| self.listens(text))
             .or_else(|| self.guesses_charades(text, true))
     }
@@ -1150,6 +1153,106 @@ impl Reflexes {
                 } else {
                     "(That was the user's day; you write it into your diary. Say something short \
                      about it.)"
+                },
+            ),
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note.to_owned()),
+            line,
+        })
+    }
+
+    /// "Zeig mir dein Tagebuch", or reads from it.
+    fn opens_page(&self, text: &str) -> Option<Handled> {
+        self.shows_page(self.meaning(text)?)
+    }
+
+    fn shows_page(&self, meaning: &str) -> Option<Handled> {
+        let now = Now::at(&ZonedDateTime::now());
+        let german = self.language() == Language::De;
+        let mut companion = life::lock(&self.companion);
+        let (line, note) = match meaning {
+            "diary" => {
+                // Said here, so not again once the book is open.
+                let opened = companion.reads_diary(now, None);
+                let line = (opened.and_then(|reaction| reaction.line))
+                    .unwrap_or_else(|| companion.words(Topic::ReadOpens));
+                let page = MenuPage::Diary;
+                self.hub.send(DaemonToStage::ShowMenu { page });
+                let note = if german {
+                    "(Du schlägst dem Nutzer gerade dein Tagebuch auf, groß auf dem Bildschirm. Sag \
+                     einen kurzen Satz dazu.)"
+                } else {
+                    "(You are opening your diary for the user, large on the screen. Say one short \
+                     sentence about it.)"
+                };
+                (line, note.to_owned())
+            }
+            "nook" => {
+                let page = MenuPage::Nook;
+                self.hub.send(DaemonToStage::ShowMenu { page });
+                let note = if german {
+                    "(Du zeigst dem Nutzer im Menü deinen eigenen Platz, den ihr zusammen \
+                     einrichtet. Sag einen kurzen Satz dazu.)"
+                } else {
+                    "(You are showing the user your own place in the menu, which you furnish \
+                     together. Say one short sentence about it.)"
+                };
+                (companion.words(Topic::Welcome), note.to_owned())
+            }
+            "diary_aloud" => {
+                let entries =
+                    book::entries(companion.state(), now.day, self.settings.get().ui_language);
+                let Some(entry) = entries.into_iter().next() else {
+                    let line = companion.words(Topic::DayBackQuiet);
+                    return Some(Handled {
+                        for_model: ForModel::Note(format!("(Your diary is still empty: {line})")),
+                        line,
+                    });
+                };
+                let what = if german {
+                    "Lies dem Nutzer diese Seite aus deinem Tagebuch vor, Wort für Wort"
+                } else {
+                    "Read this page of your diary to the user, word for word"
+                };
+                (
+                    entry.text.clone(),
+                    format!("({what}: \"{}. {}\")", entry.title, entry.text),
+                )
+            }
+            _ => return None,
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note),
+            line,
+        })
+    }
+
+    /// The answer to its question of the day.
+    fn hears_daily(&self, text: &str) -> Option<Handled> {
+        let now = Now::at(&ZonedDateTime::now());
+        if !life::lock(&self.companion).waits_for_daily(now) || hear(text).is_some() {
+            return None;
+        }
+        let german = self.language() == Language::De;
+        let (line, note) = match self.meaning(text) {
+            Some("disagree") => (
+                life::lock(&self.companion).no_daily(),
+                if german {
+                    "(Das ist in Ordnung, frag nicht nach.)"
+                } else {
+                    "(That is fine, do not insist.)"
+                },
+            ),
+            Some(_) => return None,
+            None => (
+                life::lock(&self.companion).hears_daily(now, text),
+                if german {
+                    "(Das ist die Antwort auf deine Frage des Tages; du schreibst sie in dein \
+                     Tagebuch. Geh kurz darauf ein.)"
+                } else {
+                    "(That is the answer to your question of the day; you write it into your \
+                     diary. Say something short about it.)"
                 },
             ),
         };
@@ -1549,6 +1652,7 @@ impl Reflexes {
                 }
                 return Some(line);
             }
+            "diary" | "diary_aloud" | "nook" => return self.shows_page(meaning).map(|h| h.line),
             "tasks_are" => return Some(life::lock(&self.companion).says_tasks()),
             "know_name" => return Some(life::lock(&self.companion).says_name()),
             "about_user" => return Some(life::lock(&self.companion).says_profile()),
@@ -2887,6 +2991,31 @@ mod tests {
         ] {
             assert_eq!(hear_task(text), wish, "{text}");
         }
+    }
+
+    #[test]
+    fn opens_the_diary_and_hears_the_answer_of_the_day() {
+        let it = reflexes();
+        for (text, name) in [
+            ("Zeig mir dein Tagebuch!", "Tagebuch"),
+            ("Lass uns deinen Platz einrichten", "Platz"),
+        ] {
+            let ForModel::Note(note) = it.play_or_move(text).expect(text).for_model else {
+                panic!("a note");
+            };
+            assert!(note.contains(name), "{note}");
+        }
+        assert!(
+            it.hears_daily("Am liebsten am Meer.").is_none(),
+            "nothing asked"
+        );
+        let now = Now::at(&ZonedDateTime::now());
+        life::lock(&it.companion).asks_question(now);
+        let heard = it.play_or_move("Am liebsten am Meer.").expect("the answer");
+        assert!(!heard.line.is_empty());
+        let companion = life::lock(&it.companion);
+        let (_, answer) = companion.answered_on(now.day).expect("kept");
+        assert_eq!(answer, "Am liebsten am Meer.");
     }
 
     #[test]

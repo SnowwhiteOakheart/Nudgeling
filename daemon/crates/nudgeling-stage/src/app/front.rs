@@ -331,6 +331,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             firsts: model.album.firsts.clone(),
             pages: model.album.pages.clone(),
         },
+        nook: model.nook.clone(),
         is_behind: model.is_behind,
         alarms: model.alarms.clone(),
         everyday: ui::Everyday {
@@ -385,6 +386,13 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::TalksRequested => UiEvent::Tell(StageToDaemon::RequestTalks),
         E::TalksForgotten(id) => UiEvent::Tell(StageToDaemon::ForgetTalks { id }),
         E::PhotoRemoved(id) => UiEvent::Tell(StageToDaemon::RemovePhoto { id }),
+        E::DiaryRead(id) => UiEvent::Tell(StageToDaemon::ReadDiary { id }),
+        E::DiaryReadAloud(id) => UiEvent::Tell(StageToDaemon::ReadDiaryAloud { id }),
+        E::NookArranged { spot, piece } => {
+            UiEvent::Tell(StageToDaemon::ArrangeNook { spot, piece })
+        }
+        E::NookSettled(here) => UiEvent::Tell(StageToDaemon::SettleNook { here }),
+        E::NookVisited => UiEvent::Tell(StageToDaemon::VisitNook),
         E::DiaryPageRemoved(id) => UiEvent::Tell(StageToDaemon::RemoveDiaryPage { id }),
         E::CharacterShaped { traits, story } => {
             UiEvent::Tell(StageToDaemon::ShapeCharacter { traits, story })

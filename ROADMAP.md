@@ -21,6 +21,9 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - finds: whether they come at good moments and not too often
 - face to face: whether the small gestures come often enough, and whether the hand at the mouse pointer is nice or in the way
 - making faces, also those as in an anime: whether they come at the right moments and not too often, and how the sounds that go with them come out in each voice
+- the diary as a book: leafing with a real mouse, and whether what it says about the pages is nice or too much
+- the question of the day, anniversaries and the look back at a month in everyday use
+- its own place: whether pieces come at a good pace, and whether they are in the way on a full desktop
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
 **Full access and files**
@@ -80,9 +83,6 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 **Reasons to come back every day**
 
 Drafts, in this order. None of them punishes staying away: no lost streaks, no guilty conscience, nothing to buy.
-- A place of its own: finds become furniture and decoration that you arrange together
-- One small thing a day that is new: a question or a find
-- Looking back: anniversaries, and once a month a page with pictures and moments from album and diary
 - Stories with visitors that go on from one visit to the next
 - A gallery of content folders in the menu
 

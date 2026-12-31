@@ -13,15 +13,16 @@ use nudgeling_protocol::{
     AudioUse, BallRole, BallState, BallThrow, BeatKind, BlossomColor, BoardMoment, BoardResult,
     Card, CardAct, CardGame, CardHand, CardMove, CardOutcome, CardPick, CardPlayer, CardSeat,
     CardTable, CardWish, CarryState, CatchItem, CharadesPick, ChaseState, DaemonToStage, Descent,
-    DiaryPage, DropUse, Expression, FigureVoice, Film, Find, FirstItem, FirstPhoto, FloorPose,
-    FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand, HandCard, HandstandState, HideState,
-    HorizontalDirection, InterruptReason, Keepsake, KeyUse, LadderPlace, Language, Locomotion,
-    LookTarget, Loss, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
-    NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet, Paint, Posture, QuietHours, Rank, Ride,
-    ScreenPoint, ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem,
-    SpeechBeat, StageGame, StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind,
-    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
-    WindowInteraction, WornAt,
+    DiaryPage, DiaryPhoto, Doodle, DropUse, Expression, FigureVoice, Film, Find, FirstItem,
+    FirstPhoto, FloorPose, FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand, HandCard,
+    HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, LadderPlace,
+    Language, Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MenuPage, MoodLabel,
+    MoodSnapshot, MouseButton, MusicBeat, NeedBars, NookNeed, NookPiece, NoteLook, OneLeg,
+    OnlineFigure, OpenSheet, Paint, Posture, QuietHours, Rank, Ride, ScreenPoint, ScreenRect,
+    Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, SpeechBeat, StageGame,
+    StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind, TouchZone, UiLanguage,
+    Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId, WindowInteraction,
+    WornAt,
 };
 use serde_json::{Value, json};
 
@@ -452,6 +453,7 @@ fn stage_settings() {
             comic_effects: true,
             keepsakes: false,
             finds: false,
+            daily: true,
             watches_games: true,
             comments_games: true,
             full_access: Some(false),
@@ -473,7 +475,7 @@ fn stage_settings() {
             "volume": 80, "pace": 90, "foley": true, "foley_volume": 60, "noises": true, "noises_volume": 70, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
             "strict_needs": false, "reads_titles": true, "notices_typing": true,
-            "remembers_titles": false, "kept_talk_days": 30, "dances_along": true, "comic_effects": true, "keepsakes": false, "finds": false, "watches_games": true, "comments_games": true, "full_access": false, "notices_computer": true,
+            "remembers_titles": false, "kept_talk_days": 30, "dances_along": true, "comic_effects": true, "keepsakes": false, "finds": false, "daily": true, "watches_games": true, "comments_games": true, "full_access": false, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "mischief": true, "makes_room": "auto",
             "looks_up": true, "raw_microphone": false,
@@ -514,6 +516,7 @@ fn stage_settings() {
             comic_effects: Some(false),
             keepsakes: Some(true),
             finds: Some(true),
+            daily: Some(false),
             watches_games: Some(false),
             comments_games: Some(true),
             full_access: Some(true),
@@ -532,7 +535,7 @@ fn stage_settings() {
             "type": "change_settings", "follows_windows": true, "shoved_in_front": false, "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "noises": false, "noises_volume": 20, "mischief": true, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "strict_needs": true,
-            "notices_typing": false, "remembers_titles": true, "kept_talk_days": 7, "dances_along": false, "comic_effects": false, "keepsakes": true, "finds": true, "watches_games": false, "comments_games": true, "full_access": true,
+            "notices_typing": false, "remembers_titles": true, "kept_talk_days": 7, "dances_along": false, "comic_effects": false, "keepsakes": true, "finds": true, "daily": false, "watches_games": false, "comments_games": true, "full_access": true,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
             "looks_up": false, "raw_microphone": true,
             "looks_for_updates": false,
@@ -1002,6 +1005,12 @@ fn notepad_and_what_is_dropped() {
     );
     assert_daemon(&DaemonToStage::ShowNotepad, json!({"type": "show_notepad"}));
     assert_daemon(
+        &DaemonToStage::ShowMenu {
+            page: MenuPage::Diary,
+        },
+        json!({"type": "show_menu", "page": "diary"}),
+    );
+    assert_daemon(
         &DaemonToStage::DropOffered {
             name: "todo.txt".into(),
             can_look: true,
@@ -1133,6 +1142,13 @@ fn tasks_and_album() {
                 id: "2026-02-01".into(),
                 day: "1.2.2026".into(),
                 text: "Schön war es.".into(),
+                looks_back: true,
+                photos: vec![DiaryPhoto {
+                    id: "2026-02-01-ball".into(),
+                    path: "photos/2026-02-01-ball.png".into(),
+                    caption: "Beim Ballspielen".into(),
+                }],
+                doodles: vec![Doodle::Ball],
             }],
         },
         json!({
@@ -1142,7 +1158,9 @@ fn tasks_and_album() {
             "finds": [{"name": "Knopf", "count": 1}],
             "firsts": [{"title": "Tanz", "day": "1.2.2026",
                 "photo": {"id": "danced", "path": "photos/danced.png"}}, {"title": "Ball"}],
-            "pages": [{"id": "2026-02-01", "day": "1.2.2026", "text": "Schön war es."}]
+            "pages": [{"id": "2026-02-01", "day": "1.2.2026", "text": "Schön war es.",
+                "looks_back": true, "doodles": ["ball"], "photos": [{"id": "2026-02-01-ball",
+                "path": "photos/2026-02-01-ball.png", "caption": "Beim Ballspielen"}]}]
         }),
     );
     assert_stage(
@@ -1151,6 +1169,62 @@ fn tasks_and_album() {
         },
         json!({"type": "remove_diary_page", "id": "2026-02-01"}),
     );
+    assert_stage(
+        &StageToDaemon::ReadDiary { id: None },
+        json!({"type": "read_diary"}),
+    );
+    assert_stage(
+        &StageToDaemon::ReadDiary {
+            id: Some("2026-02".into()),
+        },
+        json!({"type": "read_diary", "id": "2026-02"}),
+    );
+    assert_stage(
+        &StageToDaemon::ReadDiaryAloud {
+            id: "2026-02-01".into(),
+        },
+        json!({"type": "read_diary_aloud", "id": "2026-02-01"}),
+    );
+}
+
+#[test]
+fn own_place() {
+    assert_daemon(
+        &DaemonToStage::Nook {
+            pieces: vec![NookPiece {
+                what: Keepsake::Rug,
+                name: "ein Teppich".into(),
+                is_there: false,
+                needs: vec![NookNeed {
+                    name: "ein Knopf".into(),
+                    count: 3,
+                    has: 1,
+                }],
+            }],
+            is_settled: true,
+        },
+        json!({"type": "nook", "pieces": [{"what": "rug", "name": "ein Teppich", "is_there": false,
+            "needs": [{"name": "ein Knopf", "count": 3, "has": 1}]}], "is_settled": true}),
+    );
+    assert_stage(
+        &StageToDaemon::ArrangeNook {
+            spot: 4,
+            piece: Some(Keepsake::Rug),
+        },
+        json!({"type": "arrange_nook", "spot": 4, "piece": "rug"}),
+    );
+    assert_stage(
+        &StageToDaemon::ArrangeNook {
+            spot: 0,
+            piece: None,
+        },
+        json!({"type": "arrange_nook", "spot": 0, "piece": null}),
+    );
+    assert_stage(
+        &StageToDaemon::SettleNook { here: true },
+        json!({"type": "settle_nook", "here": true}),
+    );
+    assert_stage(&StageToDaemon::VisitNook, json!({"type": "visit_nook"}));
 }
 
 #[test]
@@ -1751,15 +1825,15 @@ fn play_gesture_and_bubble() {
     assert_daemon(
         &DaemonToStage::Keepsakes {
             items: vec![
-                Keepsake::Cushion,
-                Keepsake::Plant,
-                Keepsake::Cup,
-                Keepsake::Shell,
-                Keepsake::Lantern,
+                Some(Keepsake::Cushion),
+                None,
+                Some(Keepsake::Shell),
+                Some(Keepsake::Oak),
+                Some(Keepsake::Rug),
             ],
             spot: Some(ScreenPoint::new(400, 1080)),
         },
-        json!({"type": "keepsakes", "items": ["cushion", "plant", "cup", "shell", "lantern"],
+        json!({"type": "keepsakes", "items": ["cushion", null, "shell", "oak", "rug"],
             "spot": {"x": 400, "y": 1080}}),
     );
     for (look, name) in [

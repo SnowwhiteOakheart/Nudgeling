@@ -11,7 +11,7 @@ use nudgeling_protocol::{
     StageToDaemon, TalkItem, TaskItem, Thing, VoiceProblem, VoiceState, WeatherProblem,
 };
 
-use nudgeling_stage_ui::Page;
+use nudgeling_stage_ui::{Nook, Page};
 
 use crate::geom::Rect;
 
@@ -59,6 +59,8 @@ pub struct UiModel {
     /// The figure is behind the windows.
     pub is_behind: bool,
     pub album: Album,
+    /// See [`nudgeling_stage_ui::UiInput::nook`].
+    pub nook: Nook,
     /// What it may wear.
     pub accessories: Vec<Accessory>,
     /// From content folders, and which one it wears.

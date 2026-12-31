@@ -45,6 +45,11 @@ impl Photos {
         }
     }
 
+    /// Forgets those that are far from the open page.
+    pub(super) fn keep_only(&mut self, is_near: impl Fn(&str) -> bool) {
+        self.0.retain(|path, _| is_near(path));
+    }
+
     /// The page is closed.
     pub(super) fn drop_all(&mut self) {
         self.0.clear();

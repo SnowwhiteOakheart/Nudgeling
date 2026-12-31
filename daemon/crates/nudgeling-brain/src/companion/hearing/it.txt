@@ -50,6 +50,9 @@ day_ahead|cosa c'è in programma oggi|come si presenta la mia giornata|fammi una
 day_back|com'è andata la nostra giornata|cosa abbiamo fatto oggi|fammi il riepilogo della giornata|cosa ho concluso oggi
 day_done|per oggi ho finito|è tutto per oggi|smetto di lavorare per oggi|chiudiamo la giornata
 finds|cosa hai trovato|fammi vedere i tuoi ritrovamenti|hai trovato qualcosa
+diary|fammi vedere il tuo diario|apri il tuo diario|posso leggere il tuo diario
+diary_aloud|leggimi il tuo diario|leggimi una pagina del tuo diario
+nook|fammi vedere il tuo angolo|arrediamo il tuo angolo
 meeting_over|la riunione è finita|la riunione è terminata|puoi parlare di nuovo
 stay_here|resta su questo schermo|resta su questo monitor|non cambiare più monitor|muoviti solo su questo schermo
 stay_free|puoi cambiare di nuovo monitor|puoi andare sugli altri schermi|non devi più restare su questo schermo|puoi di nuovo muoverti dappertutto

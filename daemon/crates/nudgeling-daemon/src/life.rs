@@ -23,16 +23,16 @@ use nudgeling_brain::companion::friends::cards::{CardMoment, must_call};
 use nudgeling_brain::companion::friends::door::AtDoor;
 use nudgeling_brain::companion::friends::words::Say;
 use nudgeling_brain::companion::hello::{News, Wants};
-use nudgeling_brain::companion::keepsakes;
 use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::needs::{IdleAction, Lounge, Temperament};
+use nudgeling_brain::companion::nook;
 use nudgeling_brain::companion::parts;
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::progress::{First, Skill};
 use nudgeling_brain::companion::recurrence::Habit;
 use nudgeling_brain::companion::rests::Rests;
 use nudgeling_brain::companion::{
-    Companion, CompanionState, Now, Opinion, Reaction, Slumber, lines,
+    Companion, CompanionState, Now, Opinion, Reaction, Slumber, book, lines,
 };
 use nudgeling_brain::initiative::{AWAY, Gate, Initiative, Situation, is_quiet};
 use nudgeling_brain::memory::MemoryStore;
@@ -43,9 +43,9 @@ use nudgeling_desktop::{
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardMoment, BoardResult, CardGame, CardPlayer,
     CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, Find, FirstItem, Food,
-    Gesture, Greeting, HandstandState, HideState, HorizontalDirection, Language, Locomotion,
-    LookTarget, MoodLabel, OneLeg, PromptLanguage, ScreenPoint, ScreenRect, Shown, SkillItem,
-    TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
+    Gesture, Greeting, HandstandState, HideState, HorizontalDirection, Keepsake, Language,
+    Locomotion, LookTarget, MoodLabel, NookNeed, NookPiece, OneLeg, PromptLanguage, ScreenPoint,
+    ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
 use tokio::sync::{Notify, oneshot, watch};
@@ -70,7 +70,7 @@ use crate::noises::Noise;
 use crate::notes::Notes;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
-use crate::photos::Photos;
+use crate::photos::{self, Photos};
 use crate::playtime::is_short;
 use crate::recess::Recess;
 use crate::recollection;
@@ -492,8 +492,41 @@ impl Bell {
     }
 }
 
+/// The pieces for its own place, with what they are made of.
+fn nook_page(state: &CompanionState, is_settled: bool, language: UiLanguage) -> DaemonToStage {
+    let words = lines::of(language.spoken());
+    let owned = nook::owned(state);
+    let need = |(find, count): &(Find, u32)| {
+        let has = state.finds.count(*find);
+        let index = Find::ALL.iter().position(|f| f == find);
+        let name = index.and_then(|index| words.finds.get(index));
+        NookNeed {
+            // What it never found stays a secret.
+            name: name.filter(|_| has > 0).cloned().unwrap_or_default(),
+            count: *count,
+            has: has.min(*count),
+        }
+    };
+    DaemonToStage::Nook {
+        pieces: (Keepsake::ALL.into_iter().zip(&words.pieces))
+            .map(|(what, name)| NookPiece {
+                what,
+                name: name.clone(),
+                is_there: owned.contains(&what),
+                needs: nook::needs(what).iter().map(need).collect(),
+            })
+            .collect(),
+        is_settled,
+    }
+}
+
 /// What it learned, caught and saw for the first time.
-fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
+fn album(
+    state: &CompanionState,
+    photos: Option<&Photos>,
+    today: Date,
+    language: UiLanguage,
+) -> DaemonToStage {
     let words = lines::of(language.spoken());
     let names = &words.catches;
     // What it does not have yet stays a secret.
@@ -535,16 +568,18 @@ fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
                 photo: None,
             })
             .collect(),
-        pages: state
-            .journal
-            .pages()
-            .map(|page| DiaryPage {
-                id: page.day.to_string(),
-                day: page
-                    .day
-                    .strftime(language.pick("%d.%m.%Y", "%Y-%m-%d", "%Y年%-m月%-d日"))
-                    .to_string(),
-                text: page.text.clone(),
+        pages: book::entries(state, today, language)
+            .into_iter()
+            .map(|entry| DiaryPage {
+                photos: photos.map_or_else(Vec::new, |photos| {
+                    let most = if entry.looks_back { 4 } else { 2 };
+                    photos.between(entry.days, &state.album, most, language)
+                }),
+                id: entry.id,
+                day: entry.title,
+                text: entry.text,
+                looks_back: entry.looks_back,
+                doodles: entry.doodles,
             })
             .collect(),
     }
@@ -661,7 +696,7 @@ pub struct Life {
     /// A friend is there: it stays and starts nothing by itself.
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
-    shown: Arc<Mutex<[Option<DaemonToStage>; 10]>>,
+    shown: Arc<Mutex<[Option<DaemonToStage>; 11]>>,
     /// The pictures in its album.
     photos: Arc<OnceLock<Photos>>,
     /// What the stage knows of its keepsakes.
@@ -1552,7 +1587,7 @@ impl Life {
             overlay: Some(overlay),
             ..StageView::default()
         };
-        *self.lock_shown() = [const { None }; 10];
+        *self.lock_shown() = [const { None }; 11];
         *self.lock_keepsakes() = None;
         self.pastimes.stage_connected();
         if let Some(table) = self.cards().message() {
@@ -1560,7 +1595,7 @@ impl Life {
         }
     }
 
-    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 10]> {
+    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 11]> {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -1636,12 +1671,14 @@ impl Life {
             let fitness = DaemonToStage::Fitness {
                 skill: state.skills.mastery(Skill::Acrobatics),
             };
-            let mut album = album(state, language);
-            if let Some(photos) = self.photos.get() {
+            let photos = self.photos.get();
+            let mut album = album(state, photos, now.day, language);
+            if let Some(photos) = photos {
                 photos.stick_into(&mut album);
             }
+            let nook = nook_page(state, companion.is_settled(), language);
             [
-                inner, character, posture, ride, light, clocks, day, tasks, album, fitness,
+                inner, character, posture, ride, light, clocks, day, tasks, album, fitness, nook,
             ]
         };
         let mut shown = self.lock_shown();
@@ -1669,15 +1706,45 @@ impl Life {
 
     /// Wants a picture of what just happened for the first time.
     fn photographs(&self) {
-        let new = lock(&self.companion).take_new_firsts();
+        let (new, days) = {
+            let mut companion = lock(&self.companion);
+            (companion.take_new_firsts(), companion.take_snapshots())
+        };
         if self.photos.get().is_none() {
             return;
+        }
+        for (day, what) in days {
+            if let Some(after_ms) = what.photo_after_ms() {
+                let id = photos::id_of_day(day, what);
+                self.hub.send(DaemonToStage::TakePhoto { id, after_ms });
+            }
         }
         for first in new {
             if let Some(after_ms) = first.photo_after_ms() {
                 let id = first.id().to_owned();
                 self.hub.send(DaemonToStage::TakePhoto { id, after_ms });
             }
+        }
+    }
+
+    /// Removes pictures of days that are not in the diary.
+    pub fn tidies_photos(&self, today: Date) {
+        if let Some(photos) = self.photos.get() {
+            let pages = lock(&self.companion).pages_of_days();
+            photos.tidy(&pages, today);
+        }
+    }
+
+    /// The user has the diary open, at the page with this id or just now.
+    pub fn diary_is_read(&self, id: Option<&str>) {
+        let now = Now::at(&ZonedDateTime::now());
+        self.lock_initiative().attention(now.ms);
+        if self.is_talking() {
+            return;
+        }
+        let reaction = lock(&self.companion).reads_diary(now, id);
+        if let Some(reaction) = reaction {
+            self.react(reaction);
         }
     }
 
@@ -1692,7 +1759,7 @@ impl Life {
         let (items, spot) = {
             let companion = lock(&self.companion);
             let state = companion.state();
-            (keepsakes::of(state), state.habits.favorite_spot())
+            (nook::arranged(state), state.favorite_spot())
         };
         let spot = spot.and_then(|share| self.lock_stage().point(share));
         let new = DaemonToStage::Keepsakes { items, spot };
@@ -1701,6 +1768,36 @@ impl Life {
             self.hub.send(new.clone());
             *told = Some(new);
         }
+    }
+
+    /// The user furnishes its place; `change` also gets where it stands.
+    pub fn nook_changes(
+        &self,
+        change: impl FnOnce(&mut Companion, Now, Option<f32>) -> Option<Reaction>,
+    ) {
+        let now = Now::at(&ZonedDateTime::now());
+        let share = self.lock_stage().spot();
+        let says = change(&mut lock(&self.companion), now, share);
+        self.update_menu(now);
+        if let Some(says) = says {
+            self.react(says);
+        }
+    }
+
+    /// It goes to its own place, down from a window if it has to.
+    pub fn visits_nook(&self) {
+        let share = lock(&self.companion).state().favorite_spot();
+        let target = share.and_then(|share| self.lock_stage().point(share));
+        let Some(target) = target else {
+            return;
+        };
+        self.percher.leave();
+        self.hub.send(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            target,
+            locomotion: Locomotion::Walk,
+            speed_px_per_s: STROLL_SPEED_PX,
+        });
     }
 
     /// Its character and whether its needs are strict.
@@ -3123,6 +3220,16 @@ impl Life {
                             .then(|| companion.take_evening(now, settings.quiet_hours.from))
                             .flatten()
                     })
+                    .or_else(|| {
+                        let may_find = settings.finds;
+                        (settings.daily && has_stage && doing.is_none())
+                            .then(|| {
+                                companion
+                                    .take_month(now)
+                                    .or_else(|| companion.take_daily(now, may_find))
+                            })
+                            .flatten()
+                    })
                     .inspect(|_| companion.wants_something(now))
                     .or_else(|| companion.take_break_hint(now, every));
                 if reaction.is_none() {
@@ -3147,6 +3254,9 @@ impl Life {
                 {
                     found = Some(find);
                     reaction = Some(says);
+                }
+                if looks && settings.keepsakes && reaction.is_none() && rests.is_none() {
+                    reaction = companion.take_piece(now);
                 }
                 let is_free = reaction.is_none() && rests.is_none();
                 if is_free && lively && doing != Some(Activity::Sleep) {
@@ -4679,7 +4789,12 @@ mod tests {
             let state = companion.state();
             assert!(state.album.day(First::Ball).is_some());
             assert!(state.album.day(First::Dressed).is_some());
-            let DaemonToStage::Album { firsts, skills, .. } = album(state, UiLanguage::De) else {
+            let DaemonToStage::Album { firsts, skills, .. } = album(
+                state,
+                None,
+                Now::at(&ZonedDateTime::now()).day,
+                UiLanguage::De,
+            ) else {
                 panic!("the album");
             };
             assert!(firsts.iter().filter(|f| f.day.is_some()).count() >= 2);

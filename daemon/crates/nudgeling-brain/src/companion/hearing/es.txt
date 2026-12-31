@@ -50,6 +50,9 @@ day_ahead|qué hay planeado para hoy|cómo se presenta mi día|dame un resumen d
 day_back|cómo fue nuestro día|qué hemos hecho hoy|haz un repaso del día|qué he logrado hoy
 day_done|he terminado por hoy|eso es todo por hoy|dejo de trabajar por hoy|cerremos el día
 finds|qué has encontrado|enséñame tus hallazgos|has encontrado algo
+diary|enséñame tu diario|abre tu diario|puedo leer tu diario
+diary_aloud|léeme tu diario|léeme algo de tu diario
+nook|enséñame tu rincón|vamos a decorar tu rincón
 meeting_over|la reunión ha terminado|se acabó la reunión|ya puedes volver a hablar
 stay_here|quédate en este monitor|quédate en esta pantalla|no cambies más de monitor|muévete solo en esta pantalla
 stay_free|ya puedes cambiar de monitor|puedes ir a los otros monitores|ya no tienes que quedarte en este monitor|ya puedes moverte por todas partes

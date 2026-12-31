@@ -525,6 +525,10 @@ impl Menu {
             &mut c.morning_summary
         });
         self.closing(ui, view, events, day.closes_at);
+        let daily = (T::DailyNew, T::DailyNewHelp);
+        self.toggle(ui, view, events, daily, view.settings.daily, |c| {
+            &mut c.daily
+        });
         let evening = (T::EveningChat, T::EveningChatHelp);
         self.toggle_day(ui, view, events, evening, day.evening_chat, |c| {
             &mut c.evening_chat

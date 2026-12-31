@@ -596,6 +596,52 @@ topics! {
     TouchCheek,
     /// Its ear is touched.
     TouchEar,
+    /// The user opens its diary.
+    ReadOpens,
+    /// The user reads a page of it, with nothing special on it.
+    ReadPage,
+    /// ... about a month.
+    ReadMonth,
+    /// ... about a game.
+    ReadPlayed,
+    /// ... about dancing.
+    ReadDanced,
+    /// ... about a catch.
+    ReadCaught,
+    /// ... about a visitor.
+    ReadVisit,
+    /// ... about food.
+    ReadFed,
+    /// ... about a talk or being petted.
+    ReadTalked,
+    /// ... about work.
+    ReadWorked,
+    /// ... about something it did well.
+    ReadProud,
+    /// ... about clothes.
+    ReadDressed,
+    /// ... about something that happened for the first time.
+    ReadFirst,
+    /// ... about how they became friends.
+    ReadFriends,
+    /// Its question of the day.
+    DailyQuestion,
+    /// The user answered that; it goes into the diary.
+    DailyThanks,
+    /// There is a page about the last month in the diary.
+    MonthWritten,
+    /// Its finds became `{thing}` for its own place.
+    NookNew,
+    /// The user arranged that place anew.
+    NookMoved,
+    /// Has changed its clothes and asks how it looks.
+    MirrorAsk,
+    /// The user likes it.
+    MirrorPraised,
+    /// The user does not like it.
+    MirrorNo,
+    /// Drinks tea close to the user.
+    SipTea,
 }
 
 /// The lines of one language. `{…}` are places for [`fill`]; of a list one is
@@ -747,6 +793,10 @@ pub struct Lines {
     pub skies: Vec<String>,
     /// `{when}` of a memory: yesterday, a few days ago, last week.
     pub when: Vec<String>,
+    /// `{when}` of an anniversary: a month, half a year, a year, some years.
+    pub ago: Vec<String>,
+    /// Names of [`Keepsake::ALL`](nudgeling_protocol::Keepsake::ALL).
+    pub pieces: Vec<String>,
     /// The same for today.
     pub when_today: String,
     topics: BTreeMap<Topic, Vec<String>>,
@@ -824,6 +874,8 @@ fn with_more<'a>(
             "finds",
             "skies",
             "when",
+            "ago",
+            "pieces",
             "weekdays",
             "friend_says",
             "friend_answers",
@@ -1106,6 +1158,8 @@ mod tests {
             assert_eq!(lines.finds.len(), nudgeling_protocol::Find::ALL.len());
             assert_eq!(lines.skies.len(), 6);
             assert_eq!(lines.when.len(), 3);
+            assert_eq!(lines.ago.len(), 4);
+            assert_eq!(lines.pieces.len(), nudgeling_protocol::Keepsake::ALL.len());
             let talk = |topic| lines.all_about(topic).len();
             assert_eq!(talk(Topic::FriendSays), talk(Topic::FriendAnswers));
         }

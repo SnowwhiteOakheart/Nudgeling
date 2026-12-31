@@ -44,6 +44,16 @@ impl Finds {
         self.found.get(&find).copied().unwrap_or(0)
     }
 
+    /// The next one comes soon.
+    pub(super) const fn hurry(&mut self) {
+        self.next_ms = 1;
+        self.active_ms = if self.active_ms > 0 {
+            self.active_ms
+        } else {
+            1
+        };
+    }
+
     /// The user was active for this long.
     pub(super) const fn active(&mut self, ms: i64) {
         self.active_ms = self.active_ms.saturating_add(ms);
@@ -85,7 +95,7 @@ impl Finds {
         }
     }
 
-    fn add(&mut self, find: Find, today: Date) -> bool {
+    pub(super) fn add(&mut self, find: Find, today: Date) -> bool {
         self.active_ms = 0;
         self.next_ms = 0;
         self.last = Some(find);
