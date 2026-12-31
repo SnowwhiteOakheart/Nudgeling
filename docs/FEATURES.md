@@ -92,6 +92,7 @@ climbs with a ladder, which had better have something to lean on.
 * **A to-do list:** "Add buy milk to my list", "Buy milk is done".
 * **Cooks with you:** "Let's make pancakes". It goes through the recipe step by step and sets the timers, also without a language model.
 * **Knows your day:** "What's on today?" and "How was our day?".
+* **Breaks that are good for you,** if you want them: it raises a glass of water to you and drinks along, looks into the distance with you to rest your eyes, or shows you a minute of exercises. Never two reminders in a row, and less often if you pass them over.
 * **Weather** for today and tomorrow, after you name your town. It also acts it out: it shivers in frost and cheers about snow.
 * **Starting programs and games** from your start menu: "Open the calculator".
 * **A shared notepad:** write drafts, letters or scripts together. Both of you change the same text, even at the same time, and you can take back what your companion wrote.
@@ -111,7 +112,6 @@ climbs with a ladder, which had better have something to lean on.
   cannot starve unless you switch on strict needs.
 * **A character that grows:** cheeky, cocky, proud, moody, affectionate or shy. Every figure starts with its own, and how you treat it shapes it over weeks.
 * **Friendship** grows with the time you spend together and unlocks accessories. Skills such as fishing get better with practice.
-* **Reminds you to drink**, if you want it to: every 30 to 90 minutes at the computer it raises a glass of water to you and drinks along.
 * **An album** collects your first times together, some with a small picture of the figure, and in the evening it writes a few sentences into its diary.
 * **Wishes.** Now and then it would like something: a snack, a game, or just some company.
 

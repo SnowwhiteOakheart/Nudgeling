@@ -47,6 +47,7 @@ use crate::ipc::StageHub;
 use crate::life::{self, BLUSH, Life, SharedCompanion};
 use crate::notepad::Notepad;
 use crate::parlour::{self, Parlour};
+use crate::recess;
 use crate::reckon;
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
@@ -72,7 +73,7 @@ const OFFERS: &[&str] = &[
     "play_tic_tac_toe", "play_four_in_a_row", "tasks_are", "appointments_are", "day_ahead", "day_back", "stay_here", "stay_free",
     "next_screen", "work_along", "about_user", "wave", "dance", "jump", "clap", "turn_around", "stretch",
     "heart", "cheer", "sit_down", "get_down", "come_here", "jump_to_next_window", "read_a_book", "drink_tea",
-    "go_fishing", "sleep",
+    "go_fishing", "sleep", "move_together", "rest_eyes",
 ];
 /// Longer sentences are no small talk.
 const SMALL_TALK_WORDS: usize = 6;
@@ -891,6 +892,16 @@ impl Reflexes {
                 });
             }
             None => {}
+        }
+        if recess::is_enough(text) && self.life().is_some_and(|life| life.recess().end()) {
+            let note = language.of_prompts().pick(
+                "(Eure gemeinsame Pause ist beendet, wie der Nutzer es will. Bestätige es nur kurz.)",
+                "(Your break together is over, as the user wants. Just confirm it briefly.)",
+            );
+            return Some(Handled {
+                for_model: ForModel::Note(note.to_owned()),
+                line: self.words(Topic::RestStopped),
+            });
         }
         let called = self.identity.called_as_usual(text);
         let relief = self.body.as_ref().and_then(|b| b.hears_relief(text));

@@ -48,6 +48,7 @@ texts! {
     MusicAndGames: "Musik und Spiele", "Music and games", "音乐和游戏";
     CalmTimes: "Ruhe", "Quiet", "安静";
     MorningEvening: "Morgens und abends", "Morning and evening", "早晨和晚上";
+    Breaks: "Pausen", "Breaks", "休息";
     Hints: "Hinweise", "Hints", "提示";
     Speaking: "Sprechen", "Speaking", "说话";
     ListeningGroup: "Zuhören", "Listening", "聆听";
@@ -197,6 +198,10 @@ texts! {
     EveningChatHelp: "Fragt einmal, wie dein Tag war.\nDie Antwort kommt ins Tagebuch.", "Asks once how your day was.\nThe answer goes into the diary.", "问一次你今天过得怎么样。\n你的回答会写进日记。";
     DrinkReminder: "Ans Trinken erinnern", "Remind me to drink", "提醒我喝水";
     DrinkReminderHelp: "Nach so vielen Minuten am Computer.\nEs trinkt dann selbst ein Glas mit.", "After so many minutes at the computer.\nIt has a glass itself then.", "使用电脑这么多分钟后提醒。\n它自己也会喝一杯。";
+    EyesReminder: "Augenpause", "Rest for the eyes", "让眼睛休息";
+    EyesReminderHelp: "Alle so viele Minuten.\nIhr schaut zwanzig Sekunden in die Ferne, dann sagt es Bescheid.", "Every so many minutes.\nYou both look into the distance for twenty seconds, then it tells you.", "每隔这么多分钟。\n你们一起看远处二十秒，然后它会告诉你。";
+    MovesReminder: "Gemeinsam bewegen", "Move together", "一起活动";
+    MovesReminderHelp: "Alle so viele Minuten.\nEine Minute Übungen für Schultern, Nacken und Finger. Arbeitest du weiter, hört es auf und fragt seltener.", "Every so many minutes.\nA minute of exercises for shoulders, neck and fingers. If you work on, it stops and asks less often.", "每隔这么多分钟。\n一分钟的肩膀、脖子和手指练习。如果你继续工作，它会停下来，以后少提醒。";
     Coin: "Münze", "Coin", "抛硬币";
     Dice: "Würfel", "Die", "骰子";
     GuessNumber: "Zahl raten", "Guess a number", "猜数字";

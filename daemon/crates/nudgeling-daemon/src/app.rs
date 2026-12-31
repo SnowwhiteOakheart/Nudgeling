@@ -1320,16 +1320,12 @@ impl Ctx {
     /// The user changed switches of their day in the menu.
     async fn change_day(
         &self,
-        (morning, evening, drink): (Option<bool>, Option<bool>, Option<u16>),
-        still: Option<bool>,
+        change: impl FnOnce(&mut Settings),
         modes: [(Mode, Option<bool>); 2],
     ) -> anyhow::Result<()> {
         self.change_settings(|s| {
-            s.morning_summary = morning.unwrap_or(s.morning_summary);
-            s.evening_chat = evening.unwrap_or(s.evening_chat);
-            s.drink_minutes = drink.unwrap_or(s.drink_minutes);
+            change(s);
             *s = s.in_range();
-            s.still_in_public = still.unwrap_or(s.still_in_public);
         })
         .await?;
         for (mode, on) in modes {
@@ -3548,13 +3544,22 @@ async fn stage_event_loop(ctx: Ctx) {
                 morning_summary,
                 evening_chat,
                 drink_minutes,
+                eyes_minutes,
+                moves_minutes,
                 stays_on_monitor,
                 in_public,
                 still_in_public,
             } => {
                 let modes = [(Mode::Stay, stays_on_monitor), (Mode::Public, in_public)];
-                let day = (morning_summary, evening_chat, drink_minutes);
-                if let Err(err) = ctx.change_day(day, still_in_public, modes).await {
+                let change = |s: &mut Settings| {
+                    s.morning_summary = morning_summary.unwrap_or(s.morning_summary);
+                    s.evening_chat = evening_chat.unwrap_or(s.evening_chat);
+                    s.drink_minutes = drink_minutes.unwrap_or(s.drink_minutes);
+                    s.eyes_minutes = eyes_minutes.unwrap_or(s.eyes_minutes);
+                    s.moves_minutes = moves_minutes.unwrap_or(s.moves_minutes);
+                    s.still_in_public = still_in_public.unwrap_or(s.still_in_public);
+                };
+                if let Err(err) = ctx.change_day(change, modes).await {
                     tracing::warn!("settings not stored: {err:#}");
                 }
             }

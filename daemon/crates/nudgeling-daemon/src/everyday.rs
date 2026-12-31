@@ -313,6 +313,8 @@ impl Everyday {
             morning_summary: settings.morning_summary,
             evening_chat: settings.evening_chat,
             drink_minutes: settings.drink_minutes,
+            eyes_minutes: settings.eyes_minutes,
+            moves_minutes: settings.moves_minutes,
             stays_on_monitor: settings.stays_on_monitor,
             in_public: settings.in_public,
             still_in_public: settings.still_in_public,

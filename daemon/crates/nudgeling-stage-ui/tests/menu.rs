@@ -1711,6 +1711,8 @@ fn silent_and_discreet_are_seen_on_every_page_and_end_there() {
             morning_summary: None,
             evening_chat: None,
             drink_minutes: None,
+            eyes_minutes: None,
+            moves_minutes: None,
         }),
     ] = told.as_slice()
     else {
@@ -1731,6 +1733,8 @@ fn a_switch_of_the_day_sends_only_itself() {
             morning_summary: None,
             evening_chat: None,
             drink_minutes: None,
+            eyes_minutes: None,
+            moves_minutes: None,
         }),
     ] = told.as_slice()
     else {
@@ -1739,15 +1743,36 @@ fn a_switch_of_the_day_sends_only_itself() {
 }
 
 #[test]
-fn chooses_how_often_it_reminds_to_drink() {
+fn chooses_how_often_it_takes_a_break_with_the_user() {
     let mut h = open(input(), Page::Daily);
     h.get_by_label("Ans Trinken erinnern");
-    click(&mut h, "60");
+    // The first row of three.
+    let first = |h: &Harness<'static, State>| {
+        let mut all = h.get_all_by_role_and_label(Role::Button, "90");
+        all.next().expect("three rows").click();
+    };
+    first(&h);
+    h.run_ok();
+    h.run_steps(2);
+    click(&mut h, "20");
+    click(&mut h, "120");
     let told = events(&mut h);
     let [
         UiEvent::Everyday(StageToDaemon::ChangeEveryday {
-            drink_minutes: Some(60),
+            drink_minutes: Some(90),
+            eyes_minutes: None,
             evening_chat: None,
+            ..
+        }),
+        UiEvent::Everyday(StageToDaemon::ChangeEveryday {
+            drink_minutes: None,
+            eyes_minutes: Some(20),
+            moves_minutes: None,
+            ..
+        }),
+        UiEvent::Everyday(StageToDaemon::ChangeEveryday {
+            eyes_minutes: None,
+            moves_minutes: Some(120),
             ..
         }),
     ] = told.as_slice()

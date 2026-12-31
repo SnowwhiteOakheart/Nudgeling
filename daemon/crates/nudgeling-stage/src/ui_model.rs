@@ -105,6 +105,8 @@ pub struct Everyday {
     pub morning_summary: bool,
     pub evening_chat: bool,
     pub drink_minutes: u16,
+    pub eyes_minutes: u16,
+    pub moves_minutes: u16,
     pub stays_on_monitor: bool,
     pub in_public: bool,
     pub still_in_public: bool,

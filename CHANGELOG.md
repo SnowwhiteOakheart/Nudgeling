@@ -29,6 +29,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - When you ask for the time, your companion looks at its wrist, as if it wore a watch there.
 - What you feed your companion is now in your hand first. If it likes it or is hungry, it runs over, reaches for it or jumps up to it, takes it and eats. Otherwise you bring it over, and a click beside your companion puts it away again.
 - New under Settings → Daily life: your companion reminds you to drink, every 30, 45, 60 or 90 minutes at the computer. It raises a glass of water to you and drinks along with a straw. It is off at first.
+- Breaks together, under Settings → Daily life: every 20 to 60 minutes you both look into the distance for twenty seconds, and your companion tells you when it is over. Every 45 to 120 minutes it shows you a minute of exercises for shoulders, neck, back and fingers. Both are off at first; “Let's take an eye break” and “Let's stretch together” work at any time, and “stop” ends a break.
+- Your companion no longer reminds you of two things in a row. What fits together comes in one break, such as stretching and drinking, and what you pass over twice comes half as often.
 
 ### Changed
 

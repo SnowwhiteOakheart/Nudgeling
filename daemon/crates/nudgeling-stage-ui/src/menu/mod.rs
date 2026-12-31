@@ -145,7 +145,7 @@ impl Page {
         match self {
             Self::Figure => &[T::WhoItIs, T::HowItLooks, T::Extras],
             Self::Behaviour => &[T::OwnLife, T::OnTheDesktop, T::MusicAndGames],
-            Self::Daily => &[T::CalmTimes, T::MorningEvening, T::Hints],
+            Self::Daily => &[T::CalmTimes, T::Breaks, T::MorningEvening, T::Hints],
             Self::Voice => &[T::Speaking, T::ListeningGroup, T::Sounds],
             Self::Privacy => &[
                 T::WhatItNotices,

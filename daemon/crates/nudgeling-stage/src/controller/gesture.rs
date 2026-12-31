@@ -182,6 +182,7 @@ pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::ThumbsUp => Gesture::ThumbsUp,
         P::Victory => Gesture::Victory,
         P::CheckTime => Gesture::CheckTime,
+        P::LookAfar => Gesture::LookAfar,
         P::DrinkWater => Gesture::DrinkWater,
         // Choose once, before the controller starts the motion.
         P::Handstand if Rng::default().share() < 0.5 => Gesture::HandstandFront,
@@ -351,6 +352,10 @@ impl Controller {
         if motion == Gesture::RubBottom {
             // So that the user sees where it hurts.
             self.rig.set_facing(0.55 * self.roomier_side());
+        }
+        if motion == Gesture::LookAfar {
+            // Away from the screen.
+            self.rig.set_facing(0.6 * self.roomier_side());
         }
         if motion.is_from_the_side() {
             // Seen from the side, with the head where there is more room.
@@ -561,7 +566,8 @@ impl Controller {
         };
         let time = std::mem::take(&mut self.gesture.time);
         let finished = time >= self.gesture.length;
-        if (motion.is_from_the_side() || motion == Gesture::RubBottom) && !self.walk.is_moving {
+        let is_turned = matches!(motion, Gesture::RubBottom | Gesture::LookAfar);
+        if (motion.is_from_the_side() || is_turned) && !self.walk.is_moving {
             self.rig.set_facing(0.0);
         }
         if motion == Gesture::Sulk && !self.walk.is_moving {

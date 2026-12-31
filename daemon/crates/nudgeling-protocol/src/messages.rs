@@ -775,6 +775,12 @@ pub enum DaemonToStage {
         /// It reminds the user to drink after so many minutes, 0 = never.
         #[serde(default)]
         drink_minutes: u16,
+        /// The same for a rest of the eyes together.
+        #[serde(default)]
+        eyes_minutes: u16,
+        /// The same for a minute of exercises together.
+        #[serde(default)]
+        moves_minutes: u16,
         /// It does not change to another monitor by itself.
         stays_on_monitor: bool,
         /// Others watch: it keeps private things to itself.
@@ -1784,6 +1790,8 @@ pub enum Gesture {
     Victory,
     /// Looks at its left wrist, as if it wore a watch there.
     CheckTime,
+    /// Looks into the distance for a while, with a hand over its eyes.
+    LookAfar,
     /// Raises a glass of water to the user and drinks from it with a straw.
     DrinkWater,
     /// Pulls its left foot away, ticklish.
@@ -1846,6 +1854,7 @@ impl Gesture {
                 | Self::Victory
                 | Self::CheckTime
                 | Self::DrinkWater
+                | Self::LookAfar
         )
     }
 }
@@ -2269,6 +2278,12 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::Everyday`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         drink_minutes: Option<u16>,
+        /// See [`DaemonToStage::Everyday`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        eyes_minutes: Option<u16>,
+        /// See [`DaemonToStage::Everyday`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moves_minutes: Option<u16>,
         /// See [`DaemonToStage::Everyday`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stays_on_monitor: Option<bool>,

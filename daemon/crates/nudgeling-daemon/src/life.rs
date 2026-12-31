@@ -30,6 +30,7 @@ use nudgeling_brain::companion::parts;
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::progress::{First, Skill};
 use nudgeling_brain::companion::recurrence::Habit;
+use nudgeling_brain::companion::rests::Rests;
 use nudgeling_brain::companion::{
     Companion, CompanionState, Now, Opinion, Reaction, Slumber, lines,
 };
@@ -70,6 +71,7 @@ use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
 use crate::photos::Photos;
 use crate::playtime::is_short;
+use crate::recess::Recess;
 use crate::recollection;
 use crate::reflexes::{Games, Reflexes};
 use crate::senses::{self, Keep, Scene, Typing, Usage, Watcher, title_to_keep};
@@ -670,6 +672,8 @@ pub struct Life {
     untidy: Arc<Mutex<mischief::Untidy>>,
     /// It has an eye on a window the user drags.
     watches_drag: Arc<AtomicBool>,
+    /// The break it takes with the user.
+    recess: Recess,
 }
 
 /// What it notices of the user's work.
@@ -772,6 +776,7 @@ impl Life {
             reading: Arc::default(),
             untidy: Arc::default(),
             watches_drag: Arc::default(),
+            recess: Recess::default(),
         }
     }
 
@@ -1428,6 +1433,27 @@ impl Life {
             games: Arc::clone(&self.games),
             life: Some(Box::new(self.clone())),
         }
+    }
+
+    /// The break it takes with the user.
+    pub(crate) const fn recess(&self) -> &Recess {
+        &self.recess
+    }
+
+    /// How long nobody has touched keyboard or mouse, if the system tells.
+    pub(crate) fn without_input(&self) -> Option<Duration> {
+        self.desktop.idle_time().ok()
+    }
+
+    /// It can be seen, and the user is in no meeting.
+    pub(crate) fn can_take_break(&self) -> bool {
+        let is_seen = !self.is_hidden() && self.hub.connected_stages() > 0;
+        is_seen && self.everyday.discretion().may_begin()
+    }
+
+    /// Its hands are free for something else.
+    pub(crate) fn puts_all_aside(&self) {
+        self.pastimes.stop();
     }
 
     /// Its conversation, once there is one.
@@ -2870,6 +2896,9 @@ impl Life {
             let _ = self.pastimes.tick();
             return;
         }
+        if self.recess.runs() {
+            return;
+        }
         if has_stage && !self.is_talking() {
             let asks = lock(&self.companion).take_check_in(now);
             if let Some(reaction) = asks {
@@ -2987,6 +3016,14 @@ impl Life {
         };
         let typing = self.lock_senses().typing.is_typing(now.ms);
         let doing = self.pastimes.doing();
+        let mut every = settings.rests_every();
+        if !has_stage || !held.may_wander() {
+            every.moves = 0;
+        }
+        if !has_stage {
+            every.eyes = 0;
+        }
+        let mut rests = None;
         let (reaction, idea) = {
             let mut companion = lock(&self.companion);
             if !is_there {
@@ -3007,22 +3044,45 @@ impl Life {
                 reaction = evening
                     .then(|| companion.take_evening(now, settings.quiet_hours.from))
                     .flatten()
-                    .or_else(|| companion.take_drink_reminder(now, settings.drink_minutes))
-                    .or_else(|| companion.take_break_hint(now))
-                    .or_else(|| companion.take_complaint(now))
-                    .or_else(|| companion.take_rematch(now))
-                    .or_else(|| companion.take_need(now))
-                    .or_else(|| companion.take_wish(now));
-                if reaction.is_none() && lively && doing != Some(Activity::Sleep) {
+                    .or_else(|| companion.take_break_hint(now, every));
+                if reaction.is_none() {
+                    rests = companion.take_rests(now, every);
+                }
+                if reaction.is_none() && rests.is_none() && !companion.has_reminded(now) {
+                    reaction = companion
+                        .take_complaint(now)
+                        .or_else(|| companion.take_rematch(now))
+                        .or_else(|| companion.take_need(now))
+                        .or_else(|| companion.take_wish(now));
+                    if reaction.is_some() {
+                        companion.wants_something(now);
+                    }
+                }
+                let is_free = reaction.is_none() && rests.is_none();
+                if is_free && lively && doing != Some(Activity::Sleep) {
                     reaction = companion
                         .take_open_question(now)
                         .or_else(|| companion.take_thought(now));
                 }
             }
-            let has_time = reaction.is_none() && has_stage && !typing && doing.is_none();
+            if let Some(Rests {
+                moves: false,
+                eyes: false,
+                ..
+            }) = rests
+            {
+                reaction = Some(companion.drinks_along());
+                rests = None;
+            }
+            let has_time =
+                reaction.is_none() && rests.is_none() && has_stage && !typing && doing.is_none();
             let idea = has_time.then(|| companion.take_idle(now, drive)).flatten();
             (reaction, idea)
         };
+        if let Some(rests) = rests {
+            self.takes_break(rests, false);
+            return;
+        }
         if let Some(reaction) = reaction {
             self.react(reaction);
         } else if let Some(topic) = self

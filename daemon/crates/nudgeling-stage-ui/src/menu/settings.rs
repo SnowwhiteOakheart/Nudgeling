@@ -500,6 +500,23 @@ impl Menu {
         self.search.group(Page::Daily, T::CalmTimes);
         self.quiet_hours(ui, view);
 
+        self.search.group(Page::Daily, T::Breaks);
+        let drink = (T::DrinkReminder, T::DrinkReminderHelp);
+        let often = [0, 30, 45, 60, 90];
+        self.every(ui, view, events, drink, (day.drink_minutes, often), |c| {
+            &mut c.drink_minutes
+        });
+        let eyes = (T::EyesReminder, T::EyesReminderHelp);
+        let often = [0, 20, 30, 40, 60];
+        self.every(ui, view, events, eyes, (day.eyes_minutes, often), |c| {
+            &mut c.eyes_minutes
+        });
+        let moves = (T::MovesReminder, T::MovesReminderHelp);
+        let often = [0, 45, 60, 90, 120];
+        self.every(ui, view, events, moves, (day.moves_minutes, often), |c| {
+            &mut c.moves_minutes
+        });
+
         self.search.group(Page::Daily, T::MorningEvening);
         let morning = (T::MorningSummary, T::MorningSummaryHelp);
         self.toggle_day(ui, view, events, morning, day.morning_summary, |c| {
@@ -511,7 +528,6 @@ impl Menu {
         });
 
         self.search.group(Page::Daily, T::Hints);
-        self.drink_reminder(ui, view, events);
         let weather = &view.input.weather;
         let place = match &weather.name {
             Some(name) => name,
@@ -524,32 +540,44 @@ impl Menu {
         self.toggle(ui, view, events, notices, on, |c| &mut c.notices_computer);
     }
 
-    /// After how many minutes it reminds the user to drink.
-    fn drink_reminder(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+    /// After how many minutes it reminds the user of something: `now`, and what
+    /// there is to choose from (0 = off).
+    fn every(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+        (title, help): (T, T),
+        (now, often): (u16, [u16; 5]),
+        field: impl Fn(&mut Changes) -> &mut Option<u16>,
+    ) {
         const GAP: f32 = 4.0;
-        const MINUTES: [(u16, &str); 5] = [(0, ""), (30, "30"), (45, "45"), (60, "60"), (90, "90")];
-        let (title, help) = (view.t(T::DrinkReminder), T::DrinkReminderHelp);
+        let title = view.t(title);
         if !self.search.wants(ui, view, &[title, view.t(help)]) {
             return;
         }
-        let now = view.input.everyday.drink_minutes;
         widgets::card(ui, |ui| {
             widgets::name_and_help(ui, title, view.brief(help));
             ui.add_space(5.0);
-            let count = f32::from(u8::try_from(MINUTES.len()).unwrap_or(u8::MAX));
+            let count = f32::from(u8::try_from(often.len()).unwrap_or(u8::MAX));
             let width = (ui.available_width() - (count - 1.0) * GAP) / count;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = GAP;
-                for (minutes, name) in MINUTES {
-                    let name = if minutes == 0 { view.t(T::Off) } else { name };
-                    let button = widgets::Button::new(name, Kind::Choice)
-                        .selected(now == minutes)
-                        .text_size(13.0)
-                        .sized(ui, vec2(width, 28.0));
-                    if button.clicked() && now != minutes {
-                        events.push(super::day::change(|c| c.drink_minutes = Some(minutes)));
+            ui.push_id(title, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = GAP;
+                    for minutes in often {
+                        let name = match minutes {
+                            0 => view.t(T::Off).to_owned(),
+                            _ => minutes.to_string(),
+                        };
+                        let button = widgets::Button::new(&name, Kind::Choice)
+                            .selected(now == minutes)
+                            .text_size(13.0)
+                            .sized(ui, vec2(width, 28.0));
+                        if button.clicked() && now != minutes {
+                            events.push(day::change(|c| *field(c) = Some(minutes)));
+                        }
                     }
-                }
+                });
             });
         });
     }

@@ -795,6 +795,8 @@ fn everyday_life() {
             morning_summary: true,
             evening_chat: false,
             drink_minutes: 60,
+            eyes_minutes: 20,
+            moves_minutes: 0,
             stays_on_monitor: true,
             in_public: false,
             still_in_public: true,
@@ -803,7 +805,7 @@ fn everyday_life() {
             "type": "everyday",
             "appointments": [{"id": 2, "text": "morgen um 14:00–15:00, „Zahnarzt“"}],
             "meeting": "15:00", "morning_summary": true, "evening_chat": false,
-            "drink_minutes": 60, "stays_on_monitor": true, "in_public": false, "still_in_public": true
+            "drink_minutes": 60, "eyes_minutes": 20, "moves_minutes": 0, "stays_on_monitor": true, "in_public": false, "still_in_public": true
         }),
     );
     assert_stage(
@@ -811,11 +813,13 @@ fn everyday_life() {
             morning_summary: None,
             evening_chat: Some(true),
             drink_minutes: Some(0),
+            eyes_minutes: None,
+            moves_minutes: Some(90),
             stays_on_monitor: None,
             in_public: Some(true),
             still_in_public: None,
         },
-        json!({"type": "change_everyday", "evening_chat": true, "drink_minutes": 0, "in_public": true}),
+        json!({"type": "change_everyday", "evening_chat": true, "drink_minutes": 0, "moves_minutes": 90, "in_public": true}),
     );
     assert_stage(
         &StageToDaemon::AddReminder {
@@ -1638,6 +1642,7 @@ fn play_gesture_and_bubble() {
         (Gesture::Victory, "victory"),
         (Gesture::CheckTime, "check_time"),
         (Gesture::DrinkWater, "drink_water"),
+        (Gesture::LookAfar, "look_afar"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },

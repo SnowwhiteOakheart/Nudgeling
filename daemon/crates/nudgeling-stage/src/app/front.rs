@@ -326,6 +326,8 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             morning_summary: model.everyday.morning_summary,
             evening_chat: model.everyday.evening_chat,
             drink_minutes: model.everyday.drink_minutes,
+            eyes_minutes: model.everyday.eyes_minutes,
+            moves_minutes: model.everyday.moves_minutes,
             stays_on_monitor: model.everyday.stays_on_monitor,
             in_public: model.everyday.in_public,
             still_in_public: model.everyday.still_in_public,

@@ -34,6 +34,7 @@ pub mod presence;
 pub mod profile;
 pub mod progress;
 pub mod recurrence;
+pub mod rests;
 pub mod routine;
 mod speaker;
 pub mod tasks;
@@ -280,6 +281,7 @@ pub struct Companion {
     language: Language,
     temperament: Temperament,
     presence: Presence,
+    beat: rests::Beat,
     touch: TouchMemory,
     last_touch: Option<parts::LastTouch>,
     will: Will,
@@ -348,6 +350,7 @@ impl Companion {
             language: Language::default(),
             temperament,
             presence: Presence::new(now.ms),
+            beat: rests::Beat::new(now.ms),
             touch: TouchMemory::default(),
             last_touch: None,
             will: Will::default(),
@@ -506,6 +509,7 @@ impl Companion {
             self.presence.active(now.ms);
             now.ms - self.state.seen_ms
         };
+        self.beat.active(now.ms, gap);
         let first = !std::mem::replace(&mut self.met, true);
         self.first(now, First::Met);
         // Only an arrival counts as a visit, not a day changing mid-work.
@@ -646,27 +650,6 @@ impl Companion {
             face: Some((Expression::Happy, 3500)),
             gesture: Some(Gesture::Heart),
             line: Some(gift.unwrap_or(&lines.level_up).clone()),
-        })
-    }
-
-    /// Suggests a break after a long stretch of work.
-    pub fn take_break_hint(&mut self, now: Now) -> Option<Reaction> {
-        let lines = self.lines();
-        self.presence.break_due(now.ms).then(|| Reaction {
-            stimulus: None,
-            face: Some((Expression::Relaxed, 3000)),
-            gesture: Some(Gesture::Stretch),
-            line: Some(lines.break_hint(&mut self.speaker)),
-        })
-    }
-
-    /// Reminds the user to drink after `every` so many minutes (0 = never), and has
-    /// a glass itself.
-    pub fn take_drink_reminder(&mut self, now: Now, every: u16) -> Option<Reaction> {
-        self.presence.drink_due(now.ms, every).then(|| Reaction {
-            face: Some((Expression::Happy, 5000)),
-            gesture: Some(Gesture::DrinkWater),
-            ..self.remarks(Topic::DrinkReminder)
         })
     }
 

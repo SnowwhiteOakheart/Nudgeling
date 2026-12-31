@@ -635,6 +635,7 @@ impl Gesture {
             | Self::TiltHeadLeft
             | Self::TiltHeadRight
             | Self::CircleHead
+            | Self::LookAfar
             | Self::TouchToes
             | Self::TouchKnees
             | Self::Shoes

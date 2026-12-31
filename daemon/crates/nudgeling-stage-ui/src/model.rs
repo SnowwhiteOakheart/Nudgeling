@@ -455,6 +455,10 @@ pub struct Everyday {
     pub evening_chat: bool,
     /// It reminds the user to drink after so many minutes, 0 = never.
     pub drink_minutes: u16,
+    /// The same for a rest of the eyes together.
+    pub eyes_minutes: u16,
+    /// The same for a minute of exercises together.
+    pub moves_minutes: u16,
     /// It does not change to another monitor by itself.
     pub stays_on_monitor: bool,
     /// Others watch: private things stay private.

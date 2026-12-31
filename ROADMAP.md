@@ -16,6 +16,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - the character: whether its growth over weeks feels right
 - playing cards alone with the figure and with a visitor: whether the pace, the remarks and the size of the panel are right, and
   whether both halves of the table fit together
+- breaks together: whether the pace of the exercises suits, and whether it notices rightly that somebody joins in
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
 **Full access and files**

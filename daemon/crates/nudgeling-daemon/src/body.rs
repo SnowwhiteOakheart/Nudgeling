@@ -17,6 +17,7 @@ use nudgeling_brain::companion::needs::Lounge;
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::play::Prank;
 use nudgeling_brain::companion::progress::{Skill, Skills};
+use nudgeling_brain::companion::rests::Rests;
 use nudgeling_brain::companion::will::Excuse;
 use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
@@ -132,7 +133,22 @@ pub enum Move {
     Tidy,
     /// Runs after the mouse pointer.
     Chase,
+    /// Takes a break with the user.
+    Recess(Rests),
 }
+
+/// A minute of exercises.
+const MOVES: Rests = Rests {
+    moves: true,
+    eyes: false,
+    drink: false,
+};
+/// A look into the distance.
+const EYES: Rests = Rests {
+    moves: false,
+    eyes: true,
+    drink: false,
+};
 
 /// It stands face to face with the user.
 const TOO_CLOSE: &str = "you are standing face to face with the user and there is no room for that; \
@@ -271,7 +287,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 137] = [
+pub const ABILITIES: [Ability; 140] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -339,6 +355,9 @@ pub const ABILITIES: [Ability; 137] = [
     gesture("thumbs_up", Gesture::ThumbsUp, false, "zeigst den Daumen hoch", "give a thumbs up"),
     gesture("victory", Gesture::Victory, false, "machst das Victory-Zeichen", "make the victory sign"),
     gesture("check_time", Gesture::CheckTime, false, "schaust auf dein Handgelenk wie auf eine Uhr", "look at your wrist as if at a watch"),
+    gesture("look_afar", Gesture::LookAfar, false, "schaust mit der Hand über den Augen in die Ferne", "look into the distance with a hand over your eyes"),
+    shows("move_together", Move::Recess(MOVES), "machst mit mir eine Minute Lockerungsübungen vor dem Bildschirm", "do a minute of loosening exercises with me at my desk"),
+    shows("rest_eyes", Move::Recess(EYES), "machst mit mir zwanzig Sekunden Augenpause", "rest your eyes with me for twenty seconds"),
     gesture("drink_water", Gesture::DrinkWater, false, "prostest mir zu und trinkst ein Glas Wasser mit Strohhalm", "raise a glass of water to me and drink it with a straw"),
     gesture("frontflip", Gesture::Frontflip, true, "machst einen Salto vorwärts", "do a somersault"),
     gesture("backflip", Gesture::Backflip, true, "machst einen Rückwärtssalto", "do a backflip"),
@@ -630,6 +649,7 @@ impl Body {
                 | Move::Close(_)
                 | Move::Game(_)
                 | Move::Tidy
+                | Move::Recess(_)
                 | Move::Walk(Way::Screen(_))
         );
         let excuse = if is_welcome {
@@ -737,7 +757,8 @@ impl Body {
                 Err("you are standing on the floor already")
             }
             Move::Prank(_) => self.life.as_ref().map_or(Err(NO_LIFE), |l| l.may_prank()),
-            Move::Tidy if self.life.is_none() => Err(NO_LIFE),
+            Move::Tidy | Move::Recess(_) if self.life.is_none() => Err(NO_LIFE),
+            Move::Recess(_) if self.life.as_ref().is_some_and(|l| l.recess().runs()) => already,
             Move::LowerLeg if !self.view().one_leg => {
                 Err("both your feet are on the floor already")
             }
@@ -746,6 +767,9 @@ impl Body {
     }
 
     fn does(&self, what: Move) -> Result<(), &'static str> {
+        if let Some(life) = self.life.as_ref() {
+            life.recess().end();
+        }
         // It can nod or wave with a book in its hand, nothing more.
         let goes_with_a_book = matches!(
             what,
@@ -940,6 +964,11 @@ impl Body {
                 self.plays_on_the_floor(DaemonToStage::PlayRhythm);
                 Ok(())
             }
+            Move::Recess(rests) => {
+                let life = self.life.as_ref().ok_or(NO_LIFE)?;
+                let begins = life.is_asked_for_break(rests);
+                begins.then_some(()).ok_or(NO_LIFE)
+            }
             Move::Walk(way) => self.walk(way),
             Move::NextWindow => match self.percher.sit_on_next(self.view().x(), STAY) {
                 Ok(_) => Ok(()),
@@ -1069,6 +1098,11 @@ impl Body {
     /// Sends the start of a game once it stands on the floor.
     fn plays_on_the_floor(&self, game: DaemonToStage) {
         self.on_the_floor(move |body| body.hub.send(game));
+    }
+
+    /// Does `what` once it stands on the floor, see [`Self::on_the_floor`].
+    pub(crate) fn once_on_the_floor(&self, what: impl FnOnce() + Send + 'static) {
+        self.on_the_floor(move |_| what());
     }
 
     /// Does `what` at once, or gets down from its window or up from the floor
@@ -1562,6 +1596,7 @@ const fn works_close(what: Move) -> bool {
                 | Game::Guessing
                 | Game::OnStage(StageGame::TicTacToe | StageGame::FourInARow)
         ),
+        Move::Recess(rests) => !rests.moves,
         Move::Close(_) | Move::Pose(_) | Move::Face(_) | Move::Noise(_) | Move::Tidy => true,
         _ => false,
     }
@@ -1612,6 +1647,11 @@ const GERMAN: &[Phrase] = &[
     phrase("meditate", MAKE_DE, MAKING_DE, &[&["meditation"]]),
     phrase("meditate", &["setz", "setze"], &["setzen"], &[&["schneidersitz", "lotussitz"]]),
     phrase("do_yoga", MAKE_DE, MAKING_DE, &[&["yoga", "joga"]]),
+    phrase("rest_eyes", &["mach", "mache", "lass", "lasst"], &["machen"], &[&["augenpause", "augenübung", "augenübungen"]]),
+    Phrase { most: 2, ..phrase("rest_eyes", &["augenpause"], &["augenpause"], &[]) },
+    phrase("move_together", &["mach", "mache", "lass", "lasst"], &["machen"], &[&["dehnübungen", "dehnübung", "lockerungsübungen", "bewegungspause", "gymnastik"]]),
+    phrase("move_together", &["lass", "lasst"], &["dehnen", "lockern"], &[&["uns"], &["dehnen", "strecken", "auflockern", "bewegen"]]),
+    Phrase { most: 2, ..phrase("move_together", &["bewegungspause", "dehnübungen"], &["bewegungspause"], &[]) },
     phrase("lie_on_side_away", &["leg", "lege"], LYING_DE, &[&["dich"], SIDE_DE, &["weg", "abgewandt", "rücken", "andere"]]),
     phrase("lie_on_side", &["leg", "lege"], LYING_DE, &[&["dich"], SIDE_DE]),
     phrase("lie_on_stomach", &["leg", "lege"], LYING_DE, &[&["dich"], &["bauch"], &["flach"]]),
@@ -1786,6 +1826,8 @@ const ENGLISH: &[Phrase] = &[
     phrase("climb_ladder", &["climb", "use", "take"], &["climb", "use", "take"], &[&["ladder"]]),
     phrase("meditate", &["meditate"], &["meditate"], &[]),
     phrase("do_yoga", &["do", "practice", "practise"], &["do", "practice", "practise"], &[&["yoga"]]),
+    phrase("rest_eyes", &["let's", "lets", "let", "do", "take", "rest"], &["do", "take", "rest"], &[&["eye", "eyes"], &["rest", "break", "our"]]),
+    phrase("move_together", &["let's", "lets", "let", "do"], &["do", "stretch"], &[&["together", "us", "let's", "lets", "exercises"], &["stretch", "stretches", "exercises", "loosen"]]),
     phrase("backflip", MAKE_EN, MAKE_EN, &[&["backflip", "backflips"]]),
     phrase("backflip", MAKE_EN, MAKE_EN, &[FLIP_EN, &["back", "backward", "backwards"]]),
     Phrase { most: 3, ..phrase("backflip", &["backflip"], &["backflip"], &[]) },
@@ -2337,6 +2379,11 @@ mod tests {
             ("Meditier mal ein bisschen", "meditate"),
             ("Setz dich in den Schneidersitz", "meditate"),
             ("Mach mal Yoga", "do_yoga"),
+            ("Lass uns eine Augenpause machen", "rest_eyes"),
+            ("Augenpause!", "rest_eyes"),
+            ("Mach mit mir Dehnübungen", "move_together"),
+            ("Lass uns uns kurz dehnen", "move_together"),
+            ("Kannst du eine Bewegungspause machen?", "move_together"),
             ("Kannst du Joga machen?", "do_yoga"),
             ("Kletter mit der Leiter auf ein Fenster", "climb_ladder"),
             ("Stell eine Leiter ans Fenster", "climb_ladder"),
@@ -2480,6 +2527,8 @@ mod tests {
             ("Lie on your side facing away from me", "lie_on_side_away"),
             ("Can you meditate?", "meditate"),
             ("Do some yoga", "do_yoga"),
+            ("Let's take an eye break", "rest_eyes"),
+            ("Let's stretch together", "move_together"),
             ("Climb onto the window with a ladder", "climb_ladder"),
             ("Catch the firefly!", "chase_firefly"),
             ("Watch some TV", "watch_television"),

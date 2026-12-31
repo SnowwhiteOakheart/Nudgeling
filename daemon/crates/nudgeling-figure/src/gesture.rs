@@ -138,6 +138,7 @@ gestures! {
     ThumbsUp "thumbs_up" 3.0,
     Victory "victory" 3.0,
     CheckTime "check_time" 4.6,
+    LookAfar "look_afar" 24.0,
     Shoes "shoes" 3.6,
     CatchBreath "catch_breath" 6.0,
     EatApple "eat_apple" 11.8,
@@ -361,6 +362,7 @@ impl Gesture {
                 | Self::ThumbsUp
                 | Self::Victory
                 | Self::CheckTime
+                | Self::LookAfar
         ) || self.touches_itself()
             || self.is_on_one_leg()
     }
@@ -484,6 +486,7 @@ impl Gesture {
                 | Self::TouchHead
                 | Self::TouchBelly
                 | Self::TouchShoulders
+                | Self::LookAfar
         )
     }
 
@@ -539,6 +542,7 @@ impl Gesture {
             | Self::TouchNeck
             | Self::ThumbsUp
             | Self::Victory
+            | Self::LookAfar
             | Self::Fan => !is_left,
             _ => true,
         }
@@ -788,6 +792,8 @@ impl Gesture {
             }
             Self::FistBump => Some((Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, -1.0, 0.0))),
             Self::HighFive => Some((Vec3::new(0.0, 1.0, 0.1), Vec3::Z)),
+            // A roof over the eyes.
+            Self::LookAfar => Some((Vec3::new(-out, 0.15, 0.0), Vec3::new(0.0, -1.0, -0.2))),
             // The palm to its own face; the user sees the back of the hand.
             Self::Fan => Some((
                 Vec3::new(-out * 0.3, 1.0, 0.05 + 0.4 * (t * FANS).sin()),
@@ -906,6 +912,7 @@ impl Gesture {
             Self::Hug => from_hips(out * 0.2, 0.22, 0.14),
             Self::FistBump => from_hips(out * 0.1, 0.16, 0.08),
             Self::HighFive => from_head(out * 0.13, 0.03, 0.02),
+            Self::LookAfar => from_head(out * 0.062, 0.055, 0.085),
             Self::Shiver => {
                 // Each hand on the other arm, one above the other.
                 let up = if is_left { 0.175 } else { 0.15 };
@@ -965,6 +972,8 @@ impl Gesture {
             Self::Think => Vec3::new(0.1, 0.0, -0.08),
             Self::Eat | Self::EatApple | Self::EatCake => Vec3::new(0.1, 0.0, 0.0),
             Self::Drink => Vec3::new(0.06 - 0.16 * cup_tilt(t), 0.0, 0.0),
+            // Along the horizon.
+            Self::LookAfar => Vec3::new(-0.16, 0.3 * (t * 0.42).sin(), 0.0),
             // To the user first, then down to the straw.
             Self::DrinkWater => Vec3::new(0.09 * straw_sip(t), 0.0, -0.09 * toast(t)),
             Self::Heart => Vec3::new(-0.04, 0.0, 0.12),

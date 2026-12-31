@@ -305,6 +305,26 @@ topics! {
     WantsFood,
     /// Drinks something itself and reminds the user to do so.
     DrinkReminder,
+    /// Invites the user to move for a minute.
+    MoveTogether,
+    /// Exercise: stretching up.
+    MoveReach,
+    /// Exercise: rolling the shoulders.
+    MoveShoulders,
+    /// Exercise: tilting the head.
+    MoveNeck,
+    /// Exercise: leaning to the side.
+    MoveSides,
+    /// Exercise: loosening the fingers.
+    MoveHands,
+    /// They moved together.
+    MoveDone,
+    /// Invites the user to look into the distance.
+    EyesRest,
+    /// The eyes have rested.
+    EyesDone,
+    /// The user does not want to go on with the break.
+    RestStopped,
     /// The user is hungry.
     UserHungry,
     /// The user is ill.

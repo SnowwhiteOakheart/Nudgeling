@@ -81,6 +81,7 @@ pub mod perch;
 pub mod photos;
 pub mod playtime;
 pub mod plugins;
+mod recess;
 mod reckon;
 pub mod recollection;
 pub mod reflexes;

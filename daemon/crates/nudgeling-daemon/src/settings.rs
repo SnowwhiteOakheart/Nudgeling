@@ -4,6 +4,7 @@ use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::memory::MemoryStore;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use nudgeling_brain::companion::rests::Every;
 use nudgeling_desktop::KeyChord;
 use nudgeling_protocol::{
     Accessory, BlossomColor, DaemonToStage, FigureVoice, KeyUse, Language, MakesRoom, QuietHours,
@@ -16,8 +17,9 @@ use crate::voice_config::VoiceConfig;
 
 const KEY: &str = "settings";
 
-/// Reminders to drink come this many minutes apart, if at all.
-const DRINK_MINUTES: std::ops::RangeInclusive<u16> = 15..=240;
+/// Reminders to drink, to rest the eyes and to move come this many minutes
+/// apart, if at all.
+const REST_MINUTES: std::ops::RangeInclusive<u16> = 15..=240;
 /// Sizes of the figure to choose from, in percent.
 const FIGURE_SIZE: std::ops::RangeInclusive<u8> = 60..=160;
 
@@ -143,6 +145,10 @@ pub struct Settings {
     /// It reminds the user to drink after so many minutes at the computer. 0, off,
     /// unless the user wants it.
     pub drink_minutes: u16,
+    /// The same for a rest of the eyes.
+    pub eyes_minutes: u16,
+    /// The same for a minute of exercises.
+    pub moves_minutes: u16,
     /// It does not change to another monitor by itself.
     pub stays_on_monitor: bool,
     /// Only until the program ends: the user said so instead of switching it on
@@ -257,6 +263,8 @@ impl Default for Settings {
             morning_summary: false,
             evening_chat: false,
             drink_minutes: 0,
+            eyes_minutes: 0,
+            moves_minutes: 0,
             stays_on_monitor: false,
             stays_for_now: false,
             home: None,
@@ -416,15 +424,28 @@ impl Settings {
         }
     }
 
+    /// When it reminds of what is good for the user.
+    #[must_use]
+    pub const fn rests_every(&self) -> Every {
+        Every {
+            drink: self.drink_minutes,
+            eyes: self.eyes_minutes,
+            moves: self.moves_minutes,
+        }
+    }
+
     /// With every number where the menu could have put it.
     #[must_use]
     pub fn in_range(self) -> Self {
+        let minutes = |every: u16| match every {
+            0 => 0,
+            _ => every.clamp(*REST_MINUTES.start(), *REST_MINUTES.end()),
+        };
         Self {
             volume: self.volume.min(100),
-            drink_minutes: match self.drink_minutes {
-                0 => 0,
-                minutes => minutes.clamp(*DRINK_MINUTES.start(), *DRINK_MINUTES.end()),
-            },
+            drink_minutes: minutes(self.drink_minutes),
+            eyes_minutes: minutes(self.eyes_minutes),
+            moves_minutes: minutes(self.moves_minutes),
             kept_talk_days: self.kept_talk_days.min(crate::talks::MOST_DAYS),
             pace: self.pace.clamp(*PACES.start(), *PACES.end()),
             foley_volume: self.foley_volume.min(100),
@@ -627,6 +648,8 @@ mod tests {
             morning_summary: true,
             evening_chat: true,
             drink_minutes: 45,
+            eyes_minutes: 20,
+            moves_minutes: 60,
             stays_on_monitor: true,
             stays_for_now: false,
             home: Some(ScreenRect::new(-1920, 0, 1920, 1080)),
