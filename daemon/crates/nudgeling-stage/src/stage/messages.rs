@@ -302,6 +302,7 @@ impl Stage {
                 meeting,
                 morning_summary,
                 evening_chat,
+                drink_minutes,
                 stays_on_monitor,
                 in_public,
                 still_in_public,
@@ -313,6 +314,7 @@ impl Stage {
                     meeting,
                     morning_summary,
                     evening_chat,
+                    drink_minutes,
                     stays_on_monitor,
                     in_public,
                     still_in_public,
@@ -396,6 +398,7 @@ impl Stage {
             M::PlayGesture { gesture }
                 if self.closeup.is_face_to_face() && !gesture.shows_close() => {}
             M::ComeClose { on } => self.come_close(on && !self.options.guest),
+            M::WantsFood { food } => self.treat.is_wanted(food),
             M::TakeFood { food } => self.serve(food),
             M::LowerLeg => c.lower_leg(),
             M::PlayGesture { gesture } => {

@@ -196,9 +196,10 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `character` | sentences about what it is like, for the menu, whether it `has_changed` since it moved in, its six `traits` in percent and the `story` the user wrote; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
-| `everyday` | appointments, until when a meeting lasts, and the switches `morning_summary`, `evening_chat`, `stays_on_monitor`, `in_public`, `still_in_public`, for the menu; after connecting and on change |
+| `everyday` | appointments, until when a meeting lasts, and the switches `morning_summary`, `evening_chat`, `stays_on_monitor`, `in_public`, `still_in_public`, and `drink_minutes` (0 = no reminder), for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
 | `take_food` | it takes the snack of `food_offered` and eats it |
+| `wants_food` | it likes the snack of `food_held` or is hungry: it goes there and takes it out of the user's hand |
 | `lower_leg` | puts the raised leg down; without it the figure falls over in the end |
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
 | `fitness` | how well it does acrobatics by now (`skill`); after connecting and on change |
@@ -235,7 +236,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `leave` | only for a visitor: goes out through its door, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg (raising a leg and arms one right after the other, or arms while it stands on one leg, the stage does both at once), push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, touch_arm, touch_hands, touch_neck, touch_thighs, rub_bottom (the stage does it by itself after a fall on it), hands_on_hips, thumbs_up, victory, check_time (looks at its left wrist) |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg (raising a leg and arms one right after the other, or arms while it stands on one leg, the stage does both at once), push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, touch_arm, touch_hands, touch_neck, touch_thighs, rub_bottom (the stage does it by itself after a fall on it), hands_on_hips, thumbs_up, victory, check_time, drink_water (raises a glass to the user and drinks with a straw) (looks at its left wrist) |
 | `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
 | `friend_board` | the board between two figures after every move, or `null`: goes to both stages, and the one whose figure moves draws it |
 | `friend_ball` | a throw between two figures, or `null`: goes to both stages, each with its own role; the one of the host draws the ball |
@@ -301,7 +302,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `request_online_figures` / `load_figure` | the user opened the page with more figures / wants one: the daemon fetches the list of `otakusoul-data`, asks with size, maker and licence, loads the file into `<data>/avatars` and answers with `avatar` (`more_figures.rs`). Only single `.vrm` files from below that address without an adult mark count, checked by size and SHA-256; redirects are not followed |
-| `food_offered` | the user chose a snack (`apple`, `cake`, `onigiri`, `tea`); answered by `take_food`, or it says no because it is full. Without a daemon, or while it eats, the stage serves it at once |
+| `food_held` | the user has a snack of the menu in the hand (`treat.rs`); answered by `wants_food`, or by nothing |
+| `food_offered` | the user brought it a snack (`apple`, `cake`, `onigiri`, `tea`); answered by `take_food`, or it says no because it is full. Without a daemon, or while it eats, the stage serves it at once |
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation`; `for_session`: until the program ends |
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
@@ -522,6 +524,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   field (`talk.rs`) below; only its buttons and that panel take clicks. What needs more room opens a page of the menu, whose
   "back" leads to the ring again. The stage closes it after 8 s without the pointer, 45 s after something was typed, or for a click elsewhere, which it sees from the
   pointer and buttons of the system (not on Wayland). Behind the windows and hiding are `put_behind` and `hide_away`.
+* **Height of the settings**: two thirds of the screen, 440 to 700 points (`settings_height`). From 600 points on, the side lists the groups of the open area, too (`Page::groups`).
 * **Settings** (`menu/settings.rs`, `menu/side.rs`): six areas beside a column with the face of the figure (`Request::TakeFace`, drawn once when
   they open). Every setting asks `Search::wants` before it draws itself, so a search shows the settings themselves. A help text with a line
   break is short up to there and unfolds the rest; what the user agrees to (`ALWAYS_WHOLE`) is never shortened.
@@ -866,6 +869,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   Asked for it, `says_day_ahead` tells the same with the weather and today's alarms, and `says_day_back` how the day was: past
   appointments, tasks and pomodoros done, what they did, or its diary page once that is written. A model gets the line as a note.
 * **Evening chat** (`routine.rs`, only with `evening_chat`): asks once in the evening how the day was; the answer is a fact for the diary page.
+* **Reminder to drink** (`Presence::drink_due`, only with `drink_minutes`): counts the minutes at the computer; only a long absence (20 min) starts it over, and it keeps
+  10 min away from the suggestion of a break. The figure has a glass itself (`drink_water`, `meal::glass`).
 * **Habits**: usual arrival time, favourite spot on the floor, favourite thing to do.
 * **Needs**: rest, curiosity, closeness, play, food grow over time and pick what it does by itself
   (gesture, stroll or pastime), paced by `initiative_drive`. Its temperament (see Character)

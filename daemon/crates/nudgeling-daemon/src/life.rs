@@ -2281,6 +2281,17 @@ impl Life {
         }
     }
 
+    /// The user has a snack in the hand: it may come for it.
+    pub fn sees_food(&self, food: Food) {
+        let now = Now::at(&ZonedDateTime::now());
+        self.lock_initiative().attention(now.ms);
+        let wants = lock(&self.companion).sees_food(now, food);
+        if let Some(reaction) = wants {
+            self.hub.send(DaemonToStage::WantsFood { food });
+            self.react(reaction);
+        }
+    }
+
     /// The user offers it a snack: it takes it or says no.
     pub fn offered(&self, food: Food) {
         let now = Now::at(&ZonedDateTime::now());
@@ -2996,6 +3007,7 @@ impl Life {
                 reaction = evening
                     .then(|| companion.take_evening(now, settings.quiet_hours.from))
                     .flatten()
+                    .or_else(|| companion.take_drink_reminder(now, settings.drink_minutes))
                     .or_else(|| companion.take_break_hint(now))
                     .or_else(|| companion.take_complaint(now))
                     .or_else(|| companion.take_rematch(now))

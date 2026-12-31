@@ -301,6 +301,10 @@ topics! {
     NeedNothing,
     /// It is full and does not want to eat.
     NotHungry,
+    /// The user has a snack in the hand that it wants to have.
+    WantsFood,
+    /// Drinks something itself and reminds the user to do so.
+    DrinkReminder,
     /// The user is hungry.
     UserHungry,
     /// The user is ill.

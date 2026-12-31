@@ -26,12 +26,15 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Kocht zusammen: Sag „Lass uns Pfannkuchen machen“ oder frag „Was soll ich heute kochen?“. Deine Figur nennt die Zutaten, rechnet sie auf so viele Personen um, wie du willst, geht mit dir Schritt für Schritt durch das Rezept, wenn du „weiter“ sagst, und stellt die Timer. Zehn Rezepte kennt sie auf Deutsch und Englisch ohne Sprachmodell, mit einem führt sie dich auch durch andere.
 - Frag „Was steht heute an?“, und deine Figur nennt dir das Wetter, deine Termine, Wecker und Aufgaben. Frag „Wie war unser Tag?“, und sie blickt zurück: was im Kalender stand, was du geschafft hast und was ihr zusammen gemacht habt. Beides geht auch ohne Sprachmodell und in allen zehn Sprachen.
 - Fragst du nach der Uhrzeit, schaut deine Figur auf ihr Handgelenk, als trüge sie dort eine Uhr.
+- Was du deiner Figur zu essen gibst, hast du jetzt erst in der Hand. Mag sie es oder hat sie Hunger, läuft sie hin, greift danach oder springt hoch, nimmt es und isst. Sonst bringst du es ihr, und ein Klick neben die Figur legt es wieder weg.
+- Neu unter Einstellungen → Tagesablauf: Deine Figur erinnert dich ans Trinken, alle 30, 45, 60 oder 90 Minuten am Computer. Sie prostet dir mit einem Glas Wasser zu und trinkt selbst mit Strohhalm mit. Am Anfang ist das aus.
 
 ### Changed
 
 - Der Mund deiner Figur formt jetzt die Vokale, die du wirklich hörst, in jeder Sprache und auch beim Kichern oder Seufzen. Die Lippen gleiten von einer Form in die nächste, statt zu springen.
 - Deine Figur findet Programme und Fenster auch dann, wenn die Spracherkennung ihre Namen so schreibt, wie sie klingen, etwa „Diskort“ für Discord.
 - Du kannst einen einzelnen Wecker löschen, nach seiner Uhrzeit, seinem Anlass oder seiner Stelle in der Liste, und nicht nur alle auf einmal.
+- Die Einstellungen sind auf größeren Bildschirmen jetzt höher, du scrollst also viel weniger. Links stehen außerdem die Gruppen des offenen Bereichs, und ein Klick springt dorthin.
 
 ### Fixed
 

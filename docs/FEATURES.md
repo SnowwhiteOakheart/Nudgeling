@@ -39,7 +39,7 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | ![A hand tickles Snowwhite's foot, and she pulls it away.](videos/tickle.webp) | **It feels where you touch it.** Its feet are ticklish, its knee jerks, and it enjoys a stroke over its back or shoulders. |
 | ![Snowwhite stands right in front of the user.](videos/near.webp) | **Comes really close**, if you say "Come closer", so that you can talk eye to eye. Petting, snacks and small games work there as well. |
 | ![Snowwhite reaches for the mouse pointer.](videos/wave.webp) | **Catches the pointer.** Wiggle the mouse in front of its face and it tries to grab it. |
-| ![Snowwhite eats a snack out of her hand.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
+| ![Snowwhite eats a snack out of her hand.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. You hold it in your hand, and it comes and takes it if it likes it or is hungry. |
 | ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch, or guessing a number. It also flips coins and rolls dice. Just say "Let's play hide and seek". |
 | ![Snowwhite plays cards on the sofa with the user, then with Leo as well.](videos/cards.webp) | **Play cards** on the sofa: Mau-Mau, Blackjack for cookies, or Last Card with its four colors. A visitor may ask you to join in. |
 | ![Snowwhite acts something out, with four answers to choose from.](videos/charades.webp) | **Guess what it acts out** in a round of charades. |
@@ -111,6 +111,7 @@ climbs with a ladder, which had better have something to lean on.
   cannot starve unless you switch on strict needs.
 * **A character that grows:** cheeky, cocky, proud, moody, affectionate or shy. Every figure starts with its own, and how you treat it shapes it over weeks.
 * **Friendship** grows with the time you spend together and unlocks accessories. Skills such as fishing get better with practice.
+* **Reminds you to drink**, if you want it to: every 30 to 90 minutes at the computer it raises a glass of water to you and drinks along.
 * **An album** collects your first times together, some with a small picture of the figure, and in the evening it writes a few sentences into its diary.
 * **Wishes.** Now and then it would like something: a snack, a game, or just some company.
 

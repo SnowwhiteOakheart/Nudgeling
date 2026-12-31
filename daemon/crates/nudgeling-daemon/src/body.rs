@@ -271,7 +271,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 136] = [
+pub const ABILITIES: [Ability; 137] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -339,6 +339,7 @@ pub const ABILITIES: [Ability; 136] = [
     gesture("thumbs_up", Gesture::ThumbsUp, false, "zeigst den Daumen hoch", "give a thumbs up"),
     gesture("victory", Gesture::Victory, false, "machst das Victory-Zeichen", "make the victory sign"),
     gesture("check_time", Gesture::CheckTime, false, "schaust auf dein Handgelenk wie auf eine Uhr", "look at your wrist as if at a watch"),
+    gesture("drink_water", Gesture::DrinkWater, false, "prostest mir zu und trinkst ein Glas Wasser mit Strohhalm", "raise a glass of water to me and drink it with a straw"),
     gesture("frontflip", Gesture::Frontflip, true, "machst einen Salto vorwärts", "do a somersault"),
     gesture("backflip", Gesture::Backflip, true, "machst einen Rückwärtssalto", "do a backflip"),
     gesture("handstand", Gesture::Handstand, true, "versuchst einen Handstand (mal hältst du ihn lange, mal kurz, mal klappt er nicht)", "try a handstand (sometimes long, sometimes short, sometimes it fails)"),
@@ -1646,6 +1647,7 @@ const GERMAN: &[Phrase] = &[
     Phrase { most: 3, ..phrase("thumbs_up", &["daumen"], &[], &[&["hoch"]]) },
     phrase("victory", MAKE_DE, MAKING_DE, &[&["victory", "victoryzeichen", "peace", "peacezeichen", "siegeszeichen"]]),
     phrase("check_time", &["schau", "schaue", "guck", "gucke", "sieh"], &["schauen", "gucken", "sehen"], &[&["handgelenk", "armbanduhr"]]),
+    phrase("drink_water", &["trink", "trinke"], &["trinken"], &[&["wasser"]]),
     phrase("handstand", MAKE_DE, MAKING_DE, &[&["handstand"]]),
     Phrase { most: 4, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
     Phrase { most: 3, ..phrase("handstand", &["frontaler", "seitlicher", "frontal", "seitlich"], &[], &[&["handstand"]]) },
@@ -1808,6 +1810,7 @@ const ENGLISH: &[Phrase] = &[
     Phrase { most: 2, ..phrase("thumbs_up", &["thumbs"], &[], &[&["up"]]) },
     phrase("victory", &["show", "make", "do"], &["show", "make", "do"], &[&["peace", "victory"], &["sign"]]),
     phrase("check_time", &["look", "glance", "check"], &["look", "glance", "check"], &[&["your"], &["wrist", "wristwatch"]]),
+    phrase("drink_water", &["drink", "have"], &["drink", "have"], &[&["water"]]),
     phrase("handstand", MAKE_EN, MAKE_EN, &[&["handstand"]]),
     Phrase { most: 4, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
     phrase("handstand", &["stand"], &["stand"], &[&["your"], &["hands"]]),
@@ -2295,6 +2298,7 @@ mod tests {
             ("Daumen hoch!", "thumbs_up"),
             ("Zeig mir das Peace-Zeichen", "victory"),
             ("Schau mal auf dein Handgelenk", "check_time"),
+            ("Trink ein Glas Wasser", "drink_water"),
             ("Kannst du einen Handstand machen?", "handstand"),
             ("Mach einen Handstand frontal zu mir", "handstand_front"),
             ("Handstand von vorne", "handstand_front"),
@@ -2452,6 +2456,7 @@ mod tests {
             ("Give me a thumbs up", "thumbs_up"),
             ("Make a peace sign", "victory"),
             ("Look at your wrist", "check_time"),
+            ("Drink some water", "drink_water"),
             ("Do a handstand", "handstand"),
             ("Do a handstand facing me", "handstand_front"),
             ("Handstand in profile", "handstand_side"),

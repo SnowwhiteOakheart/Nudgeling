@@ -853,8 +853,8 @@ fn eats_what_the_user_gives() {
     run(&mut stage, 1.0);
     let bitten = stage.ui().food.expect("still there");
     assert!(bitten.rect().size().x < food.rect().size().x);
-    // Tea instead, with its mouth full it does not argue: only that counts. The cup stays whole, what is in it goes.
-    stage.on_ui(UiEvent::FoodChosen(Food::Tea));
+    // Tea instead: only that counts. The cup stays whole, what is in it goes.
+    stage.on_message(DaemonToStage::TakeFood { food: Food::Tea });
     run(&mut stage, 0.2);
     let full = stage.ui().food.expect("a cup");
     run(&mut stage, 1.2);
@@ -916,13 +916,57 @@ fn asks_the_daemon_whether_it_wants_to_eat() {
     let mut stage = stage();
     stage.on_connected();
     let _ = told(&mut stage);
+    let hold = |stage: &mut Stage, at: Vec2, seconds: f32| {
+        let at = stage.anchor() + at * stage.height_px();
+        for _ in 0..(seconds / DT) as usize {
+            stage.update(DT, Some(at));
+        }
+    };
+    hold(&mut stage, vec2(1.0, -0.6), 0.1);
+    stage.on_ui(UiEvent::RingWanted);
     stage.on_ui(UiEvent::FoodChosen(food));
-    run(&mut stage, 0.5);
+    assert!(!stage.is_ring_open());
+    hold(&mut stage, vec2(1.0, -0.6), 1.0);
+    assert!(stage.ui().food.is_none() && stage.treat.is_held());
+    assert!(stage.takes_clicks() && stage.ui().hand.is_some_and(|h| h.is_closed));
+    assert_eq!(told(&mut stage), [StageToDaemon::FoodHeld { food }]);
+    // Held to it, it says whether it wants it. That is no petting.
+    hold(&mut stage, vec2(0.0, -0.6), 1.0);
     assert!(stage.ui().food.is_none(), "not without a yes");
-    assert!(told(&mut stage).contains(&StageToDaemon::FoodOffered { food }));
+    assert_eq!(told(&mut stage), [StageToDaemon::FoodOffered { food }]);
     stage.on_message(DaemonToStage::TakeFood { food });
-    run(&mut stage, 0.5);
-    assert!(stage.ui().food.is_some(), "it takes it");
+    hold(&mut stage, vec2(0.0, -0.6), 1.2);
+    assert!(stage.ui().food.is_some() && !stage.treat.is_held());
+    assert!(stage.controller.is_eating(), "it takes it");
+    // The next one waits until it has eaten up, and it comes for that.
+    let food = Food::Apple;
+    stage.on_ui(UiEvent::FoodChosen(food));
+    stage.on_message(DaemonToStage::WantsFood { food });
+    hold(&mut stage, vec2(0.6, -0.7), 3.0);
+    assert!(stage.treat.is_held() && stage.controller.is_eating());
+    let before = stage.anchor();
+    for _ in 0..1800 {
+        stage.update(DT, Some(before + vec2(0.9, -0.7) * stage.height_px()));
+    }
+    assert!(stage.anchor().x > before.x + 50.0 && !stage.treat.is_held());
+    assert!(told(&mut stage).contains(&StageToDaemon::AvatarFed { food: Food::Cake }));
+}
+
+#[test]
+fn a_click_beside_it_puts_the_food_away() {
+    let mut stage = stage();
+    let at = stage.anchor() + vec2(400.0, -300.0);
+    stage.update(DT, Some(at));
+    stage.on_ui(UiEvent::FoodChosen(Food::Tea));
+    stage.update(DT, Some(at));
+    let _ = told(&mut stage);
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    stage.on_pointer(PointerEvent::Released(MouseButton::Left), at);
+    for _ in 0..30 {
+        stage.update(DT, Some(at));
+    }
+    assert!(!stage.treat.is_playing() && stage.ui().hand.is_none());
+    assert_eq!(told(&mut stage), [], "and nothing else");
 }
 
 #[test]

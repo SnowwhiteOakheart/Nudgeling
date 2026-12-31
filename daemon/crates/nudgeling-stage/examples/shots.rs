@@ -118,7 +118,8 @@ fn pull(s: &mut Scene, limb: &str, time: f32) {
 
 /// "strip_<what>@<step>,<from>,<count>": pictures of a movement side by side, every
 /// `step` seconds. `what`: a gesture, "walk", "idle", "music" (120 beats a minute),
-/// or a `.vrma` file to dance to.
+/// a `.vrma` file to dance to, or "treat_<food>_<x>_<y>": the user has that in the
+/// hand so far beside its feet and above them (body heights).
 fn strip(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::error::Error>> {
     use nudgeling_render::offscreen::Picture;
     const COLUMNS: usize = 8;
@@ -136,6 +137,18 @@ fn strip(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::er
     match what {
         "idle" | "music" => {}
         pulled if pulled.starts_with("pull_") => {}
+        treat if treat.starts_with("treat_") => {
+            // Beside its feet and above them, in body heights.
+            let mut parts = treat["treat_".len()..].split('_');
+            let food = serde_json::from_value(json!(parts.next().unwrap_or("apple")))?;
+            let mut at = || parts.next().and_then(|n| n.parse::<f32>().ok());
+            let at = Vec2::new(at().unwrap_or(-1.0), -at().unwrap_or(0.7));
+            s.pointer = s.stage.anchor() + at * s.stage.height_px();
+            s.stage
+                .on_ui(nudgeling_stage::ui_model::UiEvent::FoodChosen(food));
+            s.stage
+                .on_message(nudgeling_protocol::DaemonToStage::WantsFood { food });
+        }
         "walk" => s.tell(
             json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 0.0,
             "target": {"x": 200, "y": 1040}, "locomotion": "walk"}),

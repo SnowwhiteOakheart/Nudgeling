@@ -484,7 +484,7 @@ impl Avatar {
     /// `turn` is applied as it is, as a full turn is no way at all for `lerp_angle`.
     /// From lying down, for a meal.
     fn sits_up(&self) -> bool {
-        self.lies() && self.ik.gesture.is_some_and(Gesture::is_meal)
+        self.lies() && self.ik.gesture.is_some_and(Gesture::fills_mouth)
     }
 
     fn step_yaw(&mut self, delta: f32) {

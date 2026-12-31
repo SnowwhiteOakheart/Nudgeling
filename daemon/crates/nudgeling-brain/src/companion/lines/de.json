@@ -208,6 +208,8 @@
     "need_curiosity": ["Ich brauch mal was Neues! Zieh mir was anderes an, oder sehen wir zusammen einen Film?", "Hier kenn ich schon alles. Trag mich doch mal an einen anderen Platz, oder erzähl mir was.", "Mir fehlt Abwechslung. Neue Kleidung, ein Film, ein Spiel, ein anderer Platz: Hauptsache, etwas Neues!"],
     "need_nothing": ["Mir fehlt gerade nichts. Danke, dass du fragst!", "Alles da, was ich brauche. Und du bist auch da.", "Ich bin rundum versorgt."],
     "not_hungry": ["Nein danke, ich bin satt.", "Uff, da passt gerade nichts mehr rein. Später gern!", "Lieb von dir, aber ich hab keinen Hunger."],
+    "wants_food": ["Oh, ist das für mich? Ich komme!", "Hmm, lecker! Warte, ich bin gleich da!", "Das will ich! Nicht wegziehen!"],
+    "drink_reminder": ["Zeit für einen Schluck! Trink doch auch etwas, ja?", "Ich trinke jetzt ein Glas Wasser. Machst du mit?", "Kleine Trinkpause! Hast du heute schon genug getrunken?", "Prost! Vergiss du aber auch das Trinken nicht."],
     "revived": ["Danke … das war wirklich nötig."],
     "neglected": ["Du hast gar keine Zeit mehr für mich.", "Ich warte schon so lange auf dich.", "Hast du kurz Zeit für mich? Nur ganz kurz."],
     "left_alone": ["{days} Tage … Ich dachte, du hast mich vergessen."],

@@ -7,7 +7,7 @@ use std::f32::consts::TAU;
 use glam::{Affine3A, Quat, Vec3, vec3};
 
 use crate::ease::{lerp, smoothstep};
-use crate::gesture::{Gesture, cup_tilt, sip};
+use crate::gesture::{Gesture, cup_tilt, sip, straw_sip, toast};
 
 /// From the wrist to what a closed hand holds: along it and off its palm.
 const AROUND_HANDLE: (f32, f32) = (0.05, 0.016);
@@ -16,6 +16,17 @@ pub const CUP_HANDLE: Vec3 = vec3(-0.043, 0.0, 0.0);
 /// The edge of the cup at the lips.
 const CUP_EDGE: Vec3 = vec3(0.0, 0.022, -0.03);
 const CUP_TILTS: f32 = 0.65;
+
+/// The glass of water, in body heights from its middle: how high and wide it is,
+/// where the straw stands in it, bends and ends.
+pub const GLASS: (f32, f32) = (0.068, 0.04);
+pub const STRAW: [Vec3; 3] = [
+    vec3(0.004, -0.028, 0.011),
+    vec3(-0.001, 0.05, -0.014),
+    vec3(-0.002, 0.066, -0.036),
+];
+/// The hand around the glass.
+const AROUND_GLASS: (f32, f32) = (0.052, 0.027);
 
 /// Around a whole apple or a rice ball, and around what is left of the apple.
 const AROUND_SNACK: (f32, f32) = (0.053, 0.034);
@@ -35,7 +46,7 @@ pub const CAKE_HIGH: f32 = 0.034;
 const CAKE_GRIP: Vec3 = vec3(-0.018, 0.006, 0.0);
 /// From the lips to the middle of the plate, and from there to the piece.
 const PLATE_AT: Vec3 = vec3(0.03, -0.165, 0.15);
-const CAKE_ON_PLATE: Vec3 = vec3(0.0, 0.022, 0.0);
+pub const CAKE_ON_PLATE: Vec3 = vec3(0.0, 0.022, 0.0);
 /// The way of one bite, seconds before and after it: reaches out, has it, lifts
 /// it, is at the mouth, leaves, has laid it down, has let go.
 const CAKE_WAY_S: [f32; 7] = [-1.35, -0.8, -0.65, -0.12, 0.2, 0.75, 1.15];
@@ -233,6 +244,21 @@ impl Gesture {
                     turn * vec3(cos, 0.0, -sin),
                 ))
             }
+            Self::DrinkWater => {
+                let (near, up) = (straw_sip(t), toast(t));
+                // Tilted a little to the user it drinks to.
+                let turn = Quat::from_rotation_x(0.16 * up);
+                let at = vec3(-0.035, -0.17, 0.12)
+                    .lerp(-STRAW[2] + vec3(0.0, 0.007, 0.001), near)
+                    .lerp(vec3(-0.075, -0.07, 0.2), up);
+                Some(Held::new(
+                    (at, turn),
+                    Vec3::ZERO,
+                    AROUND_GLASS,
+                    turn * vec3(0.72, 0.0, 0.69),
+                    turn * vec3(0.69, 0.0, -0.72),
+                ))
+            }
             _ => None,
         }
     }
@@ -249,6 +275,7 @@ mod tests {
             Gesture::EatApple,
             Gesture::EatCake,
             Gesture::Drink,
+            Gesture::DrinkWater,
         ] {
             let mut last = gesture.holds(false, 0.0).expect("holds it").wrist();
             let mut t = 0.0;
@@ -289,6 +316,10 @@ mod tests {
         let cup = Gesture::Drink.holds(false, 1.4).expect("holds it");
         assert!((cup.at + cup.turn * CUP_EDGE).length() < 1e-4);
         assert!((cup.turn * Vec3::Y).z < -0.5, "tilted to the face");
+        let glass = Gesture::DrinkWater.holds(false, 5.0).expect("holds it");
+        let straw = glass.at + glass.turn * STRAW[2];
+        assert!(straw.length() < 0.01, "the straw between the lips");
+        assert_eq!(glass.turn, Quat::IDENTITY, "nothing is spilt");
     }
 
     #[test]

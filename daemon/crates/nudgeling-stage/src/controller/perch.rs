@@ -486,7 +486,11 @@ impl Controller {
             }
             _ => false,
         };
-        let to = if is_in && !self.is_eating() { 1.0 } else { 0.0 };
+        let to = if is_in && !self.is_mouth_full() {
+            1.0
+        } else {
+            0.0
+        };
         self.perch.eyes = move_toward(self.perch.eyes, to, delta / EYES_CLOSE_S);
         smoothstep(0.0, 1.0, self.perch.eyes)
     }

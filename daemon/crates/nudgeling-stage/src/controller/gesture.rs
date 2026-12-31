@@ -2,7 +2,7 @@
 
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Gesture;
-use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, cup_tilt};
+use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, cup_tilt, draws, straw_sip};
 use nudgeling_protocol::{self as protocol, HandstandState, LookTarget};
 
 use super::perch::{Perch, SEAT_FACING};
@@ -182,6 +182,7 @@ pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::ThumbsUp => Gesture::ThumbsUp,
         P::Victory => Gesture::Victory,
         P::CheckTime => Gesture::CheckTime,
+        P::DrinkWater => Gesture::DrinkWater,
         // Choose once, before the controller starts the motion.
         P::Handstand if Rng::default().share() < 0.5 => Gesture::HandstandFront,
         P::Handstand | P::HandstandSide => Gesture::Handstand,
@@ -361,7 +362,7 @@ impl Controller {
         if motion == Gesture::Shelter {
             self.gesture.pattern = Rng::default().pick(3);
         }
-        if motion.is_meal() && self.rig.lies() {
+        if motion.fills_mouth() && self.rig.lies() {
             // Sits up first.
             self.gesture.time = -SITS_UP_S;
         }
@@ -399,7 +400,7 @@ impl Controller {
     /// Bends down to its shoes, turned to `side` (-1 left, 1 right), if it stands
     /// there and has time for it; see [`Event::HandsAtShoes`].
     pub fn changes_shoes(&mut self, side: f32) -> bool {
-        if !self.is_free() || !self.visible || self.is_eating() {
+        if !self.is_free() || !self.visible || self.is_mouth_full() {
             return false;
         }
         self.play(Gesture::Shoes);
@@ -537,6 +538,12 @@ impl Controller {
         self.gesture.motion.is_some_and(Gesture::is_meal)
     }
 
+    /// It eats or drinks, given to it or its own.
+    #[must_use]
+    pub fn is_mouth_full(&self) -> bool {
+        self.gesture.motion.is_some_and(Gesture::fills_mouth)
+    }
+
     /// Stays fixed through opening and closing.
     pub(crate) fn umbrella_pattern(&self) -> usize {
         self.gesture.pattern
@@ -584,12 +591,12 @@ impl Controller {
             self.events
                 .push(Event::Handstand(state, held.unwrap_or_default()));
         }
+        if motion.fills_mouth() && !self.is_talking() {
+            self.rig.set_viseme("sil", 0.0);
+        }
         if motion.is_meal() {
             // The core and the empty plate do not count.
             let finished = finished || motion.bites().last().is_some_and(|last| time >= *last);
-            if !self.is_talking() {
-                self.rig.set_viseme("sil", 0.0);
-            }
             self.events.push(Event::MealOver { finished });
         }
     }
@@ -681,6 +688,10 @@ impl Controller {
         }
         if motion == Gesture::Drink && !self.is_talking() {
             self.rig.set_viseme("ou", 0.45 * cup_tilt(time));
+        }
+        if motion == Gesture::DrinkWater && !self.is_talking() {
+            self.rig
+                .set_viseme("ou", 0.45 * straw_sip(time) + 0.2 * draws(time));
         }
     }
 }

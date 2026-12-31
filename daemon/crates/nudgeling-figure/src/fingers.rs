@@ -133,6 +133,7 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         G::EatCake if has_cake_in_hand(t) => Some(PINCHES),
         G::EatCake => Some(SOFT),
         G::Drink => Some(HOLDS),
+        G::DrinkWater => Some(AROUND),
         G::Think | G::PointLeft | G::PointRight => Some(POINTING),
         G::Heart => Some(HALF_A_HEART),
         G::Hug | G::HighFive => Some(OPEN),

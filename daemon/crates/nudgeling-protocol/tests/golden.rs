@@ -794,6 +794,7 @@ fn everyday_life() {
             meeting: Some("15:00".into()),
             morning_summary: true,
             evening_chat: false,
+            drink_minutes: 60,
             stays_on_monitor: true,
             in_public: false,
             still_in_public: true,
@@ -802,18 +803,19 @@ fn everyday_life() {
             "type": "everyday",
             "appointments": [{"id": 2, "text": "morgen um 14:00–15:00, „Zahnarzt“"}],
             "meeting": "15:00", "morning_summary": true, "evening_chat": false,
-            "stays_on_monitor": true, "in_public": false, "still_in_public": true
+            "drink_minutes": 60, "stays_on_monitor": true, "in_public": false, "still_in_public": true
         }),
     );
     assert_stage(
         &StageToDaemon::ChangeEveryday {
             morning_summary: None,
             evening_chat: Some(true),
+            drink_minutes: Some(0),
             stays_on_monitor: None,
             in_public: Some(true),
             still_in_public: None,
         },
-        json!({"type": "change_everyday", "evening_chat": true, "in_public": true}),
+        json!({"type": "change_everyday", "evening_chat": true, "drink_minutes": 0, "in_public": true}),
     );
     assert_stage(
         &StageToDaemon::AddReminder {
@@ -1635,6 +1637,7 @@ fn play_gesture_and_bubble() {
         (Gesture::ThumbsUp, "thumbs_up"),
         (Gesture::Victory, "victory"),
         (Gesture::CheckTime, "check_time"),
+        (Gesture::DrinkWater, "drink_water"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },
@@ -2092,6 +2095,14 @@ fn avatar_fed() {
         assert_stage(
             &StageToDaemon::FoodOffered { food },
             json!({"type": "food_offered", "food": name}),
+        );
+        assert_stage(
+            &StageToDaemon::FoodHeld { food },
+            json!({"type": "food_held", "food": name}),
+        );
+        assert_daemon(
+            &DaemonToStage::WantsFood { food },
+            json!({"type": "wants_food", "food": name}),
         );
         assert_daemon(
             &DaemonToStage::TakeFood { food },

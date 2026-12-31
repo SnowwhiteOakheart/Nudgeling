@@ -13,6 +13,10 @@ use crate::widgets::{self, Kind};
 const FACE: f32 = 58.0;
 /// Below this height the picture has no room.
 const FACE_NEEDS: f32 = 460.0;
+/// Below this one the groups of the open area have none.
+const GROUPS_NEED: f32 = 600.0;
+/// A heading this close below the upper edge counts as being there.
+const NEAR_TOP: f32 = 60.0;
 const SEARCH_CHARS: usize = 40;
 
 /// What is searched for, and the group whose settings come next.
@@ -23,6 +27,14 @@ pub(super) struct Search {
     /// Its heading stands there already.
     has_heading: bool,
     found: bool,
+    /// Turn to this group as soon as its heading is drawn.
+    goes_to: Option<T>,
+    /// The group the user chose at the side, until they scroll on.
+    chosen: Option<T>,
+    /// Upper edge of the page on the screen, and the last group whose heading
+    /// went by there.
+    pub(super) top: f32,
+    pub(super) group_above: Option<T>,
 }
 
 impl Search {
@@ -32,6 +44,13 @@ impl Search {
 
     pub(super) fn clear(&mut self) {
         self.words.clear();
+    }
+
+    /// Another page is open.
+    pub(super) fn leaves_group(&mut self) {
+        self.goes_to = None;
+        self.chosen = None;
+        self.group_above = None;
     }
 
     pub(super) fn starts(&mut self) {
@@ -68,7 +87,17 @@ impl Search {
                 name.to_owned()
             };
             ui.add_space(4.0);
+            let top = ui.cursor().min;
             widgets::text(ui, &name, ACCENT_HOVER, SMALL_PX + 0.5);
+            let group = self.group.map(|(_, name)| name);
+            if self.goes_to.is_some() && self.goes_to == group {
+                self.goes_to = None;
+                let heading = Rect::from_min_size(top, vec2(1.0, 1.0));
+                ui.scroll_to_rect(heading, Some(egui::Align::TOP));
+            }
+            if top.y < self.top + NEAR_TOP {
+                self.group_above = group;
+            }
         }
         true
     }
@@ -97,7 +126,38 @@ impl Menu {
             if entry.clicked() {
                 self.go(page, events);
             }
+            if open == Some(page) && view.input.screen.height() >= GROUPS_NEED {
+                self.groups(ui, view, page, events);
+            }
         }
+    }
+
+    /// What the open area holds: a click turns to it.
+    fn groups(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        area: Page,
+        events: &mut Vec<UiEvent>,
+    ) {
+        let scrolls =
+            ui.input(|i| i.smooth_scroll_delta().y != 0.0 || i.pointer.is_decidedly_dragging());
+        if scrolls {
+            self.search.chosen = None;
+        }
+        // On a page of its own none of them is open.
+        let now = (self.search.chosen.or(self.search.group_above)).filter(|_| self.page == area);
+        for &group in area.groups() {
+            if widgets::sub_entry(ui, view.t(group), now == Some(group)).clicked() {
+                if self.page != area {
+                    self.go(area, events);
+                }
+                self.search.goes_to = Some(group);
+                self.search.chosen = Some(group);
+                ui.ctx().request_repaint();
+            }
+        }
+        ui.add_space(4.0);
     }
 
     /// The figure as it looks now, with its name.

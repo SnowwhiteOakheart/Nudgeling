@@ -47,7 +47,8 @@ hold, and let go above a window it sits down there. In its bed, on its sofa or i
 dragging then pushes it to the left or right with its furniture, and it goes on with what it does. **Right-click** it (or click it with
 the middle button) and a wheel opens around it, with a field to write in below. Just type: Enter sends, Shift+Enter starts a new line.
 
-* **Feed**, **Play** and **Keep busy** open a second ring with foods, games and things to do
+* **Feed**, **Play** and **Keep busy** open a second ring with foods, games and things to do. Food is in your hand first: if your companion likes it or is hungry, it comes and takes it;
+  while it sits, is busy or does not care for it, bring it over. A click beside your companion puts it away
 * **Your day** has your tasks, reminders, appointments, timers and the notepad you share
 * **Album** shows how the two of you get on, how your companion feels, its diary and its photos
 * **Settings**, and **Make room** to put it behind your windows, hide it or quit
@@ -116,7 +117,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
   maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.
 * **Behavior:** nudging windows (off at first), joining in when you drag windows, how lively it is, visitors, pranks (off at first; icons it swaps go back by themselves), staying on one
   monitor, strict needs, dancing to music, and watching you play.
-* **Daily life:** quiet hours, the morning summary, the evening chat, the weather, and whether it notices battery and load.
+* **Daily life:** quiet hours, the morning summary, the evening chat, the reminder to drink, the weather, and whether it notices battery and load.
 * **Voice and sound:** volume, the playback and the recording device, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`) and how fast it speaks (each figure keeps its own voice and pace), quiet sounds of what it does (steps, pages, a cup; off at first), microphone, a key to talk, answering only to its name, interrupting it.
 * **Privacy:** everything it notices, remembers and sends to the internet: window titles, typing, conversations and its memories, to read and to
   delete, whole conversations kept word for word for 7 to 365 days (off at first; then you can ask "What did I tell you about my sister last week?"), looking things up, and keeping private things to itself while others watch. At the bottom: full access without asking (off at first).

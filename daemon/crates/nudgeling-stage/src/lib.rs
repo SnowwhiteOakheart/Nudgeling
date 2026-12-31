@@ -56,6 +56,7 @@ mod test_rig;
 pub mod throws;
 pub mod toss;
 mod touch;
+pub mod treat;
 pub mod ui_model;
 pub mod weather_props;
 

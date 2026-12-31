@@ -660,6 +660,16 @@ impl Companion {
         })
     }
 
+    /// Reminds the user to drink after `every` so many minutes (0 = never), and has
+    /// a glass itself.
+    pub fn take_drink_reminder(&mut self, now: Now, every: u16) -> Option<Reaction> {
+        self.presence.drink_due(now.ms, every).then(|| Reaction {
+            face: Some((Expression::Happy, 5000)),
+            gesture: Some(Gesture::DrinkWater),
+            ..self.remarks(Topic::DrinkReminder)
+        })
+    }
+
     // --- Touch & talk ---------------------------------------------------------
 
     /// The user touched it. `spot` is where it stands (0 left .. 1 right),
@@ -774,6 +784,29 @@ impl Companion {
             gesture,
             line,
         }
+    }
+
+    /// The user has something to eat in the hand. What it says if it wants it so
+    /// much that it comes for it: it likes it or wished for it, or it is hungry.
+    pub fn sees_food(&mut self, now: Now, food: Food) -> Option<Reaction> {
+        self.user_active(now);
+        self.postpone_idle(now);
+        // Sulking it waits until somebody brings it.
+        if self.is_sulking(now) {
+            return None;
+        }
+        let is_wanted = self.wish(now) == Some(Wish::Snack(food));
+        let is_hungry = !food.is_drink() && self.state.needs.levels.food >= PECKISH;
+        if !is_wanted && !is_hungry && self.liking(food) != Taste::Favorite {
+            return None;
+        }
+        self.declined_ms = None;
+        Some(Reaction {
+            stimulus: None,
+            face: Some((Expression::Happy, 2500)),
+            gesture: None,
+            line: Some(self.words(Topic::WantsFood)),
+        })
     }
 
     /// The user holds out something to eat. `None`: it takes it. Full it may
@@ -1700,6 +1733,32 @@ mod tests {
         c.state.wishes.wants(now.ms, Wish::Snack(Food::Cake));
         for _ in 0..50 {
             assert_eq!(c.offered(now, Food::Cake), None, "it wished for it");
+        }
+    }
+
+    #[test]
+    fn comes_for_food_it_likes_or_when_hungry() {
+        let now = Now::at(&time(2, 14, 0));
+        let mut c = companion(&time(2, 14, 0));
+        let foods = [Food::Apple, Food::Cake, Food::Onigiri, Food::Tea];
+        let is_favorite = |c: &Companion, food| c.liking(food) == needs::Taste::Favorite;
+        c.state.needs.levels.food = 0.0;
+        for food in foods {
+            let comes = c.sees_food(now, food);
+            assert_eq!(comes.is_some(), is_favorite(&c, food), "full: {food:?}");
+            assert!(comes.is_none_or(|r| r.line.is_some()));
+        }
+        assert!(foods.iter().any(|food| is_favorite(&c, *food)));
+        assert!(foods.iter().any(|food| !is_favorite(&c, *food)));
+        c.state.needs.levels.food = 0.5;
+        for food in foods {
+            let comes = c.sees_food(now, food).is_some();
+            assert_eq!(comes, !food.is_drink() || is_favorite(&c, food), "hungry");
+        }
+        c.state.needs.levels.food = 0.0;
+        for food in foods {
+            c.state.wishes.wants(now.ms, Wish::Snack(food));
+            assert!(c.sees_food(now, food).is_some(), "it wished for {food:?}");
         }
     }
 

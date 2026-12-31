@@ -302,7 +302,7 @@ impl Ik {
         } else {
             self.pose_idle_hands(skeleton);
             // Eating, the hand that holds nothing stays where it rests.
-            if self.gesture.is_none_or(Gesture::is_meal) {
+            if self.gesture.is_none_or(Gesture::fills_mouth) {
                 self.lounge.hands(skeleton, self.height);
             }
             self.move_with_words(skeleton);

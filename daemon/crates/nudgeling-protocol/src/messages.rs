@@ -280,6 +280,13 @@ pub enum DaemonToStage {
         gesture: Gesture,
     },
 
+    /// It likes what the user has in the hand ([`StageToDaemon::FoodHeld`]), or
+    /// it is hungry: it goes there and takes it by itself.
+    WantsFood {
+        /// What.
+        food: Food,
+    },
+
     /// It takes what the user offered ([`StageToDaemon::FoodOffered`]).
     TakeFood {
         /// What.
@@ -765,6 +772,9 @@ pub enum DaemonToStage {
         morning_summary: bool,
         /// It asks in the evening how the day was.
         evening_chat: bool,
+        /// It reminds the user to drink after so many minutes, 0 = never.
+        #[serde(default)]
+        drink_minutes: u16,
         /// It does not change to another monitor by itself.
         stays_on_monitor: bool,
         /// Others watch: it keeps private things to itself.
@@ -1774,6 +1784,8 @@ pub enum Gesture {
     Victory,
     /// Looks at its left wrist, as if it wore a watch there.
     CheckTime,
+    /// Raises a glass of water to the user and drinks from it with a straw.
+    DrinkWater,
     /// Pulls its left foot away, ticklish.
     PullLeftFoot,
     /// Pulls its right foot away, ticklish.
@@ -1833,6 +1845,7 @@ impl Gesture {
                 | Self::ThumbsUp
                 | Self::Victory
                 | Self::CheckTime
+                | Self::DrinkWater
         )
     }
 }
@@ -2036,6 +2049,13 @@ pub enum StageToDaemon {
         /// On its own left side, for whatever it has two of.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         is_left: bool,
+    },
+
+    /// The user took a snack in the hand. Answered with
+    /// [`DaemonToStage::WantsFood`] if it would like to have it.
+    FoodHeld {
+        /// What.
+        food: Food,
     },
 
     /// The user holds out a snack. Answered with [`DaemonToStage::TakeFood`] if
@@ -2246,6 +2266,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::Everyday`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         evening_chat: Option<bool>,
+        /// See [`DaemonToStage::Everyday`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        drink_minutes: Option<u16>,
         /// See [`DaemonToStage::Everyday`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stays_on_monitor: Option<bool>,

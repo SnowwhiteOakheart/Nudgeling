@@ -16,6 +16,8 @@ use crate::voice_config::VoiceConfig;
 
 const KEY: &str = "settings";
 
+/// Reminders to drink come this many minutes apart, if at all.
+const DRINK_MINUTES: std::ops::RangeInclusive<u16> = 15..=240;
 /// Sizes of the figure to choose from, in percent.
 const FIGURE_SIZE: std::ops::RangeInclusive<u8> = 60..=160;
 
@@ -138,6 +140,9 @@ pub struct Settings {
     pub morning_summary: bool,
     /// It asks in the evening how the day was. Off unless the user wants it.
     pub evening_chat: bool,
+    /// It reminds the user to drink after so many minutes at the computer. 0, off,
+    /// unless the user wants it.
+    pub drink_minutes: u16,
     /// It does not change to another monitor by itself.
     pub stays_on_monitor: bool,
     /// Only until the program ends: the user said so instead of switching it on
@@ -251,6 +256,7 @@ impl Default for Settings {
             behind_for_meeting: false,
             morning_summary: false,
             evening_chat: false,
+            drink_minutes: 0,
             stays_on_monitor: false,
             stays_for_now: false,
             home: None,
@@ -415,6 +421,10 @@ impl Settings {
     pub fn in_range(self) -> Self {
         Self {
             volume: self.volume.min(100),
+            drink_minutes: match self.drink_minutes {
+                0 => 0,
+                minutes => minutes.clamp(*DRINK_MINUTES.start(), *DRINK_MINUTES.end()),
+            },
             kept_talk_days: self.kept_talk_days.min(crate::talks::MOST_DAYS),
             pace: self.pace.clamp(*PACES.start(), *PACES.end()),
             foley_volume: self.foley_volume.min(100),
@@ -616,6 +626,7 @@ mod tests {
             behind_for_meeting: true,
             morning_summary: true,
             evening_chat: true,
+            drink_minutes: 45,
             stays_on_monitor: true,
             stays_for_now: false,
             home: Some(ScreenRect::new(-1920, 0, 1920, 1080)),

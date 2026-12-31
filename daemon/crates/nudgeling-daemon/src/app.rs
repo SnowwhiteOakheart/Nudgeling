@@ -1320,13 +1320,15 @@ impl Ctx {
     /// The user changed switches of their day in the menu.
     async fn change_day(
         &self,
-        (morning, evening): (Option<bool>, Option<bool>),
+        (morning, evening, drink): (Option<bool>, Option<bool>, Option<u16>),
         still: Option<bool>,
         modes: [(Mode, Option<bool>); 2],
     ) -> anyhow::Result<()> {
         self.change_settings(|s| {
             s.morning_summary = morning.unwrap_or(s.morning_summary);
             s.evening_chat = evening.unwrap_or(s.evening_chat);
+            s.drink_minutes = drink.unwrap_or(s.drink_minutes);
+            *s = s.in_range();
             s.still_in_public = still.unwrap_or(s.still_in_public);
         })
         .await?;
@@ -3482,6 +3484,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 zone,
                 is_left,
             } => ctx.life.touched(touch, zone, is_left),
+            StageToDaemon::FoodHeld { food } => ctx.life.sees_food(food),
             StageToDaemon::FoodOffered { food } => ctx.life.offered(food),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::SeatShaken { how } => ctx.life.shaken(how),
@@ -3544,12 +3547,13 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::ChangeEveryday {
                 morning_summary,
                 evening_chat,
+                drink_minutes,
                 stays_on_monitor,
                 in_public,
                 still_in_public,
             } => {
                 let modes = [(Mode::Stay, stays_on_monitor), (Mode::Public, in_public)];
-                let day = (morning_summary, evening_chat);
+                let day = (morning_summary, evening_chat, drink_minutes);
                 if let Err(err) = ctx.change_day(day, still_in_public, modes).await {
                     tracing::warn!("settings not stored: {err:#}");
                 }

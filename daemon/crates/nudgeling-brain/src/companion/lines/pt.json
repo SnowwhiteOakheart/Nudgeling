@@ -208,6 +208,8 @@
     "need_curiosity": ["Preciso de alguma novidade! Troca a minha roupa, ou vemos um filme juntos?", "Aqui eu já conheço tudo. Me leva para outro lugar ou me conta alguma coisa."],
     "need_nothing": ["Agora não me falta nada. Que bom que você perguntou!", "Tenho tudo de que preciso."],
     "not_hungry": ["Agora não, estou sem fome.", "Ufa, agora não cabe mais nada. Mais tarde!"],
+    "wants_food": ["Oh, é para mim? Já vou!", "Hmm, que delícia! Espera, já chego aí!"],
+    "drink_reminder": ["Hora de um gole! Bebe alguma coisa também, está bem?", "Vou beber um copo de água. Me acompanha?", "Saúde! Não se esqueça de beber."],
     "revived": ["Valeu … eu precisava mesmo disso."],
     "neglected": ["Você não tem mais tempo para mim."],
     "left_alone": ["{days} dias … Pensei que você tinha me esquecido."],

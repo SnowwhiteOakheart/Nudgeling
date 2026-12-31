@@ -511,6 +511,7 @@ impl Menu {
         });
 
         self.search.group(Page::Daily, T::Hints);
+        self.drink_reminder(ui, view, events);
         let weather = &view.input.weather;
         let place = match &weather.name {
             Some(name) => name,
@@ -521,6 +522,36 @@ impl Menu {
         let notices = (T::NoticeComputer, T::NoticeComputerHelp);
         let on = view.settings.notices_computer;
         self.toggle(ui, view, events, notices, on, |c| &mut c.notices_computer);
+    }
+
+    /// After how many minutes it reminds the user to drink.
+    fn drink_reminder(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        const GAP: f32 = 4.0;
+        const MINUTES: [(u16, &str); 5] = [(0, ""), (30, "30"), (45, "45"), (60, "60"), (90, "90")];
+        let (title, help) = (view.t(T::DrinkReminder), T::DrinkReminderHelp);
+        if !self.search.wants(ui, view, &[title, view.t(help)]) {
+            return;
+        }
+        let now = view.input.everyday.drink_minutes;
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, title, view.brief(help));
+            ui.add_space(5.0);
+            let count = f32::from(u8::try_from(MINUTES.len()).unwrap_or(u8::MAX));
+            let width = (ui.available_width() - (count - 1.0) * GAP) / count;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                for (minutes, name) in MINUTES {
+                    let name = if minutes == 0 { view.t(T::Off) } else { name };
+                    let button = widgets::Button::new(name, Kind::Choice)
+                        .selected(now == minutes)
+                        .text_size(13.0)
+                        .sized(ui, vec2(width, 28.0));
+                    if button.clicked() && now != minutes {
+                        events.push(super::day::change(|c| c.drink_minutes = Some(minutes)));
+                    }
+                }
+            });
+        });
     }
 
     fn quiet_hours(&mut self, ui: &mut egui::Ui, view: &View<'_>) {

@@ -43,11 +43,13 @@ const GAP: f32 = 14.0;
 /// Width of the content.
 const WIDTH: f32 = 330.0;
 /// The settings have their areas on the left and a little more room.
-const SIDE_WIDTH: f32 = 148.0;
+const SIDE_WIDTH: f32 = 164.0;
 const SPLIT: f32 = 26.0;
 const SETTINGS_WIDTH: f32 = 344.0;
-/// The settings keep this height, so that nothing jumps between the areas.
-const SETTINGS_HEIGHT: f32 = 440.0;
+/// The settings keep their height, so that nothing jumps between the areas: this
+/// share of the screen, but never less or more than that.
+const SETTINGS_SHARE: f32 = 0.66;
+const SETTINGS_HEIGHT: (f32, f32) = (440.0, 700.0);
 /// The notepad needs room to write.
 const NOTEPAD_WIDTH: f32 = 460.0;
 const NOTEPAD_HEIGHT: f32 = 480.0;
@@ -137,6 +139,25 @@ impl Page {
         Self::Privacy,
         Self::System,
     ];
+
+    /// The groups of an area of the settings, from top to bottom.
+    const fn groups(self) -> &'static [T] {
+        match self {
+            Self::Figure => &[T::WhoItIs, T::HowItLooks, T::Extras],
+            Self::Behaviour => &[T::OwnLife, T::OnTheDesktop, T::MusicAndGames],
+            Self::Daily => &[T::CalmTimes, T::MorningEvening, T::Hints],
+            Self::Voice => &[T::Speaking, T::ListeningGroup, T::Sounds],
+            Self::Privacy => &[
+                T::WhatItNotices,
+                T::WhatItKeeps,
+                T::WhatGoesOut,
+                T::OthersWatch,
+                T::NoSecrets,
+            ],
+            Self::System => &[T::Program, T::Performance, T::Keys, T::FilesAndVersions],
+            _ => &[],
+        }
+    }
 
     /// The area of the settings it belongs to; `None`: it is no setting.
     #[must_use]
@@ -256,6 +277,13 @@ const fn width(page: Page) -> f32 {
 #[must_use]
 pub fn page_height(room: f32, most: f32) -> f32 {
     most.min(room.max(80.0))
+}
+
+/// Height of the settings on a screen this high, in whole points: with a part of
+/// one the panel would be moved in every frame.
+fn settings_height(screen: f32) -> f32 {
+    let (least, most) = SETTINGS_HEIGHT;
+    (screen * SETTINGS_SHARE).clamp(least, most).round()
 }
 
 /// What one frame of a page works with.
@@ -466,6 +494,7 @@ impl Menu {
         self.sure = None;
         self.pad.has_keys = false;
         self.search.clear();
+        self.search.leaves_group();
         self.page = page;
         self.fresh_page = true;
     }
@@ -675,7 +704,7 @@ impl Menu {
                 f32::INFINITY
             } else {
                 let most = match page {
-                    _ if is_setting => SETTINGS_HEIGHT,
+                    _ if is_setting => settings_height(view.input.screen.height()),
                     Page::Notepad => NOTEPAD_HEIGHT,
                     _ => PAGE_HEIGHT,
                 };
@@ -685,6 +714,8 @@ impl Menu {
         if std::mem::take(&mut self.fresh_page) {
             scroll = scroll.vertical_scroll_offset(0.0);
         }
+        self.search.top = ui.cursor().top();
+        self.search.group_above = None;
         scroll.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             match page {

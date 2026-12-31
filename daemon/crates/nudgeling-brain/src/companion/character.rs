@@ -519,16 +519,23 @@ impl Companion {
         })
     }
 
+    /// What it thinks of a snack before it has it.
+    pub(super) fn liking(&self, food: Food) -> Taste {
+        let taste = self.temperament().taste(food, &self.state.meals);
+        let nature = self.state.characters.nature();
+        let grown = nature.map_or(0.0, |nature| nature.foods[food as usize]);
+        match taste {
+            Taste::Fine if grown >= LOVES => Taste::Favorite,
+            Taste::Disliked if grown >= PUTS_UP => Taste::Fine,
+            other => other,
+        }
+    }
+
     /// How a snack goes down, and what it makes of it for the next time.
     pub(super) fn tastes(&mut self, food: Food, now: Now) -> Taste {
-        let mut taste = self.temperament().taste(food, &self.state.meals);
+        let taste = self.liking(food);
         let index = food as usize;
         if let Some(nature) = self.state.characters.nature_mut() {
-            taste = match taste {
-                Taste::Fine if nature.foods[index] >= LOVES => Taste::Favorite,
-                Taste::Disliked if nature.foods[index] >= PUTS_UP => Taste::Fine,
-                other => other,
-            };
             // Once a day, and not out of boredom.
             if taste != Taste::Again && nature.fed_on[index] != Some(now.day) {
                 nature.fed_on[index] = Some(now.day);

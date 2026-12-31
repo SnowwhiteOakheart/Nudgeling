@@ -27,12 +27,15 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Cook together: say “Let's make pancakes” or ask “What should I cook today?”. Your companion lists the ingredients, reckons them for as many people as you like, goes through the recipe step by step when you say “next”, and sets the timers. It knows ten recipes in German and English without a language model; with one it guides you through others, too.
 - Ask “What's on today?”, and your companion tells you the weather, your appointments, alarms and tasks. Ask “How was our day?”, and it looks back: what was in the calendar, what you got done and what you did together. Both also work without a language model and in all ten languages.
 - When you ask for the time, your companion looks at its wrist, as if it wore a watch there.
+- What you feed your companion is now in your hand first. If it likes it or is hungry, it runs over, reaches for it or jumps up to it, takes it and eats. Otherwise you bring it over, and a click beside your companion puts it away again.
+- New under Settings → Daily life: your companion reminds you to drink, every 30, 45, 60 or 90 minutes at the computer. It raises a glass of water to you and drinks along with a straw. It is off at first.
 
 ### Changed
 
 - The mouth of your companion now forms the vowels you really hear, in every language and also when it giggles or sighs. The lips glide from one shape to the next instead of jumping.
 - Your companion finds programs and windows even if the speech recognition spells their names the way they sound, like “Diskort” for Discord.
 - You can cancel a single alarm by its time, by what it is for or by its place in the list, and not only all of them at once.
+- The settings are taller on larger screens, so you scroll much less. The left side also lists the groups of the open area, and a click jumps there.
 
 ### Fixed
 

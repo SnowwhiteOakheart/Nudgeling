@@ -270,6 +270,7 @@ pub(crate) const fn leaves_the_legs(gesture: Gesture) -> bool {
             | G::EatApple
             | G::EatCake
             | G::Drink
+            | G::DrinkWater
             | G::RubEyes
             | G::Nuzzle
             | G::WiggleFingers

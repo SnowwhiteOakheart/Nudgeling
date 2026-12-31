@@ -208,6 +208,8 @@
     "need_curiosity": ["J'ai besoin de nouveauté ! Change-moi de tenue, ou on regarde un film ensemble ?", "Ici, je connais déjà tout. Porte-moi ailleurs ou raconte-moi quelque chose."],
     "need_nothing": ["Il ne me manque rien. Merci de demander !", "J'ai tout ce qu'il me faut."],
     "not_hungry": ["Non merci, je n'ai pas faim.", "Ouf, plus rien ne rentre pour l'instant. Plus tard !"],
+    "wants_food": ["Oh, c'est pour moi ? J'arrive !", "Miam, ça a l'air bon ! Attends-moi !"],
+    "drink_reminder": ["C'est l'heure d'une gorgée ! Bois quelque chose aussi, d'accord ?", "Je bois un verre d'eau. Tu m'accompagnes ?", "Santé ! N'oublie pas de boire, toi non plus."],
     "revived": ["Merci … j'en avais vraiment besoin."],
     "neglected": ["Tu n'as plus de temps pour moi."],
     "left_alone": ["{days} jours … Je croyais que tu m'avais oublié."],

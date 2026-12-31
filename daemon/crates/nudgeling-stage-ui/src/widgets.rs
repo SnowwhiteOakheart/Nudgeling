@@ -536,6 +536,32 @@ pub fn entry(
     response
 }
 
+/// A group within the open area at the side.
+pub fn sub_entry(ui: &mut Ui, name: &str, selected: bool) -> Response {
+    let size = vec2(ui.available_width(), 24.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let painter = ui.painter();
+    painter.rect_filled(rect, RADIUS, Kind::Choice.fill(&response, false));
+    let color = if selected { TEXT } else { DIM };
+    if selected {
+        let mark =
+            Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), vec2(3.0, 14.0));
+        painter.rect_filled(mark, 1.5, ACCENT_HOVER);
+    }
+    let mut words = LayoutJob::simple_singleline(
+        name.to_owned(),
+        FontId::proportional(SMALL_PX + 0.5),
+        if response.hovered() { TEXT } else { color },
+    );
+    words.wrap = TextWrapping::truncate_at_width(rect.width() - 38.0);
+    let words = painter.layout_job(words);
+    let at = pos2(rect.left() + 34.0, rect.center().y - words.size().y / 2.0);
+    painter.galley(at, words, TEXT);
+    focus_ring(ui, rect, &response);
+    info(&response, true, Some(selected), name);
+    response
+}
+
 /// A row that leads to another page; `now` shows what is chosen there.
 pub fn link(ui: &mut Ui, title: &str, now: &str) -> Response {
     let size = vec2(ui.available_width(), 42.0);

@@ -396,7 +396,7 @@ fn long_lists_scroll() {
     assert!(area.contains_rect(rect), "{rect:?}");
     // A longer page grows the panel again after a short one, up to its limit.
     assert!(
-        rect.height() > 430.0 && rect.height() < 520.0,
+        rect.height() > 430.0 && rect.height() < 560.0,
         "{rect:?} {short}"
     );
 }
@@ -899,6 +899,45 @@ fn the_settings_keep_their_size() {
         h.run_steps(4);
         assert_eq!(menu_rect(&h), rect, "{page:?}");
     }
+}
+
+#[test]
+fn the_side_shows_the_groups_of_the_open_area() {
+    use egui_kittest::kittest::NodeT as _;
+    let mut h = open(input(), Page::Behaviour);
+    let chosen = |h: &Harness<'static, State>, label: &str| {
+        let entry = h.get_by_role_and_label(Role::Button, label);
+        entry.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+            || entry.accesskit_node().is_selected() == Some(true)
+    };
+    let top = |h: &Harness<'static, State>, label: &str| {
+        let all = h.get_all_by_role_and_label(Role::Label, label);
+        all.map(|node| node.rect().top()).fold(f32::MAX, f32::min)
+    };
+    assert!(chosen(&h, "Eigenleben"), "the first one is at the top");
+    let before = top(&h, "Musik und Spiele");
+    h.get_by_role_and_label(Role::Button, "Musik und Spiele")
+        .click();
+    h.run_ok();
+    h.run_steps(2);
+    let after = top(&h, "Musik und Spiele");
+    assert!(after < before - 100.0, "{before} {after}");
+    assert!(chosen(&h, "Musik und Spiele") && !chosen(&h, "Eigenleben"));
+    // Another area shows its own.
+    click(&mut h, "System");
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Musik und Spiele")
+            .is_none()
+    );
+    // A low screen has no room for them.
+    let mut low = input();
+    low.screen.max.y = 560.0;
+    low.area.max.y = 560.0;
+    let h = open(low, Page::Behaviour);
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Musik und Spiele")
+            .is_none()
+    );
 }
 
 #[test]
@@ -1671,6 +1710,7 @@ fn silent_and_discreet_are_seen_on_every_page_and_end_there() {
             stays_on_monitor: None,
             morning_summary: None,
             evening_chat: None,
+            drink_minutes: None,
         }),
     ] = told.as_slice()
     else {
@@ -1690,6 +1730,25 @@ fn a_switch_of_the_day_sends_only_itself() {
             still_in_public: None,
             morning_summary: None,
             evening_chat: None,
+            drink_minutes: None,
+        }),
+    ] = told.as_slice()
+    else {
+        panic!("{told:?}");
+    };
+}
+
+#[test]
+fn chooses_how_often_it_reminds_to_drink() {
+    let mut h = open(input(), Page::Daily);
+    h.get_by_label("Ans Trinken erinnern");
+    click(&mut h, "60");
+    let told = events(&mut h);
+    let [
+        UiEvent::Everyday(StageToDaemon::ChangeEveryday {
+            drink_minutes: Some(60),
+            evening_chat: None,
+            ..
         }),
     ] = told.as_slice()
     else {

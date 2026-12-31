@@ -195,6 +195,8 @@ texts! {
     MorningSummaryHelp: "Wetter, Termine und offene Aufgaben.\nEs sagt sie zur ersten Begrüßung des Tages.", "Weather, appointments and open tasks.\nIt tells them with the first greeting of the day.", "天气、日程和未完成的任务。\n它会在当天第一次问候时告诉你。";
     EveningChat: "Plausch am Abend", "Evening chat", "晚间闲聊";
     EveningChatHelp: "Fragt einmal, wie dein Tag war.\nDie Antwort kommt ins Tagebuch.", "Asks once how your day was.\nThe answer goes into the diary.", "问一次你今天过得怎么样。\n你的回答会写进日记。";
+    DrinkReminder: "Ans Trinken erinnern", "Remind me to drink", "提醒我喝水";
+    DrinkReminderHelp: "Nach so vielen Minuten am Computer.\nEs trinkt dann selbst ein Glas mit.", "After so many minutes at the computer.\nIt has a glass itself then.", "使用电脑这么多分钟后提醒。\n它自己也会喝一杯。";
     Coin: "Münze", "Coin", "抛硬币";
     Dice: "Würfel", "Die", "骰子";
     GuessNumber: "Zahl raten", "Guess a number", "猜数字";

@@ -14,8 +14,8 @@ use nudgeling_figure::rig::{Prop, Rig};
 use nudgeling_figure::thing::Thing;
 use nudgeling_figure::{Gesture, SHOES};
 use nudgeling_protocol::{
-    CardPick, CarryState, DaemonToStage, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect,
-    StageGame, StageToDaemon, TouchZone, UiLanguage, WindowId,
+    CardPick, CarryState, DaemonToStage, Food, MouseButton, PROTOCOL_VERSION, ScreenPoint,
+    ScreenRect, StageGame, StageToDaemon, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_stage_ui::InspectTarget;
 use nudgeling_stage_ui::Page;
@@ -58,6 +58,7 @@ use crate::space::{Camera, Space};
 use crate::throws::{CoinToss, DiceRoll};
 use crate::toss::Toss;
 use crate::touch::Touch;
+use crate::treat::{Can, Treat};
 use crate::ui_model::{UiCommand, UiEvent, UiModel};
 use crate::weather_props;
 
@@ -66,7 +67,7 @@ const PIXELS_PER_METER: f32 = 190.0;
 const FOV_DEGREES: f32 = 30.0;
 /// Room in the window beside the figure and above its head for bubble and
 /// menu, at a scale of 100 %. The settings are the widest.
-const UI_ROOM: Vec2 = vec2(574.0, 330.0);
+const UI_ROOM: Vec2 = vec2(590.0, 330.0);
 /// The figure's own question, whether the user really wants to end the program.
 /// The daemon counts its questions up from 1.
 const QUIT_QUESTION: u64 = u64::MAX;
@@ -165,6 +166,8 @@ pub struct Stage {
     chase: Chase,
     game: HideAndSeek,
     meal: Meal,
+    /// What the user has in the hand for it.
+    treat: Treat,
     icon_play: IconPlay,
     pastime: Pastime,
     foley: Foley,
@@ -275,6 +278,7 @@ impl Stage {
             chase: Chase::default(),
             game: HideAndSeek::default(),
             meal: Meal::default(),
+            treat: Treat::default(),
             icon_play: IconPlay::default(),
             pastime: Pastime::default(),
             foley: Foley::default(),
@@ -403,6 +407,7 @@ impl Stage {
         self.is_behind
             && !self.is_menu_open
             && !self.ring.is_open()
+            && !self.treat.is_held()
             && self.asks_to_stay.is_none()
             && !self.controller.is_in_hand()
     }
@@ -470,6 +475,8 @@ impl Stage {
         props.extend(self.rhythm.props(&self.controller));
         props.extend(self.chase.props(&self.controller));
         props.extend(self.meal.props(&self.controller));
+        props.extend(crate::meal::glass(&self.controller));
+        props.extend(self.treat.props(&self.controller));
         props.extend(self.coin.props(&self.controller));
         props.extend(self.dice.props(&self.controller));
         props.extend(weather_props::props(&self.controller));
@@ -560,6 +567,7 @@ impl Stage {
         self.corner_question = None;
         self.stop_begging();
         self.cancel_closeup();
+        self.treat.put_away(&mut self.controller);
         self.interaction.on_disconnected(&mut self.controller);
         // Nobody would tell it when to stop.
         self.bedtime.stop(&mut self.controller);
@@ -604,6 +612,7 @@ impl Stage {
             PointerEvent::Moved => {
                 // On the way to a slice the pointer crosses the figure.
                 if !self.ring.is_open()
+                    && !self.treat.is_held()
                     && !self.game.is_playing()
                     && !self.corner.is_playing()
                     && !is_showing
@@ -626,6 +635,10 @@ impl Stage {
             PointerEvent::Pressed(button) => {
                 if !self.buttons.contains(&button) {
                     self.buttons.push(button);
+                }
+                if self.treat.is_held() {
+                    self.treat.click(button == MouseButton::Left, c);
+                    return;
                 }
                 if self.corner.is_playing() {
                     if Touch::is_on_figure(c, at) {
@@ -811,11 +824,7 @@ impl Stage {
                 }
                 self.outgoing.push(message);
             }
-            // Whether it wants it knows the daemon. With its mouth full it does not argue.
-            UiEvent::FoodChosen(food) if self.ui.online && !self.controller.is_eating() => {
-                self.outgoing.push(StageToDaemon::FoodOffered { food });
-            }
-            UiEvent::FoodChosen(food) => self.serve(food),
+            UiEvent::FoodChosen(food) => self.hold_food(food),
             UiEvent::HideAndSeekWanted => self.start_game(StageGame::HideAndSeek),
             UiEvent::Inspect(target) => self.look_into(target),
             UiEvent::FigureChosen(file) => {
@@ -833,14 +842,67 @@ impl Stage {
         }
     }
 
-    /// It eats or drinks this now.
-    fn serve(&mut self, food: nudgeling_protocol::Food) {
+    /// The user takes this in the hand, to give it to the figure.
+    fn hold_food(&mut self, food: Food) {
+        if self.ring.close() {
+            self.commands.push_back(UiCommand::CloseRing);
+        }
+        self.close_menu();
+        self.chase.stop();
+        // Whether it wants it knows the daemon.
+        let is_wanted = !self.ui.online;
+        self.treat.hold(food, is_wanted, &self.controller);
+        if !is_wanted {
+            self.outgoing.push(StageToDaemon::FoodHeld { food });
+        }
+    }
+
+    fn update_treat(&mut self, delta: f32) {
+        let c = &mut self.controller;
+        let is_away = !c.visible
+            || self.game.is_playing()
+            || self.corner.is_playing()
+            || self.asks_to_stay.is_some();
+        if is_away {
+            self.treat.put_away(c);
+        }
+        let has_time = !self.is_occupied
+            && !self.doorway.is_crossing()
+            && !self.relay.is_playing()
+            && self.cloud.is_none();
+        let can = Can {
+            walk: has_time && c.is_free(),
+            reach: (has_time || self.closeup.is_face_to_face()) && c.is_free(),
+            eat: !c.is_mouth_full() && !c.is_carried() && !c.is_stumbling(),
+        };
+        let taken = self.treat.update(delta, can, c, &mut self.outgoing);
+        if let Some((food, from)) = taken {
+            self.make_ready_to_eat();
+            let c = &mut self.controller;
+            let eats = self.meal.take(food, from, c);
+            self.treat.is_given(eats, c);
+        }
+        let c = &mut self.controller;
+        if let Some(area) = self.treat.area(c) {
+            c.space.show_this_too(area);
+        }
+    }
+
+    /// It eats or drinks this now: what the user holds, or out of nowhere.
+    fn serve(&mut self, food: Food) {
+        if self.treat.is_taken(food) {
+            return;
+        }
+        self.make_ready_to_eat();
+        self.meal.serve(food, &mut self.controller);
+    }
+
+    fn make_ready_to_eat(&mut self) {
         // A meal before ends first.
         self.corner.cancel(&mut self.controller);
         self.controller.stop_gesture();
         self.ball.stop(&mut self.controller, &mut self.outgoing);
         self.handle_events();
-        self.meal.serve(food, &mut self.controller);
     }
 
     /// What the menu wants to know about a file or a content folder; without
@@ -1297,7 +1359,7 @@ impl Stage {
             c.play(nudgeling_figure::Gesture::PushAwayRight);
             self.shove.push(c.pushes_to(), c.height_px());
         }
-        if self.ring.is_open() {
+        if self.ring.is_open() || self.treat.is_held() {
             self.touch.forget_strokes();
         } else if self.touch.is_waved_at(c, self.time)
             && !self.is_menu_open
@@ -1333,6 +1395,8 @@ impl Stage {
         if let Some(area) = more.or(self.pastime.area(c)) {
             c.space.show_also(Some(area));
         }
+        self.update_treat(delta);
+        let c = &mut self.controller;
         self.menu_place.carry(c.pointer);
         if let Some(area) = self.menu_place.needs(&c.space.layout) {
             c.space.show_this_too(area);
@@ -1376,6 +1440,7 @@ impl Stage {
             || self.asks_to_stay.is_some()
             || self.icon_play.is_playing()
             || self.chase.is_playing()
+            || self.treat.is_playing()
             || self.ball.is_playing()
             || self.toss.is_playing()
             || self.board.is_moving()
@@ -1757,11 +1822,13 @@ impl Stage {
         let hands = self.hands.targets(&self.controller);
         let window = self.controller.space.window().min;
         let shoes = self.shoes.grip(&self.controller);
+        let treat = self.treat.area(&self.controller);
         let panels: Vec<Rect> = (self.panels.iter().copied())
             .chain(ball)
             .chain(self.rhythm.target(&self.controller))
             .chain(hands)
             .chain(shoes.map(|grip| grip.moved(-window)))
+            .chain(treat.map(|area| area.moved(-window)))
             .chain(self.pastime.stock().map(|stock| stock.moved(-window)))
             .collect();
         let told = self.clicks.update(
@@ -1788,7 +1855,8 @@ impl Stage {
         let is_free = c.visible && !plays && self.clicks.is_on_figure(c, &self.panels);
         let is_pressed = self.touch.is_pressed();
         let shows = c.is_in_hand() || self.touch.is_sliding() || is_free;
-        self.ui.hand = self.caress.update(delta, shows, is_pressed, c);
+        let strokes = self.caress.update(delta, shows, is_pressed, c);
+        self.ui.hand = self.treat.hand(c).or(strokes);
     }
 
     fn report_state(&mut self, delta: f32) {
@@ -1802,7 +1870,8 @@ impl Stage {
             || c.is_carried()
             || c.is_squeezed()
             || c.is_stumbling()
-            || c.is_eating()
+            || c.is_mouth_full()
+            || self.treat.is_held()
             || self.icon_play.is_playing()
             || self.ball.is_playing()
             || self.rhythm.is_playing()

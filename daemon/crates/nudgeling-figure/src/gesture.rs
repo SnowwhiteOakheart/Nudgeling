@@ -57,6 +57,7 @@ gestures! {
     Scissors "scissors" 3.4,
     Eat "eat" 7.0,
     Drink "drink" 5.0,
+    DrinkWater "drink_water" 9.6,
     RaiseRightArm "raise_right_arm" 5.2,
     RaiseLeftArm "raise_left_arm" 5.2,
     RaiseArms "raise_arms" 5.2,
@@ -161,6 +162,10 @@ const CHEWS_PER_S: f32 = 2.2;
 const SIPS_S: [[f32; 4]; 2] = [[0.4, 0.9, 1.9, 2.4], [2.7, 3.2, 4.2, 4.7]];
 /// It is tilted this fast once it is there.
 const CUP_TILTS_S: f32 = 0.3;
+/// The same for a glass of water with a straw. Before the first sip it raises the
+/// glass to the user, and has time to say something.
+const STRAW_SIPS_S: [[f32; 4]; 2] = [[3.4, 4.0, 5.5, 6.0], [6.6, 7.1, 8.5, 9.0]];
+const TOASTS_S: [f32; 4] = [0.5, 1.1, 2.3, 3.0];
 /// Tossing a coin (stage only): it leaves the right hand, is caught, lies on the
 /// back of the left hand, and the right hand has uncovered it (s).
 pub const COIN_UP_S: f32 = 0.8;
@@ -520,6 +525,7 @@ impl Gesture {
             | Self::Eat
             | Self::EatApple
             | Self::Drink
+            | Self::DrinkWater
             | Self::RaiseRightArm
             | Self::PointLeft
             | Self::PushAwayLeft
@@ -820,7 +826,7 @@ impl Gesture {
             Self::Victory => Some((Vec3::new(out * 0.2, 1.0, 0.1), Vec3::Z)),
             // Before the belly, with the back of the hand to the front.
             Self::TouchHands => Some((Vec3::new(-out, -0.15, 0.1), Vec3::NEG_Z)),
-            Self::Eat | Self::EatApple | Self::EatCake | Self::Drink => {
+            Self::Eat | Self::EatApple | Self::EatCake | Self::Drink | Self::DrinkWater => {
                 self.holds(is_left, t).map(Held::aim)
             }
             _ => self.tumbling_aim(t),
@@ -959,6 +965,8 @@ impl Gesture {
             Self::Think => Vec3::new(0.1, 0.0, -0.08),
             Self::Eat | Self::EatApple | Self::EatCake => Vec3::new(0.1, 0.0, 0.0),
             Self::Drink => Vec3::new(0.06 - 0.16 * cup_tilt(t), 0.0, 0.0),
+            // To the user first, then down to the straw.
+            Self::DrinkWater => Vec3::new(0.09 * straw_sip(t), 0.0, -0.09 * toast(t)),
             Self::Heart => Vec3::new(-0.04, 0.0, 0.12),
             Self::Sulk => Vec3::new(-0.06, 0.0, 0.06),
             Self::Bow => Vec3::new(0.3 * bow_bend(t), 0.0, 0.0),
@@ -1151,6 +1159,43 @@ pub fn drink_left(t: f32) -> f32 {
     })
 }
 
+/// How close the straw is to the mouth.
+#[must_use]
+pub fn straw_sip(t: f32) -> f32 {
+    STRAW_SIPS_S
+        .iter()
+        .map(|[leaves, there, back, down]| {
+            smoothstep(*leaves, *there, t) * (1.0 - smoothstep(*back, *down, t))
+        })
+        .sum()
+}
+
+/// How hard it draws on the straw.
+#[must_use]
+pub fn draws(t: f32) -> f32 {
+    STRAW_SIPS_S
+        .iter()
+        .map(|[_, there, back, _]| {
+            smoothstep(*there, there + 0.2, t) * (1.0 - smoothstep(back - 0.2, *back, t))
+        })
+        .sum()
+}
+
+/// How far it raises the glass to the user.
+#[must_use]
+pub fn toast(t: f32) -> f32 {
+    let [begins, up, ends, down] = TOASTS_S;
+    smoothstep(begins, up, t) * (1.0 - smoothstep(ends, down, t))
+}
+
+/// Share of the water that is left in the glass: it does not drink it up.
+#[must_use]
+pub fn water_left(t: f32) -> f32 {
+    STRAW_SIPS_S.iter().fold(1.0, |left, [_, there, back, _]| {
+        left - 0.35 * ((t - there - 0.2) / (back - there - 0.4)).clamp(0.0, 1.0)
+    })
+}
+
 impl Gesture {
     /// It eats something with this.
     #[must_use]
@@ -1158,7 +1203,13 @@ impl Gesture {
         !self.bites().is_empty()
     }
 
-    /// It eats or drinks: not lying down.
+    /// It has something in its mouth, given to it or its own: not lying down.
+    #[must_use]
+    pub fn fills_mouth(self) -> bool {
+        self.is_meal() || self == Self::DrinkWater
+    }
+
+    /// It eats or drinks what the user gave it.
     #[must_use]
     pub fn is_meal(self) -> bool {
         self.eats() || self == Self::Drink
@@ -1214,7 +1265,7 @@ impl Gesture {
 #[cfg(test)]
 mod tests {
     use super::{Gesture as G, HOP_AIR, HOP_HEIGHT, HOP_S, toes};
-    use super::{cup_tilt, drink_left, sip};
+    use super::{cup_tilt, draws, drink_left, sip, straw_sip, toast, water_left};
     use crate::fingers::curls;
     use glam::Vec3;
     use std::f32::consts::TAU;
@@ -1431,6 +1482,25 @@ mod tests {
             before = left;
         }
         assert_eq!(sips, 2);
+    }
+
+    #[test]
+    fn raises_the_glass_before_it_drinks() {
+        let end = G::DrinkWater.duration();
+        assert!(water_left(0.0) == 1.0 && (0.25..0.35).contains(&water_left(end)));
+        let mut before = 1.0;
+        for t in (0..=192u8).map(|i| f32::from(i) * 0.05) {
+            assert!(toast(t) == 0.0 || straw_sip(t) == 0.0, "at {t}");
+            let left = water_left(t);
+            assert!(
+                left <= before && (left == before || straw_sip(t) > 0.99),
+                "at {t}"
+            );
+            assert!(draws(t) == 0.0 || straw_sip(t) > 0.99, "at {t}");
+            before = left;
+        }
+        assert!(toast(1.7) == 1.0 && draws(5.0) == 1.0);
+        assert!(!G::DrinkWater.is_meal() && G::DrinkWater.fills_mouth());
     }
 
     #[test]

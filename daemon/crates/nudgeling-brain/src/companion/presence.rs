@@ -11,6 +11,8 @@ pub const PAUSE_MS: i64 = 5 * 60_000;
 pub const BREAK_AFTER_MS: i64 = 90 * 60_000;
 /// ... and again after this long.
 pub const BREAK_AGAIN_MS: i64 = 30 * 60_000;
+/// Between a break suggestion and the reminder to drink.
+const APART_MS: i64 = 10 * 60_000;
 
 /// Tracks activity.
 #[derive(Debug, Clone)]
@@ -18,6 +20,9 @@ pub struct Presence {
     last_active: i64,
     working_since: i64,
     last_reminder: Option<i64>,
+    /// Since then nobody was reminded to drink.
+    dry_since: i64,
+    last_drink: Option<i64>,
 }
 
 impl Presence {
@@ -28,6 +33,8 @@ impl Presence {
             last_active: now,
             working_since: now,
             last_reminder: None,
+            dry_since: now,
+            last_drink: None,
         }
     }
 
@@ -35,6 +42,9 @@ impl Presence {
     pub fn active(&mut self, now: i64) -> i64 {
         let gap = (now - self.last_active).max(0);
         self.last_active = self.last_active.max(now);
+        if gap >= AWAY_AFTER_MS {
+            self.dry_since = now;
+        }
         if gap >= PAUSE_MS {
             self.working_since = now;
             self.last_reminder = None;
@@ -60,9 +70,28 @@ impl Presence {
             && now - self.working_since >= BREAK_AFTER_MS
             && self
                 .last_reminder
-                .is_none_or(|last| now - last >= BREAK_AGAIN_MS);
+                .is_none_or(|last| now - last >= BREAK_AGAIN_MS)
+            && self.last_drink.is_none_or(|last| now - last >= APART_MS);
         if due {
             self.last_reminder = Some(now);
+        }
+        due
+    }
+
+    /// Time to remind the user to drink, `every` so many minutes at the computer
+    /// (0 = never, and from then on it counts anew)? Counts it as given. A short
+    /// pause does not start it over, only a long one.
+    pub fn drink_due(&mut self, now: i64, every: u16) -> bool {
+        if every == 0 {
+            self.dry_since = now;
+            return false;
+        }
+        let due = self.is_present(now)
+            && now - self.dry_since >= i64::from(every) * 60_000
+            && self.last_reminder.is_none_or(|last| now - last >= APART_MS);
+        if due {
+            self.dry_since = now;
+            self.last_drink = Some(now);
         }
         due
     }
@@ -132,6 +161,40 @@ mod tests {
         // A pause starts it over.
         assert_eq!(p.active(131 * MIN), 6 * MIN);
         assert!(!p.break_due(131 * MIN));
+    }
+
+    #[test]
+    fn reminds_to_drink_as_often_as_wanted() {
+        let mut p = Presence::new(0);
+        let mut drinks = Vec::new();
+        for m in (0..=100).filter(|m| !(40..47).contains(m)) {
+            p.active(m * MIN);
+            // Switched on after ten minutes.
+            if p.drink_due(m * MIN, if m <= 10 { 0 } else { 30 }) {
+                drinks.push(m);
+            }
+        }
+        // The first one was due while nobody was there.
+        assert_eq!(drinks, vec![47, 77]);
+        // Long away: it starts anew.
+        p.active(130 * MIN);
+        assert!(!p.drink_due(130 * MIN, 30));
+        assert!(!p.drink_due(161 * MIN, 30), "an empty chair");
+    }
+
+    #[test]
+    fn does_not_remind_of_two_things_at_once() {
+        let mut p = Presence::new(0);
+        let (mut drinks, mut breaks) = (Vec::new(), Vec::new());
+        for m in 0..=100 {
+            p.active(m * MIN);
+            if p.drink_due(m * MIN, 90) {
+                drinks.push(m);
+            } else if p.break_due(m * MIN) {
+                breaks.push(m);
+            }
+        }
+        assert_eq!((drinks, breaks), (vec![90], vec![100]));
     }
 
     #[test]

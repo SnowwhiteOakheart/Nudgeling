@@ -208,6 +208,8 @@
     "need_curiosity": ["I need something new! Give me something else to wear, or shall we watch a film together?", "I know everything here already. Carry me to another place, or tell me something.", "I could use some variety. New clothes, a film, a game, another place: anything new will do!"],
     "need_nothing": ["I do not need anything right now. Thanks for asking!", "I have all I need. And you are here, too.", "I am perfectly looked after."],
     "not_hungry": ["No thank you, I am full.", "Phew, nothing more fits in right now. Later, gladly!", "That is kind of you, but I am not hungry."],
+    "wants_food": ["Oh, is that for me? I'm coming!", "Mmm, yummy! Wait, I'll be right there!", "I want that! Don't pull it away!"],
+    "drink_reminder": ["Time for a sip! Have something to drink too, okay?", "I'm having a glass of water now. Will you join me?", "Little drink break! Have you had enough to drink today?", "Cheers! Don't you forget to drink either."],
     "revived": ["Thank you … I really needed that."],
     "neglected": ["You have no time for me any more.", "I have been waiting for you for so long.", "Do you have a moment for me? Just a tiny one."],
     "left_alone": ["{days} days … I thought you had forgotten me."],
