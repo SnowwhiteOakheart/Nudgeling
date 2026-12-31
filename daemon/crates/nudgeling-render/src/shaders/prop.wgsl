@@ -6,7 +6,7 @@ struct VertexIn {
     @location(4) z: vec4<f32>,
     @location(5) at: vec4<f32>,
     @location(6) color: vec4<f32>,
-    @location(7) tint: vec3<f32>,
+    @location(7) tint: vec4<f32>,
 }
 
 struct VertexOut {
@@ -24,7 +24,7 @@ fn vs_prop(in: VertexIn) -> VertexOut {
     // Cofactors: right for shapes stretched in one direction, too.
     out.normal = cross(in.y.xyz, in.z.xyz) * in.normal.x + cross(in.z.xyz, in.x.xyz) * in.normal.y
         + cross(in.x.xyz, in.y.xyz) * in.normal.z;
-    out.color = vec4(in.color.rgb * in.tint, in.color.a);
+    out.color = in.color * in.tint;
     out.local = in.position.xy * 2.0;
     out.clip = frame.view_proj * vec4(out.world, 1.0);
     return out;

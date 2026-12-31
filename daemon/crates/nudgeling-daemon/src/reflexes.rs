@@ -974,14 +974,15 @@ impl Reflexes {
 
     /// A game of charades begins, from the menu.
     pub fn starts_charades(&self) {
-        if let Some(body) = &self.body {
+        let is_close = self.body.as_ref().is_some_and(|b| b.view().close);
+        if let Some(body) = self.body.as_ref().filter(|_| !is_close) {
             // It acts with all of its body.
             self.hub.send(DaemonToStage::ComeClose { on: false });
             body.frees_hands();
         }
         let language = self.language();
         let shown = self.settings.get().ui_language;
-        let moves = self.games().charades.start(language, shown, Instant::now());
+        let moves = (self.games().charades).start(language, shown, is_close, Instant::now());
         self.moves_on_aloud(moves, true);
     }
 

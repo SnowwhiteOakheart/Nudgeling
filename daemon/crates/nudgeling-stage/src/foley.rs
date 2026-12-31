@@ -59,6 +59,9 @@ impl Foley {
         if c.hammers(delta) {
             return Some(FoleySound::Hammer);
         }
+        if crate::glass::knocks(delta, c) {
+            return Some(FoleySound::Knock);
+        }
         pastime.sound(delta)
     }
 }

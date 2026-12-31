@@ -409,7 +409,7 @@ impl Stage {
             M::LowerLeg => c.lower_leg(),
             M::ShowFind { find } => {
                 let is_busy = self.ball.is_playing() || self.corner.is_playing() || is_showing;
-                if !is_busy && !self.closeup.is_face_to_face() {
+                if !is_busy {
                     self.find = Some(find);
                     c.play(nudgeling_figure::Gesture::ShowFind);
                 }

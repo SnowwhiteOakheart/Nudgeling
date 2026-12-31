@@ -320,6 +320,11 @@ pub trait Rig {
     fn set_meeting(&mut self, at: Option<Vec3>) {
         let _ = at;
     }
+    /// Where a hand touches the glass between it and the user, world space, see
+    /// [`crate::glass`].
+    fn set_glass(&mut self, at: Option<Vec3>) {
+        let _ = at;
+    }
     /// Where a joint is right now, world space; `None` if the figure has none.
     fn joint(&self, joint: crate::ragdoll::Joint) -> Option<Vec3> {
         self.make_ragdoll(Vec3::ZERO).map(|doll| doll.at(joint))
@@ -418,5 +423,8 @@ pub struct PropMesh {
     /// sRGB, as many as `positions`, multiplied with the color of the prop; empty:
     /// that color alone.
     pub colors: Vec<[f32; 3]>,
+    /// Opacity, as many as `positions`, multiplied with that of the prop; empty:
+    /// that alone. The prop itself must not be opaque then.
+    pub alphas: Vec<f32>,
     pub indices: Vec<u32>,
 }

@@ -917,6 +917,10 @@ impl Rig for Avatar {
         self.ik.meeting = at;
     }
 
+    fn set_glass(&mut self, at: Option<Vec3>) {
+        self.ik.glass = at.filter(|at| at.is_finite());
+    }
+
     fn joint(&self, joint: crate::ragdoll::Joint) -> Option<Vec3> {
         let now = doll_pose::points(&self.skeleton, false, self.height)?;
         Some(self.shown_root().transform_point3(now[joint.index()]))

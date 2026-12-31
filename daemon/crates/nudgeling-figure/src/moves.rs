@@ -369,6 +369,20 @@ impl Gesture {
         there_and_back(0.45, 0.85, self.duration(), t)
     }
 
+    /// Where a hand is on its way over the skin, from the spot it touches (body
+    /// heights, for a body at rest).
+    pub(crate) fn goes(self, is_left: bool, t: f32) -> Vec3 {
+        if self != Self::BrushHair {
+            return Vec3::ZERO;
+        }
+        // From the temple behind the ear, and down.
+        let out = side(is_left);
+        let back = smoothstep(0.7, 1.5, t);
+        let down = smoothstep(1.4, 2.2, t);
+        Vec3::new(out * 0.004, 0.03, 0.05).lerp(Vec3::new(0.0, 0.004, -0.022), back)
+            + Vec3::new(0.0, -0.045, -0.012) * down
+    }
+
     /// How far a hand is on its way along the skin while it rubs, -1 to 1.
     pub(crate) fn rubs(self, t: f32) -> f32 {
         let strokes = match self {
@@ -592,6 +606,10 @@ impl Gesture {
                 within(0.15, 0.85).then_some(false)
             }
             Self::RaiseRightArm => within(0.2, 1.5).then_some(false),
+            // What it draws.
+            Self::BreatheGlass => within(2.2, 5.0).then_some(false),
+            Self::HandOnGlassLeft => within(0.2, 1.3).then_some(true),
+            Self::HandOnGlassRight => within(0.2, 1.3).then_some(false),
             Self::RaiseLeftArm => within(0.2, 1.5).then_some(true),
             Self::WiggleFingers if within(0.2, 1.4) => Some(false),
             Self::WiggleFingers => within(1.4, 2.6).then_some(true),

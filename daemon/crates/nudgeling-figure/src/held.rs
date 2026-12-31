@@ -271,7 +271,7 @@ impl Gesture {
             // On the open hand, held out to the user after a look at it.
             Self::ShowFind => {
                 let shows = 1.0 - looks_down(t);
-                let at = vec3(-0.05, -0.2, 0.17).lerp(vec3(-0.075, -0.15, 0.22), shows);
+                let at = vec3(-0.055, -0.15, 0.17).lerp(vec3(-0.08, -0.108, 0.2), shows);
                 Some(Held::new(
                     (at, Quat::IDENTITY),
                     Vec3::ZERO,

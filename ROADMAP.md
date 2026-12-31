@@ -19,6 +19,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - breaks together: whether the pace of the exercises suits, and whether it notices rightly that somebody joins in
 - the end of the working day: whether what is said as an answer is understood as the plan
 - finds: whether they come at good moments and not too often
+- face to face: whether the small gestures come often enough, and whether the hand at the mouse pointer is nice or in the way
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
 **Full access and files**

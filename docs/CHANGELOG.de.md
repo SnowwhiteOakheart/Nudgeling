@@ -5,9 +5,20 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Added
+
+- Steht deine Figur ganz nah vor dir, steht sie nicht mehr nur da: Ab und zu streicht sie sich die Haare hinters Ohr, stützt das Kinn auf die Hand, gähnt oder legt den Kopf schief.
+- Der Bildschirm ist für deine Figur jetzt eine Glasscheibe: Sie klopft von innen dagegen, oder sie haucht sie an und malt ein Herz hinein. Das macht sie von selbst, wenn sie ganz nah steht, oder wenn du sagst „Klopf an die Scheibe“ oder „Mal ein Herz auf die Scheibe“.
+- Halt die Maus still neben das Gesicht deiner Figur, wenn sie ganz nah steht, und sie legt ihre Hand dagegen.
+- Scharade und die Übungen für die Pause gehen jetzt auch, wenn deine Figur ganz nah steht. Sie zeigt dann nur, was du dort sehen kannst.
+
 ### Changed
 
 - Du kannst deine Figur wieder aus Sessel, Sofa oder Bett heben: Zieh sie mit der Maus deutlich nach oben, zum Beispiel beim Lesen. Das geht auch, wenn sie ganz nah vor dir steht. Nach links und rechts schiebst du sie weiterhin samt Möbeln.
+
+### Fixed
+
+- Ganz nah bei dir sagte deine Figur, dass sie etwas gefunden hat, zeigte es aber nicht. Jetzt hält sie es dir auch dort hin.
 
 ## [0.14.0] - 2026-12-31
 

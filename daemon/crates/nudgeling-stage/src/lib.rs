@@ -24,6 +24,7 @@ pub mod figures;
 pub mod finds;
 pub mod foley;
 pub mod geom;
+pub mod glass;
 pub mod groove;
 pub mod hands;
 pub mod hide_and_seek;

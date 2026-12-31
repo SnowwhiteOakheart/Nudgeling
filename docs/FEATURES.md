@@ -70,7 +70,8 @@ climbs with a ladder, which had better have something to lean on.
 
 * **Type or speak.** Right-click your companion to write to it, or use the microphone. You can let it answer only to its name, or
   hold down a key of your own to talk.
-* **Face to face.** "Come closer" brings it right in front of you, large, for as long as you talk. You can feed it and play rock, paper, scissors there too.
+* **Face to face.** "Come closer" brings it right in front of you, large, for as long as you talk. You can feed it and play there too, and it
+  knocks on the glass, draws a heart in its breath or lays its hand against your mouse pointer.
 * **Ten languages:** English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Korean. The menu is in English
   and German.
 * **Voices.** The large local voice brings nine speakers to choose from, and each figure keeps its own voice and pace. The lips move along, and you can interrupt it mid-sentence.

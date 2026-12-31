@@ -24,6 +24,7 @@ mod faces;
 mod fingers;
 mod flow;
 pub mod gesture;
+pub mod glass;
 pub mod held;
 mod hoop;
 mod ik;

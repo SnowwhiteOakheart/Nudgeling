@@ -32,6 +32,7 @@ use crate::doorway::Doorway;
 use crate::emotes::Emotes;
 use crate::foley::Foley;
 use crate::geom::{Rect, from_point, to_point};
+use crate::glass::Glass;
 use crate::groove::Groove;
 use crate::hands::HandGame;
 use crate::hide_and_seek::HideAndSeek;
@@ -146,7 +147,14 @@ pub enum Request {
 }
 
 /// What `avatar_state` says.
-type State = (ScreenPoint, ScreenRect, bool, bool, bool, Option<WindowId>);
+type State = (
+    ScreenPoint,
+    ScreenRect,
+    bool,
+    bool,
+    (bool, bool),
+    Option<WindowId>,
+);
 
 #[derive(Debug)]
 pub struct Stage {
@@ -183,6 +191,7 @@ pub struct Stage {
     toss: Toss,
     rhythm: RhythmGame,
     closeup: Closeup,
+    glass: Glass,
     hands: HandGame,
     coin: CoinToss,
     dice: DiceRoll,
@@ -294,6 +303,7 @@ impl Stage {
             toss: Toss::default(),
             rhythm: RhythmGame::default(),
             closeup: Closeup::default(),
+            glass: Glass::default(),
             hands: HandGame::default(),
             coin: CoinToss::default(),
             dice: DiceRoll::default(),
@@ -483,6 +493,7 @@ impl Stage {
         props.extend(crate::meal::glass(&self.controller));
         props.extend(crate::finds::props(self.find, &self.controller));
         props.extend(self.treat.props(&self.controller));
+        props.extend(self.glass.props(&self.controller));
         props.extend(self.coin.props(&self.controller));
         props.extend(self.dice.props(&self.controller));
         props.extend(weather_props::props(&self.controller));
@@ -1249,6 +1260,26 @@ impl Stage {
         self.closeup.is_playing() && !is_at_ease
     }
 
+    /// It stands face to face with the user and nothing goes on: no game, no
+    /// menu, nothing in anybody's hand.
+    fn is_at_ease(&self) -> bool {
+        let c = &self.controller;
+        self.closeup.is_face_to_face()
+            && self.closeup.is_near()
+            && !self.is_showing()
+            && c.is_free()
+            && !c.is_mouth_full()
+            && !self.treat.is_playing()
+            && !self.icon_play.is_playing()
+            && !self.game.is_playing()
+            && !self.dice.is_playing()
+            && self.ui.charades.is_none()
+            && self.ui.dropped.is_none()
+            && self.asks_to_stay.is_none()
+            && !self.is_menu_open
+            && !self.ring.is_open()
+    }
+
     /// Comes face to face with the user, or goes back.
     pub(super) fn come_close(&mut self, on: bool) {
         if !on {
@@ -1427,7 +1458,9 @@ impl Stage {
             c.space.show_also(Some(area));
         }
         self.update_treat(delta);
+        let may_reach = self.is_at_ease() && !self.touch.is_pressed();
         let c = &mut self.controller;
+        self.glass.update(delta, may_reach, c);
         self.menu_place.carry(c.pointer);
         if let Some(area) = self.menu_place.needs(&c.space.layout) {
             c.space.show_this_too(area);
@@ -1477,6 +1510,7 @@ impl Stage {
             || self.board.is_moving()
             || self.rhythm.is_playing()
             || self.closeup.is_playing()
+            || self.glass.is_playing()
             || self.dice.is_playing()
             || self.doorway.is_lively()
             || self.relay.is_playing()
@@ -1917,27 +1951,31 @@ impl Stage {
         let (busy, in_menu) = (acts || has_menu, has_menu && !acts);
         let is_elsewhere = self.corner.is_playing() || self.closeup.is_large();
         let close = self.closeup.is_face_to_face();
+        let at_ease = self.is_at_ease() && c.gesture().is_none();
         let state = match self.last_state {
             // For the daemon it stays where it was: it will be back there.
-            Some((at, bounds, ..)) if is_elsewhere => (at, bounds, busy, in_menu, close, None),
+            Some((at, bounds, ..)) if is_elsewhere => {
+                (at, bounds, busy, in_menu, (close, at_ease), None)
+            }
             _ => (
                 to_point(c.anchor),
                 c.screen_bounds(),
                 busy,
                 in_menu,
-                close,
+                (close, at_ease),
                 c.seated_on(),
             ),
         };
         if self.last_state != Some(state) {
             self.last_state = Some(state);
-            let (anchor, bounds, busy, in_menu, close, seated_on) = state;
+            let (anchor, bounds, busy, in_menu, (close, at_ease), seated_on) = state;
             self.outgoing.push(StageToDaemon::AvatarState {
                 anchor,
                 bounds,
                 busy,
                 in_menu,
                 close,
+                at_ease,
                 seated_on,
             });
         }

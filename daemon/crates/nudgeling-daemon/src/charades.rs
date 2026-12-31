@@ -292,6 +292,8 @@ struct Running {
     shown: Language,
     /// Acts that were not yet shown.
     left: Vec<usize>,
+    /// All that it may be about.
+    acts: Vec<usize>,
     round: u8,
     score: u8,
     missed: u8,
@@ -307,6 +309,16 @@ pub struct Moves {
     pub line: Option<String>,
     /// The game was played to its end.
     pub finished: bool,
+}
+
+impl Act {
+    /// Can be guessed while only head and chest are in the picture.
+    const fn shows_close(&self) -> bool {
+        match self.show {
+            Show::Gesture(gesture) => gesture.shows_close(),
+            Show::Activity(_) => false,
+        }
+    }
 }
 
 impl Moves {
@@ -340,14 +352,25 @@ impl Game {
     }
 
     /// Begins a new one. The figure speaks `language`, the answers are written
-    /// as the menus are, in `shown`; guesses count in both.
-    pub fn start(&mut self, language: Language, shown: UiLanguage, now: Instant) -> Moves {
+    /// as the menus are, in `shown`; guesses count in both. `is_close`: the user
+    /// only sees head and chest, so it is about nothing else.
+    pub fn start(
+        &mut self,
+        language: Language,
+        shown: UiLanguage,
+        is_close: bool,
+        now: Instant,
+    ) -> Moves {
         let mut moves = self.end();
         let words = words_of(language);
+        let acts: Vec<usize> = (0..ACTS.len())
+            .filter(|act| !is_close || ACTS[*act].shows_close())
+            .collect();
         let mut running = Running {
             language,
             shown: shown.spoken(),
-            left: (0..ACTS.len()).collect(),
+            left: acts.clone(),
+            acts,
             round: 0,
             score: 0,
             missed: 0,
@@ -602,7 +625,7 @@ impl Running {
             return;
         };
         self.round += 1;
-        let mut others: Vec<usize> = (0..ACTS.len()).filter(|a| *a != act).collect();
+        let mut others: Vec<usize> = (self.acts.iter().copied()).filter(|a| *a != act).collect();
         let mut choices = vec![act];
         while choices.len() < CHOICES
             && let Some(other) = take(&mut others)
@@ -684,7 +707,7 @@ mod tests {
                 assert!(!act_words.hint.is_empty(), "{language:?} {}", act.key);
                 // Who says the name of an answer has guessed it, and only it.
                 let mut game = Game::default();
-                game.start(language, UiLanguage::De, Instant::now());
+                game.start(language, UiLanguage::De, false, Instant::now());
                 assert_eq!(
                     game.hear(&act_words.name, false),
                     Some(Heard::Guess(position(act.key))),
@@ -704,9 +727,22 @@ mod tests {
     }
 
     #[test]
+    fn face_to_face_it_is_about_what_can_be_seen_there() {
+        for _ in 0..20 {
+            let mut game = Game::default();
+            game.start(Language::En, UiLanguage::En, true, Instant::now());
+            let (act, choices) = acting(&game);
+            assert!(choices.contains(&act) && choices.len() == CHOICES);
+            assert!(choices.iter().all(|c| ACTS[*c].shows_close()));
+        }
+        let shown = ACTS.iter().filter(|act| act.shows_close()).count();
+        assert!(shown > usize::from(ROUNDS), "enough for a game");
+    }
+
+    #[test]
     fn the_answers_are_written_as_the_menus_are() {
         let mut game = Game::default();
-        let moves = game.start(Language::En, UiLanguage::De, Instant::now());
+        let moves = game.start(Language::En, UiLanguage::De, false, Instant::now());
         let (_, shown) = acting(&game);
         let german: Vec<String> = (shown.iter())
             .map(|act| name(words_of(Language::De), *act).to_owned())
@@ -727,7 +763,7 @@ mod tests {
     fn five_rounds_with_four_different_answers() {
         let mut game = Game::default();
         let mut now = Instant::now();
-        game.start(Language::En, UiLanguage::En, now);
+        game.start(Language::En, UiLanguage::En, false, now);
         for round in 1..=ROUNDS {
             let (act, choices) = acting(&game);
             assert_eq!(choices.len(), CHOICES);
@@ -753,7 +789,7 @@ mod tests {
     fn a_wrong_answer_is_crossed_out() {
         let mut game = Game::default();
         let now = Instant::now();
-        game.start(Language::En, UiLanguage::En, now);
+        game.start(Language::En, UiLanguage::En, false, now);
         let (act, choices) = acting(&game);
         let index = choices.iter().position(|c| *c != act).expect("another");
         let index = u8::try_from(index).expect("small");
@@ -772,7 +808,7 @@ mod tests {
     fn nobody_answers_and_it_ends() {
         let mut game = Game::default();
         let mut now = Instant::now();
-        game.start(Language::De, UiLanguage::De, now);
+        game.start(Language::De, UiLanguage::De, false, now);
         now += PATIENCE;
         let first = game.tick(now);
         assert!(first.line.expect("reveal").starts_with("Das war"));
@@ -788,7 +824,7 @@ mod tests {
     #[test]
     fn it_hears_guesses_and_leaves_talk_alone() {
         let mut game = Game::default();
-        game.start(Language::De, UiLanguage::De, Instant::now());
+        game.start(Language::De, UiLanguage::De, false, Instant::now());
         let wave = Some(Heard::Guess(position("wave")));
         assert_eq!(game.hear("Du winkst!", false), wave);
         assert_eq!(game.hear("Stopp", false), Some(Heard::Stop));

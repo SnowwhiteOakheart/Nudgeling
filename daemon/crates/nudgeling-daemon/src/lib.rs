@@ -69,6 +69,7 @@ pub mod ipc;
 pub mod life;
 pub mod more_figures;
 pub mod narrowed;
+mod near;
 pub mod noises;
 pub mod notepad;
 pub mod notes;

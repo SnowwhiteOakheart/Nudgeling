@@ -3685,12 +3685,13 @@ async fn stage_event_loop(ctx: Ctx) {
                 busy,
                 in_menu,
                 close,
+                at_ease,
                 seated_on,
             } => {
                 ctx.life.percher().stage_seated(seated_on);
                 ctx.life.avatar_state(anchor, bounds.height, busy);
                 ctx.life.in_menu(in_menu);
-                ctx.life.is_close(close);
+                ctx.life.is_close(close, at_ease);
             }
             StageToDaemon::AvatarClicked { .. }
             | StageToDaemon::WindowContactReached { .. }

@@ -11,6 +11,7 @@ use crate::doll_pose::{self, DollPose};
 use crate::ease::{smoothstep, wrap_angle};
 use crate::fingers::{self, Fingers};
 use crate::gesture::{Gesture, crossed_aim, side};
+use crate::glass::OnGlass;
 use crate::lounge::Lounge;
 use crate::model::{LookAt, LookKind, NodeId};
 use crate::mood::{Hands, Posture};
@@ -21,6 +22,9 @@ use crate::skeleton::{Skeleton, arc};
 use crate::talking::Talk;
 use crate::touch::{Contact, Touch};
 
+/// The wrist of a hand that carries the chin, from the lips (left arm, body
+/// heights).
+const BELOW_CHIN: Vec3 = Vec3::new(0.05, -0.027, -0.018);
 /// Elbows point down and back.
 const ELBOW_POLE: Vec3 = Vec3::new(0.0, -1.0, -0.6);
 /// For gestures with the elbows out to the sides (left arm).
@@ -114,6 +118,8 @@ pub(crate) struct Ik {
     pub(crate) gesture_time: f32,
     /// Where it touches a friend it greets, world space.
     pub(crate) meeting: Option<Vec3>,
+    /// Where a hand touches the glass, world space.
+    pub(crate) glass: Option<Vec3>,
     pub(crate) posture: Posture,
     /// Sits on the floor, leans or lies on its belly.
     pub(crate) lounge: Lounge,
@@ -159,6 +165,7 @@ impl Ik {
             gesture: None,
             gesture_time: 0.0,
             meeting: None,
+            glass: None,
             posture: Posture::default(),
             lounge: Lounge::default(),
             dangle: 0.0,
@@ -746,6 +753,12 @@ impl Ik {
                 let lift = Vec3::Y * OVER_KNEE * away * self.lounge.knee_up();
                 target = lips + (held.wrist() + lift) * self.height;
             }
+            if gesture == Gesture::RestChin
+                && !is_left
+                && let Some(lips) = self.touch.lips(skeleton, self.height)
+            {
+                target = lips + BELOW_CHIN * Vec3::new(side(is_left), 1.0, 1.0) * self.height;
+            }
             if let Some((down, up, wrist)) = gesture.hands_on_floor(t) {
                 let depth = self.touch.palm_depth(is_left, self.height);
                 target += up * (depth - wrist * self.height) * down;
@@ -760,6 +773,11 @@ impl Ik {
                 let to = at.with_y(0.0).normalize_or(Vec3::Z);
                 target = target.lerp(gesture.touches(is_left, at, to, self.height), meets);
             }
+            if let (Some(glass), Some(on)) = (self.glass, gesture.on_glass(is_left, t)) {
+                let at = to_model.transform_point3(glass);
+                self.touch_glass(skeleton, is_left, gesture, at, &on);
+                continue;
+            }
             solve_limb(skeleton, ARMS[usize::from(is_left)], target, weight, pole);
             if let Some((fingers, palm)) = gesture.hand_aim(is_left, t) {
                 aim_hand(skeleton, is_left, fingers.normalize(), palm, weight);
@@ -773,6 +791,38 @@ impl Ik {
         }
     }
 
+    /// A finger or the palm at the glass before it, at `at`.
+    fn touch_glass(
+        &self,
+        skeleton: &mut Skeleton,
+        is_left: bool,
+        gesture: Gesture,
+        at: Vec3,
+        on: &OnGlass,
+    ) {
+        if on.weight <= 0.001 {
+            return;
+        }
+        if let Some(curls) = fingers::curls(gesture, is_left, self.gesture_time) {
+            self.fingers.apply(skeleton, is_left, &curls, on.weight);
+        }
+        let fingers = on.fingers.normalize_or(Vec3::Y);
+        let Some(hand) = skeleton.bone(ARMS[usize::from(is_left)][2]) else {
+            return;
+        };
+        let (Some(part), Some(wanted)) = (
+            self.touch.part(skeleton, on.part, is_left),
+            hand_turn(skeleton, is_left, fingers, on.palm),
+        ) else {
+            return;
+        };
+        let from_wrist = skeleton.turn(hand).inverse() * (part - skeleton.at(hand));
+        let wrist = at - Vec3::Z * on.away * self.height - wanted * from_wrist;
+        let pole = ELBOW_POLE_TALK * Vec3::new(side(is_left), 1.0, 1.0);
+        solve_limb(skeleton, ARMS[usize::from(is_left)], wrist, on.weight, pole);
+        aim_hand(skeleton, is_left, fingers, on.palm, on.weight);
+    }
+
     /// The hand comes to a place on the own body, and the finger or the palm
     /// meets it.
     fn touch_itself(&self, skeleton: &mut Skeleton, is_left: bool, contact: Contact, pole: Vec3) {
@@ -783,6 +833,10 @@ impl Ik {
         if let Some(curls) = fingers::curls(gesture, is_left, t) {
             self.fingers.apply(skeleton, is_left, &curls, weight);
         }
+        let contact = Contact {
+            goes: gesture.goes(is_left, t),
+            ..contact
+        };
         let how = (weight, gesture.near(t));
         self.touch_spot(skeleton, is_left, contact, pole, how);
     }
@@ -812,7 +866,7 @@ impl Ik {
         };
         let from_wrist = skeleton.turn(hand).inverse() * (part - skeleton.at(hand));
         let rubs = self.gesture.map_or(0.0, |g| g.rubs(self.gesture_time));
-        let away = (contact.away(near) + contact.rubs * rubs) * self.height;
+        let away = (contact.away(near) + contact.rubs * rubs + contact.goes) * self.height;
         let wrist = spot + away - wanted * from_wrist;
         solve_limb(skeleton, ARMS[usize::from(is_left)], wrist, weight, pole);
         aim_hand(skeleton, is_left, fingers, contact.palm, weight);

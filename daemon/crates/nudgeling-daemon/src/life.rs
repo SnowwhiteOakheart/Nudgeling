@@ -65,6 +65,7 @@ use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
 use crate::foley::Foley;
 use crate::ipc::StageHub;
+use crate::near::{self, Near};
 use crate::noises::Noise;
 use crate::notes::Notes;
 use crate::pastimes::Pastimes;
@@ -359,6 +360,8 @@ pub(crate) struct StageView {
     in_menu: bool,
     /// It stands face to face with the user.
     pub(crate) close: bool,
+    /// There it does nothing but stand.
+    at_ease: bool,
     /// It holds one leg up.
     pub(crate) one_leg: bool,
     /// What it says about its acrobatics.
@@ -411,6 +414,7 @@ impl StageView {
             busy,
             in_menu: false,
             close: false,
+            at_ease: false,
             one_leg: false,
             stunt: None,
         }
@@ -679,6 +683,7 @@ pub struct Life {
     watches_drag: Arc<AtomicBool>,
     /// The break it takes with the user.
     recess: Recess,
+    near: Arc<Mutex<Near>>,
 }
 
 /// What it notices of the user's work.
@@ -782,6 +787,7 @@ impl Life {
             untidy: Arc::default(),
             watches_drag: Arc::default(),
             recess: Recess::default(),
+            near: Arc::default(),
         }
     }
 
@@ -1470,6 +1476,45 @@ impl Life {
     #[must_use]
     pub const fn percher(&self) -> &Percher {
         &self.percher
+    }
+
+    fn lock_near(&self) -> MutexGuard<'_, Near> {
+        self.near.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Face to face with the user, who sees only head and chest: a small gesture
+    /// now and then, or something it found.
+    fn stirs_close(&self, now: Now, quiet: bool, at_ease: bool) {
+        let typing = self.lock_senses().typing.is_typing(now.ms);
+        let finds = self.settings().finds;
+        if at_ease && finds && !quiet && !typing {
+            let found = {
+                let mut companion = lock(&self.companion);
+                (!companion.has_reminded(now))
+                    .then(|| companion.take_find(now))
+                    .flatten()
+            };
+            if let Some((find, says)) = found {
+                tracing::info!(?find, "found something");
+                self.hub.send(DaemonToStage::ShowFind { find });
+                self.react(says);
+                return;
+            }
+        }
+        let moment = near::Moment {
+            now: now.ms,
+            at_ease,
+            is_tired: self.lock_mood().snapshot().label == MoodLabel::Sleepy,
+            is_calm: quiet || typing,
+        };
+        let rolls = [near::share(), near::share()];
+        let gesture = self.lock_near().take(moment, rolls);
+        if gesture.is_some() {
+            self.react(Reaction {
+                gesture,
+                ..Reaction::default()
+            });
+        }
     }
 
     fn lock_stage(&self) -> MutexGuard<'_, StageView> {
@@ -2223,8 +2268,11 @@ impl Life {
     }
 
     /// Whether it stands face to face with the user.
-    pub fn is_close(&self, close: bool) {
-        self.lock_stage().close = close;
+    /// and does nothing else there.
+    pub fn is_close(&self, close: bool, at_ease: bool) {
+        let mut stage = self.lock_stage();
+        stage.close = close;
+        stage.at_ease = at_ease;
     }
 
     /// Reads a line of a game aloud whose bubble is there already; not in the
@@ -2889,6 +2937,9 @@ impl Life {
             return;
         }
         let stage = *self.lock_stage();
+        if !stage.close {
+            self.lock_near().leaves();
+        }
         if self.is_talking() {
             self.lock_initiative().attention(now.ms);
         }
@@ -2962,6 +3013,11 @@ impl Life {
             return;
         }
         if self.is_talking() || stage.busy || self.desktop.is_fullscreen_active().unwrap_or(false) {
+            // Face to face it always counts as busy.
+            let is_seen = has_stage && idle.is_none_or(|idle| idle < AWAY);
+            if stage.close && is_seen {
+                self.stirs_close(now, quiet, stage.at_ease && !self.is_talking());
+            }
             return;
         }
         let is_busy = idle.is_none_or(|idle| idle < BUSY) && !lock(&self.companion).is_asleep();
@@ -4737,6 +4793,7 @@ mod tests {
             busy: false,
             in_menu: false,
             close: false,
+            at_ease: false,
             one_leg: false,
             stunt: None,
         };

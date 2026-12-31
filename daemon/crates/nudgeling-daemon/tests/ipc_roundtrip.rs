@@ -521,6 +521,7 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
         busy: false,
         in_menu: false,
         close: false,
+        at_ease: false,
         seated_on: None,
     };
     send(&mut guest, &there).await;

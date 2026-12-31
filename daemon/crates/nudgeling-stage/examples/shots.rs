@@ -1224,6 +1224,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     "says" => s.tell(json!({"type": "show_bubble", "duration_ms": 8000,
                         "text": "Hallo! Schön, dass du dir Zeit für mich nimmst. Wie war dein Tag?"}))?,
+                    find if find.starts_with("find_") => {
+                        s.tell(json!({"type": "show_find", "find": &find[5..]}))?;
+                    }
+                    "charades" => {
+                        s.tell(json!({"type": "play_gesture", "gesture": "think"}))?;
+                        s.tell(json!({"type": "charades", "choices": ["Nachdenken", "Gähnen", "Winken", "Schmollen"],
+                            "wrong": [1], "round": 2, "rounds": 5, "score": 1}))?;
+                    }
+                    // The pointer waits beside its face.
+                    side if side.starts_with("hand_") => {
+                        let head = s.stage.ui().figure;
+                        let window = s.stage.window();
+                        let by = if side == "hand_left" { -1.1 } else { 1.1 };
+                        let at = head.center() + Vec2::new(by, 0.35) * head.size().y;
+                        s.pointer = at + Vec2::new(window.x as f32, window.y as f32);
+                    }
                     does if does.starts_with("does_") => {
                         s.tell(json!({"type": "play_gesture", "gesture": &does[5..]}))?;
                     }

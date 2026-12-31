@@ -349,6 +349,17 @@ pub fn make(sound: FoleySound, seed: u64) -> Pcm {
             s.hiss(c, at + 0.05, 1300.0 * tune, 0.8, 0.8, 0.03);
             s.finish(0.08 * level)
         }
+        // Knuckles at a pane: a dull tap with a little of the glass in it.
+        FoleySound::Knock => {
+            let mut s = Sketch::new(0.16);
+            s.tone(0.0, 190.0 * tune, 0.0, 1.0, 0.022);
+            for (hz, loud, dies) in [(1130.0, 0.32, 0.03), (2470.0, 0.14, 0.018)] {
+                let hz = hz * tune * c.between(0.985, 1.015);
+                s.tone(0.0, hz, 0.0, loud, dies);
+            }
+            s.hiss(c, 0.0, 1500.0, 1.0, 0.6, 0.004);
+            s.finish(0.12 * level)
+        }
         FoleySound::CardSlide => {
             let seconds = 0.17 * c.between(0.9, 1.15);
             let mut s = Sketch::new(seconds);

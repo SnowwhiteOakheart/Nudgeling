@@ -292,6 +292,12 @@ pub(crate) const fn leaves_the_legs(gesture: Gesture) -> bool {
             | G::CheckTime
             | G::LookAfar
             | G::ShowFind
+            | G::BrushHair
+            | G::RestChin
+            | G::KnockGlass
+            | G::BreatheGlass
+            | G::HandOnGlassLeft
+            | G::HandOnGlassRight
     )
 }
 

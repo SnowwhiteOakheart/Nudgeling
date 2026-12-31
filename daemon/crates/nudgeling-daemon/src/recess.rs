@@ -117,12 +117,18 @@ impl Recess {
         self.state.ends.load(Ordering::Acquire)
     }
 
-    /// All but one of the exercises, another one each time.
-    fn exercises(&self) -> impl Iterator<Item = Exercise> + use<> {
-        let out = self.left_out.fetch_add(1, Ordering::Relaxed) % EXERCISES.len();
-        (0..EXERCISES.len())
-            .filter(move |i| *i != out)
-            .map(|i| EXERCISES[i])
+    /// All but one of the exercises, another one each time. `is_close`: only those
+    /// for which head and chest are enough.
+    fn exercises(&self, is_close: bool) -> Vec<Exercise> {
+        let shows = |(_, gestures): &Exercise| gestures.iter().all(|(g, _)| g.shows_close());
+        let mut all: Vec<Exercise> = (EXERCISES.into_iter())
+            .filter(|exercise| !is_close || shows(exercise))
+            .collect();
+        let out = self.left_out.fetch_add(1, Ordering::Relaxed) % all.len().max(1);
+        if out < all.len() {
+            all.remove(out);
+        }
+        all
     }
 }
 
@@ -198,7 +204,8 @@ impl Life {
             tokio::spawn(async move { life.guides(rests, is_asked, running).await });
         };
         self.puts_all_aside();
-        if rests.moves {
+        // Face to face it stands already, and stays there.
+        if rests.moves && !self.body().view().close {
             self.body().once_on_the_floor(goes_on);
         } else {
             goes_on();
@@ -239,7 +246,8 @@ impl Life {
             } else if !self.says(Topic::MoveTogether, None, INVITES).await {
                 return false;
             }
-            for (i, (topic, gestures)) in self.recess().exercises().enumerate() {
+            let exercises = self.recess().exercises(self.body().view().close);
+            for (i, (topic, gestures)) in exercises.into_iter().enumerate() {
                 let works_on =
                     i > 0 && !is_asked && self.without_input().is_some_and(|t| t < WORKS_ON);
                 if works_on {
@@ -364,7 +372,7 @@ mod tests {
         let recess = Recess::default();
         let mut left_out = Vec::new();
         for _ in 0..EXERCISES.len() {
-            let all: Vec<Exercise> = recess.exercises().collect();
+            let all: Vec<Exercise> = recess.exercises(false);
             assert_eq!(all.len(), 4);
             let seconds: f32 = all.iter().flat_map(|e| e.1).map(|g| g.1).sum();
             assert!((35.0..55.0).contains(&seconds), "{seconds}");
@@ -377,6 +385,16 @@ mod tests {
         }
         left_out.dedup();
         assert_eq!(left_out.len(), EXERCISES.len());
+    }
+
+    #[test]
+    fn face_to_face_it_shows_what_can_be_seen_there() {
+        let recess = Recess::default();
+        for _ in 0..EXERCISES.len() {
+            let all = recess.exercises(true);
+            assert_eq!(all.len(), 3);
+            assert!(all.iter().flat_map(|e| e.1).all(|(g, _)| g.shows_close()));
+        }
     }
 
     #[test]

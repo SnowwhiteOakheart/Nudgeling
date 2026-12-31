@@ -6,9 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Added
+
+- When your companion stands very close to you, it no longer just stands there: now and then it tucks its hair behind its ear, rests its chin on its hand, yawns or tilts its head.
+- The screen is a pane of glass for your companion now: it knocks on it from inside, or breathes on it and draws a heart in the fog. It does so by itself when it stands very close, or when you say “Knock on the glass” or “Draw a heart on the glass”.
+- Hold the mouse still beside your companion's face when it stands very close, and it lays its hand against it.
+- Charades and the exercises for the break now also work when your companion stands very close. It then only shows what you can see there.
+
 ### Changed
 
 - You can lift your companion off its armchair, sofa or bed again: pull it clearly upwards with the mouse, for example while it reads. This also works when it stands very close to you. To the left and right it still moves together with its furniture.
+
+### Fixed
+
+- Close to you, your companion said it had found something but did not show it. Now it holds it out to you there too.
 
 ## [0.14.0] - 2026-12-31
 

@@ -216,6 +216,7 @@ fn state(at: ScreenPoint, seated_on: Option<WindowId>) -> StageToDaemon {
         busy: false,
         in_menu: false,
         close: false,
+        at_ease: false,
         seated_on,
     }
 }

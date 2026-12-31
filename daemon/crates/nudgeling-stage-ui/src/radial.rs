@@ -179,6 +179,7 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
             Act::Together(Together::Hands),
             Act::Page(Page::Board),
             Act::Page(Page::Four),
+            Act::Together(Together::Charades),
             Act::Together(Together::Coin),
             Act::Together(Together::Dice),
             Act::Together(Together::GuessNumber),
@@ -1164,6 +1165,7 @@ mod tests {
         assert!(main.contains(&Act::Open(Level::Food)));
         let games = items(Level::Games, &input);
         assert!(games.contains(&Act::Together(Together::Hands)));
+        assert!(games.contains(&Act::Together(Together::Charades)));
         assert!(!games.contains(&Act::Together(Together::Ball)));
     }
 

@@ -287,7 +287,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 140] = [
+pub const ABILITIES: [Ability; 144] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -356,6 +356,10 @@ pub const ABILITIES: [Ability; 140] = [
     gesture("victory", Gesture::Victory, false, "machst das Victory-Zeichen", "make the victory sign"),
     gesture("check_time", Gesture::CheckTime, false, "schaust auf dein Handgelenk wie auf eine Uhr", "look at your wrist as if at a watch"),
     gesture("look_afar", Gesture::LookAfar, false, "schaust mit der Hand über den Augen in die Ferne", "look into the distance with a hand over your eyes"),
+    gesture("brush_hair", Gesture::BrushHair, false, "streichst dir die Haare hinters Ohr", "tuck your hair behind your ear"),
+    gesture("rest_chin", Gesture::RestChin, false, "stützt das Kinn auf die Hand und siehst mich an", "rest your chin on your hand and look at me"),
+    gesture("knock_glass", Gesture::KnockGlass, false, "klopfst von innen an die Scheibe des Bildschirms", "knock on the screen from inside"),
+    gesture("breathe_glass", Gesture::BreatheGlass, false, "hauchst von innen an die Scheibe und malst ein Herz hinein", "breathe on the screen from inside and draw a heart in the fog"),
     shows("move_together", Move::Recess(MOVES), "machst mit mir eine Minute Lockerungsübungen vor dem Bildschirm", "do a minute of loosening exercises with me at my desk"),
     shows("rest_eyes", Move::Recess(EYES), "machst mit mir zwanzig Sekunden Augenpause", "rest your eyes with me for twenty seconds"),
     gesture("drink_water", Gesture::DrinkWater, false, "prostest mir zu und trinkst ein Glas Wasser mit Strohhalm", "raise a glass of water to me and drink it with a straw"),
@@ -731,7 +735,8 @@ impl Body {
         self.view().close.then(|| note.to_owned())
     }
 
-    fn view(&self) -> StageView {
+    /// How the stage says it is.
+    pub(crate) fn view(&self) -> StageView {
         *self.stage.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -1044,7 +1049,10 @@ impl Body {
                 let language = life::lock(&self.companion).language();
                 let shown = self.life.as_ref().map(|life| life.settings().ui_language);
                 let shown = shown.unwrap_or_else(|| language.of_prompts().shown());
-                let moves = games().charades.start(language, shown, Instant::now());
+                let moves =
+                    games()
+                        .charades
+                        .start(language, shown, self.view().close, Instant::now());
                 for message in moves.send {
                     self.hub.send(message);
                 }
@@ -1594,9 +1602,10 @@ const fn works_close(what: Move) -> bool {
             game,
             Game::Hands
                 | Game::Guessing
+                | Game::Charades
                 | Game::OnStage(StageGame::TicTacToe | StageGame::FourInARow)
         ),
-        Move::Recess(rests) => !rests.moves,
+        Move::Recess(_) => true,
         Move::Close(_) | Move::Pose(_) | Move::Face(_) | Move::Noise(_) | Move::Tidy => true,
         _ => false,
     }
@@ -1675,6 +1684,11 @@ const GERMAN: &[Phrase] = &[
     phrase("touch_shoulders", TOUCH_DE, TOUCHING_DE, &[&["schulter", "schultern"]]),
     phrase("touch_knees", TOUCH_DE, TOUCHING_DE, &[&["knie"]]),
     phrase("touch_neck", RUB_DE, RUBBING_DE, &[&["nacken", "genick"]]),
+    phrase("brush_hair", &["streich", "streiche", "steck", "stecke", "richte"], &["streichen", "stecken", "richten"], &[&["dir", "deine", "deinen"], &["haar", "haare", "strähne"]]),
+    phrase("rest_chin", &["stütz", "stütze", "leg", "lege"], &["stützen", "legen"], &[&["kinn"]]),
+    phrase("knock_glass", &["klopf", "klopfe"], &["klopfen"], &[&["scheibe", "bildschirm", "glas", "monitor", "fenster"]]),
+    phrase("breathe_glass", &["hauch", "hauche"], &["hauchen", "anhauchen"], &[&["scheibe", "bildschirm", "glas", "monitor", "fenster"]]),
+    phrase("breathe_glass", &["mal", "male", "zeichne"], &["malen", "zeichnen"], &[&["herz"], &["scheibe", "bildschirm", "glas", "monitor", "fenster"]]),
     phrase("touch_thighs", RUB_DE, RUBBING_DE, &[&["oberschenkel", "schenkel"]]),
     phrase("touch_hands", RUB_DE, RUBBING_DE, &[&["hand", "hände"], &["andere", "anderen", "handrücken", "aufeinander"]]),
     phrase("touch_hands", &["reib", "reibe"], &["reiben"], &[&["dir"], &["hände"]]),
@@ -1842,6 +1856,11 @@ const ENGLISH: &[Phrase] = &[
     phrase("touch_shoulders", TOUCH_EN, TOUCH_EN, &[&["your"], &["shoulder", "shoulders"]]),
     phrase("touch_knees", TOUCH_EN, TOUCH_EN, &[&["your"], &["knee", "knees"]]),
     phrase("touch_neck", RUB_EN, RUB_EN, &[&["your"], &["neck", "nape"]]),
+    phrase("brush_hair", &["tuck", "brush", "fix"], &["tuck", "brush", "fix"], &[&["your"], &["hair"]]),
+    phrase("rest_chin", &["rest", "put", "prop"], &["rest", "put", "prop"], &[&["your"], &["chin"]]),
+    phrase("knock_glass", &["knock", "tap"], &["knock", "tap"], &[&["glass", "screen", "window", "monitor"]]),
+    phrase("breathe_glass", &["breathe"], &["breathe"], &[&["glass", "screen", "window", "monitor"]]),
+    phrase("breathe_glass", &["draw"], &["draw"], &[&["heart"], &["glass", "screen", "window", "monitor"]]),
     phrase("touch_thighs", RUB_EN, RUB_EN, &[&["your"], &["thigh", "thighs"]]),
     phrase("touch_hands", RUB_EN, RUB_EN, &[&["your"], &["other", "together"], &["hand", "hands"]]),
     phrase("touch_hands", &["rub"], &["rub"], &[&["your"], &["hands"]]),
@@ -2331,6 +2350,11 @@ mod tests {
             ("Berühre deine Knie", "touch_knees"),
             ("Kratz dich mal am Nacken", "touch_neck"),
             ("Leg die Hände auf die Oberschenkel", "touch_thighs"),
+            ("Streich dir mal die Haare hinters Ohr", "brush_hair"),
+            ("Kannst du dein Kinn auf die Hand stützen?", "rest_chin"),
+            ("Klopf mal an die Scheibe", "knock_glass"),
+            ("Kannst du die Scheibe anhauchen?", "breathe_glass"),
+            ("Mal ein Herz auf die Scheibe", "breathe_glass"),
             ("Leg eine Hand auf die andere", "touch_hands"),
             ("Kannst du deine andere Hand berühren?", "touch_hands"),
             ("Reib dir die Hände", "touch_hands"),
@@ -2496,6 +2520,11 @@ mod tests {
             ("Cover your eyes", "cover_eyes"),
             ("Put your hand on your head", "touch_head"),
             ("Scratch your neck", "touch_neck"),
+            ("Tuck your hair behind your ear", "brush_hair"),
+            ("Rest your chin on your hand", "rest_chin"),
+            ("Knock on the glass", "knock_glass"),
+            ("Breathe on the screen", "breathe_glass"),
+            ("Can you draw a heart on the glass?", "breathe_glass"),
             ("Put your hands on your thighs", "touch_thighs"),
             ("Touch your other hand", "touch_hands"),
             ("Rub your arms", "touch_arm"),
@@ -2682,7 +2711,9 @@ mod tests {
         body.works_along(Duration::from_secs(60));
         assert_eq!(body.pastimes.doing(), None);
         assert_eq!(body.asked(get("play_rock_paper_scissors")), Answer::Does);
-        assert!(!matches!(body.asked(get("nod")), Answer::Cannot(_)));
+        for name in ["nod", "breathe_glass", "move_together", "play_charades"] {
+            assert_ne!(body.asked(get(name)), Answer::Cannot(TOO_CLOSE), "{name}");
+        }
         assert_eq!(body.asked(get("step_back")), Answer::Does);
         let mut sent = std::iter::from_fn(|| stage.try_recv().ok());
         assert!(sent.any(|m| m == close(false)));

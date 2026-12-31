@@ -460,8 +460,12 @@ impl Controller {
     /// Out of breath it breathes through the mouth, unless it needs that for
     /// something else.
     fn pant(&mut self, breath: f32) {
-        let needs_mouth =
-            self.is_talking() || self.is_mouth_full() || self.gesture.motion == Some(Gesture::Yawn);
+        let needs_mouth = self.is_talking()
+            || self.is_mouth_full()
+            || matches!(
+                self.gesture.motion,
+                Some(Gesture::Yawn | Gesture::BreatheGlass)
+            );
         let pants = self.is_panting() && !needs_mouth;
         if pants {
             let spent = self.out_of_breath();

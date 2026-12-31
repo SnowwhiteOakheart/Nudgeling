@@ -3,6 +3,7 @@
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Gesture;
 use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, cup_tilt, draws, straw_sip};
+use nudgeling_figure::glass::{LEAVES_GLASS_S, breath_on_glass};
 use nudgeling_protocol::{self as protocol, HandstandState, LookTarget};
 
 use super::perch::{Perch, SEAT_FACING};
@@ -183,6 +184,10 @@ pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::Victory => Gesture::Victory,
         P::CheckTime => Gesture::CheckTime,
         P::LookAfar => Gesture::LookAfar,
+        P::BrushHair => Gesture::BrushHair,
+        P::RestChin => Gesture::RestChin,
+        P::KnockGlass => Gesture::KnockGlass,
+        P::BreatheGlass => Gesture::BreatheGlass,
         P::DrinkWater => Gesture::DrinkWater,
         // Choose once, before the controller starts the motion.
         P::Handstand if Rng::default().share() < 0.5 => Gesture::HandstandFront,
@@ -432,6 +437,18 @@ impl Controller {
         }
     }
 
+    /// Its hand leaves the glass, if it lies there.
+    pub fn takes_hand_off_glass(&mut self) {
+        let lies = matches!(
+            self.gesture.motion,
+            Some(Gesture::HandOnGlassLeft | Gesture::HandOnGlassRight)
+        );
+        if lies {
+            let leaves = self.gesture.length - LEAVES_GLASS_S;
+            self.gesture.time = self.gesture.time.max(leaves);
+        }
+    }
+
     /// Greets the friend on the other side of `meet` (desktop pixels), where
     /// their hands touch.
     pub fn greet(&mut self, how: protocol::Greeting, meet: Vec2) {
@@ -583,6 +600,9 @@ impl Controller {
                 self.rig.set_facing(0.0);
             }
         }
+        if motion.touches_glass() {
+            self.rig.set_glass(None);
+        }
         self.rig.set_gesture("", 0.0);
         if motion.is_on_one_leg() {
             self.events.push(Event::OneLeg(protocol::OneLeg::Down));
@@ -597,7 +617,8 @@ impl Controller {
             self.events
                 .push(Event::Handstand(state, held.unwrap_or_default()));
         }
-        if motion.fills_mouth() && !self.is_talking() {
+        let had_mouth_open = motion.fills_mouth() || motion == Gesture::BreatheGlass;
+        if had_mouth_open && !self.is_talking() {
             self.rig.set_viseme("sil", 0.0);
         }
         if motion.is_meal() {
@@ -691,6 +712,9 @@ impl Controller {
         self.rig.set_gesture(motion.name(), time);
         if motion.eats() && !self.is_talking() {
             self.rig.set_viseme("aa", motion.eating_mouth(time));
+        }
+        if motion == Gesture::BreatheGlass && !self.is_talking() {
+            self.rig.set_viseme("oh", 0.6 * breath_on_glass(time));
         }
         if motion == Gesture::Drink && !self.is_talking() {
             self.rig.set_viseme("ou", 0.45 * cup_tilt(time));

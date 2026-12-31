@@ -18,8 +18,8 @@ use crate::buffer::Cached;
 struct Vertex {
     position: [f32; 3],
     normal: [f32; 3],
-    /// Linear; the color of the prop is multiplied with it.
-    tint: [f32; 3],
+    /// Linear, with alpha; the color of the prop is multiplied with it.
+    tint: [f32; 4],
 }
 
 #[repr(C)]
@@ -230,10 +230,10 @@ impl Mesh {
     }
 
     fn push(&mut self, position: Vec3, normal: Vec3) -> u32 {
-        self.push_tinted(position, normal, [1.0; 3])
+        self.push_tinted(position, normal, [1.0; 4])
     }
 
-    fn push_tinted(&mut self, position: Vec3, normal: Vec3, tint: [f32; 3]) -> u32 {
+    fn push_tinted(&mut self, position: Vec3, normal: Vec3, tint: [f32; 4]) -> u32 {
         self.vertices.push(Vertex {
             position: position.to_array(),
             normal: normal.to_array(),
@@ -246,8 +246,9 @@ impl Mesh {
     fn copy(&mut self, mesh: &PropMesh) {
         let first = self.vertices.len() as u32;
         for (i, (position, normal)) in mesh.positions.iter().zip(&mesh.normals).enumerate() {
-            let tint = mesh.colors.get(i).map_or([1.0; 3], |c| c.map(linear));
-            self.push_tinted(*position, *normal, tint);
+            let [r, g, b] = mesh.colors.get(i).map_or([1.0; 3], |c| c.map(linear));
+            let a = mesh.alphas.get(i).copied().unwrap_or(1.0);
+            self.push_tinted(*position, *normal, [r, g, b, a]);
         }
         let count = self.vertices.len() as u32 - first;
         for t in mesh.indices.as_chunks::<3>().0 {

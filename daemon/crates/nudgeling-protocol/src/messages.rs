@@ -1285,11 +1285,13 @@ pub enum FoleySound {
     CardShuffle,
     /// A card slides over the others or onto the table.
     CardSlide,
+    /// Its knuckles at the screen, from inside.
+    Knock,
 }
 
 impl FoleySound {
     /// All of them.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Step,
         Self::Hammer,
         Self::Page,
@@ -1305,6 +1307,7 @@ impl FoleySound {
         Self::DiscLands,
         Self::CardShuffle,
         Self::CardSlide,
+        Self::Knock,
     ];
 
     /// Belongs to a move on a board. The user waits for it, so it is also heard
@@ -1862,6 +1865,14 @@ pub enum Gesture {
     CheckTime,
     /// Looks into the distance for a while, with a hand over its eyes.
     LookAfar,
+    /// Lays its hair behind its ear.
+    BrushHair,
+    /// Rests its chin on a hand for a while and looks at the user.
+    RestChin,
+    /// Knocks at the screen from inside.
+    KnockGlass,
+    /// Breathes on the screen from inside and draws a heart in the fog.
+    BreatheGlass,
     /// Raises a glass of water to the user and drinks from it with a straw.
     DrinkWater,
     /// Pulls its left foot away, ticklish.
@@ -1925,6 +1936,10 @@ impl Gesture {
                 | Self::CheckTime
                 | Self::DrinkWater
                 | Self::LookAfar
+                | Self::BrushHair
+                | Self::RestChin
+                | Self::KnockGlass
+                | Self::BreatheGlass
         )
     }
 }
@@ -2097,6 +2112,10 @@ pub enum StageToDaemon {
         /// [`DaemonToStage::ComeClose`]. Only its head and chest can be seen.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         close: bool,
+        /// Face to face it does nothing but stand there: no game, no menu, no
+        /// gesture.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        at_ease: bool,
         /// Window the avatar sits on, if any.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seated_on: Option<WindowId>,

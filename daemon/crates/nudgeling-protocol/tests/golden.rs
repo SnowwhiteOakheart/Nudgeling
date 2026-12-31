@@ -316,6 +316,7 @@ fn avatar_state() {
             busy: false,
             in_menu: false,
             close: false,
+            at_ease: false,
             seated_on: None,
         },
         json!({
@@ -330,12 +331,13 @@ fn avatar_state() {
             busy: true,
             in_menu: true,
             close: true,
+            at_ease: true,
             seated_on: Some(WindowId(4242)),
         },
         json!({
             "type": "avatar_state", "anchor": {"x": 500, "y": 1000},
             "bounds": {"x": 450, "y": 700, "width": 100, "height": 300}, "busy": true,
-            "in_menu": true, "close": true, "seated_on": 4242
+            "in_menu": true, "close": true, "at_ease": true, "seated_on": 4242
         }),
     );
 }
@@ -557,6 +559,7 @@ fn foley() {
         "disc_lands",
         "card_shuffle",
         "card_slide",
+        "knock",
     ]) {
         assert_stage(
             &StageToDaemon::Foley { sound },
@@ -1665,6 +1668,10 @@ fn play_gesture_and_bubble() {
         (Gesture::CheckTime, "check_time"),
         (Gesture::DrinkWater, "drink_water"),
         (Gesture::LookAfar, "look_afar"),
+        (Gesture::BrushHair, "brush_hair"),
+        (Gesture::RestChin, "rest_chin"),
+        (Gesture::KnockGlass, "knock_glass"),
+        (Gesture::BreatheGlass, "breathe_glass"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },

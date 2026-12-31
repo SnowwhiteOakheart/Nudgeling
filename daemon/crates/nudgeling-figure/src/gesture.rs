@@ -7,6 +7,7 @@ use std::f32::consts::{PI, TAU};
 use glam::Vec3;
 
 use crate::ease::{lerp, smoothstep};
+use crate::glass::{LEAVES_GLASS_S, breath_on_glass, knocks};
 use crate::held::{Held, looks_down};
 
 macro_rules! gestures {
@@ -140,6 +141,12 @@ gestures! {
     CheckTime "check_time" 4.6,
     LookAfar "look_afar" 24.0,
     ShowFind "show_find" 7.0,
+    BrushHair "brush_hair" 3.0,
+    RestChin "rest_chin" 8.0,
+    KnockGlass "knock_glass" 2.6,
+    BreatheGlass "breathe_glass" 7.0,
+    HandOnGlassLeft "hand_on_glass_left" 7.0,
+    HandOnGlassRight "hand_on_glass_right" 7.0,
     Shoes "shoes" 3.6,
     CatchBreath "catch_breath" 6.0,
     EatApple "eat_apple" 11.8,
@@ -364,7 +371,9 @@ impl Gesture {
                 | Self::Victory
                 | Self::CheckTime
                 | Self::LookAfar
+                | Self::RestChin
         ) || self.touches_itself()
+            || self.is_at_the_glass()
             || self.is_on_one_leg()
     }
 
@@ -403,6 +412,7 @@ impl Gesture {
                 | Self::TouchThighs
                 | Self::RubBottom
                 | Self::CatchBreath
+                | Self::BrushHair
         )
     }
 
@@ -488,6 +498,7 @@ impl Gesture {
                 | Self::TouchBelly
                 | Self::TouchShoulders
                 | Self::LookAfar
+                | Self::BrushHair
         )
     }
 
@@ -515,9 +526,11 @@ impl Gesture {
             | Self::CircleShoulders
             // A clip moves its arm, see `Body::glance`.
             | Self::CheckTime => false,
-            Self::RaiseLeftArm | Self::PointRight | Self::PushAwayRight | Self::FlingAwayRight => {
-                is_left
-            }
+            Self::RaiseLeftArm
+            | Self::PointRight
+            | Self::PushAwayRight
+            | Self::FlingAwayRight
+            | Self::HandOnGlassLeft => is_left,
             Self::Wave
             | Self::Yawn
             | Self::RubEyes
@@ -545,6 +558,10 @@ impl Gesture {
             | Self::Victory
             | Self::LookAfar
             | Self::ShowFind
+            | Self::BrushHair
+            | Self::KnockGlass
+            | Self::BreatheGlass
+            | Self::HandOnGlassRight
             | Self::Fan => !is_left,
             _ => true,
         }
@@ -564,6 +581,8 @@ impl Gesture {
             Self::FlingAwayLeft | Self::FlingAwayRight => (0.2, 0.45),
             Self::Stretch | Self::Nuzzle => (0.7, 0.6),
             Self::RubEyes => (0.7, 0.4),
+            Self::RestChin => (0.8, 0.7),
+            Self::HandOnGlassLeft | Self::HandOnGlassRight => (0.6, LEAVES_GLASS_S),
             Self::Yawn | Self::Clap => (0.3, 0.4),
             Self::RaiseRightArm
             | Self::RaiseLeftArm
@@ -794,6 +813,22 @@ impl Gesture {
             }
             Self::FistBump => Some((Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, -1.0, 0.0))),
             Self::HighFive => Some((Vec3::new(0.0, 1.0, 0.1), Vec3::Z)),
+            // The knuckles to the user, the wrist gives way at each knock.
+            Self::KnockGlass => {
+                let back = 0.35 * (1.0 - knocks(t));
+                Some((
+                    Vec3::new(-out * 0.15, 0.8 + back, 0.6 - back),
+                    Vec3::new(0.0, -0.6, 0.8),
+                ))
+            }
+            // Flat below the chin; the other one carries the elbow.
+            Self::RestChin if is_left => {
+                Some((Vec3::new(-out, 0.05, 0.05), Vec3::new(0.0, 0.8, -0.6)))
+            }
+            Self::RestChin => Some((
+                Vec3::new(-out, 0.25, 0.15),
+                Vec3::new(-out * 0.2, -1.0, 0.0),
+            )),
             // A roof over the eyes.
             Self::LookAfar => Some((Vec3::new(-out, 0.15, 0.0), Vec3::new(0.0, -1.0, -0.2))),
             // The palm to its own face; the user sees the back of the hand.
@@ -918,6 +953,13 @@ impl Gesture {
             Self::FistBump => from_hips(out * 0.1, 0.16, 0.08),
             Self::HighFive => from_head(out * 0.13, 0.03, 0.02),
             Self::LookAfar => from_head(out * 0.062, 0.055, 0.085),
+            Self::KnockGlass => from_head(out * 0.1, -0.03, 0.1 + 0.035 * knocks(t)),
+            Self::RestChin if is_left => from_head(-out * 0.03, -0.25, 0.11),
+            Self::RestChin => from_head(out * 0.05, -0.065, 0.05),
+            // Until it is known where the glass is.
+            Self::BreatheGlass | Self::HandOnGlassLeft | Self::HandOnGlassRight => {
+                from_head(out * 0.12, -0.08, 0.12)
+            }
             Self::Shiver => {
                 // Each hand on the other arm, one above the other.
                 let up = if is_left { 0.175 } else { 0.15 };
@@ -1012,6 +1054,17 @@ impl Gesture {
             // A little embarrassed.
             Self::TouchNeck => Vec3::new(0.14, 0.0, 0.1),
             Self::RubBottom => Vec3::X * 0.06,
+            // To the hand.
+            Self::BrushHair => Vec3::new(0.05, 0.0, 0.1),
+            Self::RestChin => Vec3::new(-0.02, 0.0, 0.1),
+            Self::KnockGlass => Vec3::new(0.03, 0.0, -0.08),
+            // To the glass, and then a look at what it draws.
+            Self::BreatheGlass => {
+                let draws = smoothstep(1.9, 2.5, t) * (1.0 - smoothstep(5.0, 5.7, t));
+                Vec3::new(0.03 + 0.05 * draws, 0.0, -0.1 * draws)
+            }
+            Self::HandOnGlassLeft => Vec3::Z * -0.07,
+            Self::HandOnGlassRight => Vec3::Z * 0.07,
             Self::Shoes => Vec3::X * 0.2,
             _ => self.head_move(t),
         }
@@ -1042,6 +1095,10 @@ impl Gesture {
             Self::TouchThighs => 0.1 * w,
             Self::TouchKnees | Self::CatchBreath => 0.4 * self.bows_to_its_knees(t),
             Self::Kick => -0.1 * w,
+            Self::RestChin => 0.04 * w,
+            // Close to the glass with the mouth.
+            Self::BreatheGlass => 0.03 * w + 0.09 * breath_on_glass(t),
+            Self::HandOnGlassLeft | Self::HandOnGlassRight | Self::KnockGlass => 0.04 * w,
             // It doubles up with laughter.
             Self::PullLeftFoot | Self::PullRightFoot => (0.2 + 0.02 * tremble(t)) * w,
             Self::Crouch | Self::Jump | Self::JumpUp => 0.22 * self.squat(t),

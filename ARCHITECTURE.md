@@ -231,13 +231,13 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `request_portrait` | the stage is to draw the figure alone, whole and its face, without the desktop; answered with `portrait` once it stands calmly, or not at all |
 | `take_photo` | the same for the album, small, with what it holds and after `after_ms`, in the middle of what it does; answered with `photo` if the figure can be seen in full within a few seconds |
 | `keepsakes` | up to three things at its favourite place and where that is on the floor; on every change |
-| `show_find` | it found this `find` (button, acorn, feather, pebble, marble, snail, clip, leaf, clover, coin, gem, star): the stage holds it out to the user on its open hand for seven seconds; not while it plays or is face to face |
+| `show_find` | it found this `find` (button, acorn, feather, pebble, marble, snail, clip, leaf, clover, coin, gem, star): the stage holds it out to the user on its open hand for seven seconds, also face to face; not while it plays |
 | `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
 | `stand_at_door` | only for a visitor: its closed door appears at the edge of the desktop; the next `move_avatar` opens it |
 | `leave` | only for a visitor: goes out through its door, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg (raising a leg and arms one right after the other, or arms while it stands on one leg, the stage does both at once), push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, touch_arm, touch_hands, touch_neck, touch_thighs, rub_bottom (the stage does it by itself after a fall on it), hands_on_hips, thumbs_up, victory, check_time, drink_water (raises a glass to the user and drinks with a straw), look_afar (a hand over its eyes, turned away from the screen) (looks at its left wrist) |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg (raising a leg and arms one right after the other, or arms while it stands on one leg, the stage does both at once), push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, touch_arm, touch_hands, touch_neck, touch_thighs, rub_bottom (the stage does it by itself after a fall on it), hands_on_hips, thumbs_up, victory, check_time, drink_water (raises a glass to the user and drinks with a straw), look_afar (a hand over its eyes, turned away from the screen), brush_hair (behind its ear), rest_chin (on its hand), knock_glass, breathe_glass (with a heart in the fog) |
 | `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
 | `friend_board` | the board between two figures after every move, or `null`: goes to both stages, and the one whose figure moves draws it |
 | `friend_ball` | a throw between two figures, or `null`: goes to both stages, each with its own role; the one of the host draws the ball |
@@ -252,7 +252,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `window_contact_reached` | hands docked → daemon starts moving the window |
 | `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
 | `console` | in place of the first `hello`: the token of this run and a command of the developer console (`nudgeling-daemon send …`); answered with `console_answer` |
-| `avatar_state` | anchor + screen bounds + busy + `in_menu` (only busy because the menu or the ring is open; what the user asks for there still works) + `close` (face to face with the user) + `seated_on` (≤10 Hz, on change) |
+| `avatar_state` | anchor + screen bounds + busy + `in_menu` (only busy because the menu or the ring is open; what the user asks for there still works) + `close` (face to face with the user) + `at_ease` (there it does nothing but stand: no game, menu or gesture) + `seated_on` (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
 | `takes_clicks` | the pointer came to the avatar or its menu (`on`) or left them; on change and once a second |
 | `seat_shaken` | `rocks`, `wild`, `thrown_off`: the user shakes the window it sits on |
@@ -285,7 +285,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `start_pomodoro` | a pomodoro with a goal; without one it is `do_together` |
 | `put_behind` / `hide_away` | from the ring around the figure ("Make room"): behind the user's windows or before them / put away, as with the keys |
 | `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
-| `foley` | what the figure just did makes a small sound: `step`, `hammer`, `page`, `splash`, `key`, `cup`, `cinema`, `sparkles`, `pen_line`, `pen_circle`, `disc_falls` or `disc_lands`. Only the host reports these, with `foley` on. |
+| `foley` | what the figure just did makes a small sound: `step`, `hammer`, `page`, `splash`, `key`, `cup`, `cinema`, `sparkles`, `pen_line`, `pen_circle`, `disc_falls`, `disc_lands`, `card_shuffle`, `card_slide` or `knock`. Only the host reports these, with `foley` on. |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
 | `request_audio_devices` / `choose_audio_device` | the menu shows the devices / the user chose the one with that `id` for `what` (`output`, `input`), or none: that of the system |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
@@ -664,6 +664,10 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   (`hands.rs`): three hands float in front of the figure to click, both count along and open their hands together.
 * **Guess my number** (`guessing.rs`) works the same way: the daemon keeps the number, understands digits and German
   (and, unless the figure speaks German, English) number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
+* **The glass** (`glass.rs` in figure and stage): the screen is a plane 0.2 body heights before the figure. `knock_glass` knocks at it,
+  `breathe_glass` leaves fog on it, a mesh with an opacity for each corner, in which the finger clears a heart; the fog dries by itself.
+  `Rig::set_glass` says where fingertip or palm touch it. Face to face a pointer that waits beside the face is met by the hand of that side,
+  not again for half a minute; the daemon knows nothing of this.
 * **Charades** (`charades.rs`, words in `charades/*.json`): the daemon acts with `play_gesture` and `start_activity`, offers
   four answers (`charades`) and hears guesses after the number game; a sentence that names no act only counts once nothing
   else wanted it. The stage shows the answers beside the figure. A clock in `Reflexes` shows a gesture again, gives up on a
@@ -689,7 +693,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Not before it can be seen**: how a throw or round ended is only said once the stage reports `shown`
   (`Reflexes::until_shown`), at most 14 s later. For hands and coin the figure is over half as high as the screen
   meanwhile (`closeup.rs`); then it has its own size and place again.
-* **Face to face** (`Move::Close`, `closeup.rs`): the figure counts as busy, so nothing begins by itself. `works_close` in the daemon and
+* **Face to face** (`Move::Close`, `closeup.rs`): the figure counts as busy, so nothing begins by itself but a small gesture every
+  25 to 70 s (`near.rs`, once the stage says `at_ease`; no knocking while the user types) and finds. Charades and exercises leave out what cannot be seen. `works_close` in the daemon and
   `Gesture::shows_close` in the protocol say what can be done there; everything else is answered with the offer to step back.
 * **Being called by name** (`wake_word.rs`, switch `needs_name`, names from `wake_words` in `voice.toml` and those of the figure, see below, off by default): works on the transcript,
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is

@@ -79,6 +79,8 @@ pub(crate) struct Contact {
     pub(crate) crosses: bool,
     /// Which way and how far it rubs there (body heights).
     pub(crate) rubs: Vec3,
+    /// How far from the spot it is now, on its way over the skin (body heights).
+    pub(crate) goes: Vec3,
 }
 
 /// A point that moves with a bone, in its space.
@@ -465,6 +467,7 @@ impl Contact {
             palm: Vec3::NEG_Z,
             crosses: false,
             rubs: Vec3::ZERO,
+            goes: Vec3::ZERO,
         }
     }
 
@@ -477,6 +480,7 @@ impl Contact {
             return self;
         };
         Self {
+            goes: turn * self.goes,
             rubs: turn * self.rubs,
             fingers: turn * self.fingers,
             palm: turn * self.palm,
@@ -577,6 +581,13 @@ impl Gesture {
                 vec3(-out * 0.35, -1.0, 0.1),
                 vec3(-out * 0.25, 0.1, 1.0),
             ),
+            // The fingers go through the hair and lay it behind the ear.
+            Self::BrushHair => (
+                Spot::Ear,
+                Part::Tip,
+                vec3(-out * 0.5, 0.6, -0.65),
+                vec3(-out, -0.35, 0.3),
+            ),
             _ => return None,
         };
         // Along the arm, the thigh and so on.
@@ -596,6 +607,7 @@ impl Gesture {
             palm,
             crosses: matches!(spot, Spot::Arm | Spot::Hand),
             rubs,
+            goes: Vec3::ZERO,
         })
     }
 }
