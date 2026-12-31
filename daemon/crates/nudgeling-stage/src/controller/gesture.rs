@@ -624,6 +624,13 @@ impl Controller {
             self.events
                 .push(Event::Handstand(state, held.unwrap_or_default()));
         }
+        let turns = matches!(
+            motion,
+            Gesture::Pirouette | Gesture::CartwheelLeft | Gesture::CartwheelRight
+        );
+        if finished && turns {
+            self.grows_dizzy();
+        }
         let had_mouth_open = motion.fills_mouth() || motion == Gesture::BreatheGlass;
         if had_mouth_open && !self.is_talking() {
             self.rig.set_viseme("sil", 0.0);

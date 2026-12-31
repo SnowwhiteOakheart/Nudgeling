@@ -288,7 +288,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 151] = [
+pub const ABILITIES: [Ability; 157] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -429,6 +429,12 @@ pub const ABILITIES: [Ability; 151] = [
     shows("look_surprised", Move::Face(Expression::Surprised), "guckst überrascht", "look surprised"),
     shows("look_sad", Move::Face(Expression::Sad), "guckst traurig", "look sad"),
     shows("look_angry", Move::Face(Expression::Angry), "guckst böse", "look angry"),
+    shows("sparkling_eyes", Move::Face(Expression::Sparkle), "bekommst vor Begeisterung funkelnde Sternenaugen, wie im Anime", "get sparkling star eyes with delight, as in an anime"),
+    shows("heart_eyes", Move::Face(Expression::Love), "bekommst Herzaugen, wie im Anime", "get hearts for eyes, as in an anime"),
+    shows("dizzy_eyes", Move::Face(Expression::Dizzy), "bekommst Spiralaugen, weil dir schwindlig ist", "get spirals for eyes because you are dizzy"),
+    shows("puff_cheeks", Move::Face(Expression::Pout), "bläst schmollend die Backen auf", "puff out your cheeks and pout"),
+    shows("cry_rivers", Move::Face(Expression::Weep), "weinst übertriebene Tränenbäche, wie im Anime", "cry streams of tears, exaggerated as in an anime"),
+    shows("look_sinister", Move::Face(Expression::Gloom), "guckst finster, mit einem dunklen Schatten über den Augen", "look sinister, with a dark shadow over your eyes"),
     shows("giggle", Move::Noise(Noise::Giggle), "kicherst hörbar", "giggle out loud"),
     shows("huff", Move::Noise(Noise::Huff), "machst ein beleidigtes „Hmpf!“", "make an offended huff"),
     shows("groan", Move::Noise(Noise::Oof), "ächzt hörbar", "groan with effort"),
@@ -1562,6 +1568,9 @@ const TILT_DE: &[&str] = &[
     "neig", "neige", "kipp", "kippe", "leg", "lege", "halt", "halte",
 ];
 const TILTING_DE: &[&str] = &["neigen", "kippen", "legen", "halten"];
+const SHOW_EYES_DE: &[&str] = &["mach", "mache", "zeig", "zeige", "bekomm"];
+const SHOWING_EYES_DE: &[&str] = &["machen", "zeigen", "bekommen"];
+const SHOW_EYES_EN: &[&str] = &["make", "show", "do", "give"];
 const LOOK_DE: &[&str] = &["schau", "schaue", "guck", "gucke", "kuck", "sieh"];
 const LOOKING_DE: &[&str] = &["schauen", "gucken", "sehen"];
 const PUSH_UPS_DE: &[&str] = &[
@@ -1803,6 +1812,12 @@ const GERMAN: &[Phrase] = &[
     phrase("look_surprised", LOOK_DE, LOOKING_DE, &[&["überrascht", "erstaunt"]]),
     phrase("look_sad", LOOK_DE, LOOKING_DE, &[&["traurig"]]),
     phrase("look_angry", LOOK_DE, LOOKING_DE, &[&["böse", "wütend", "grimmig"]]),
+    phrase("sparkling_eyes", SHOW_EYES_DE, SHOWING_EYES_DE, &[&["funkelaugen", "sternenaugen", "sternchenaugen", "glitzeraugen"]]),
+    phrase("heart_eyes", SHOW_EYES_DE, SHOWING_EYES_DE, &[&["herzaugen", "herzchenaugen"]]),
+    phrase("dizzy_eyes", SHOW_EYES_DE, SHOWING_EYES_DE, &[&["spiralaugen", "kringelaugen"]]),
+    phrase("puff_cheeks", &["blas", "blase", "pust", "puste", "plustere"], &["aufblasen", "aufpusten", "blasen", "pusten"], &[&["backen", "wangen"]]),
+    Phrase { most: 4, ..phrase("cry_rivers", &["wein", "weine", "heul", "heule"], &["weinen", "heulen"], &[]) },
+    phrase("look_sinister", LOOK_DE, LOOKING_DE, &[&["finster", "düster", "bedrohlich", "unheimlich"]]),
     Phrase { most: 3, ..phrase("nod", &["nick", "nicke"], &["nicken"], &[]) },
     phrase("dance", &["tanz", "tanze", "dance"], &["tanzen"], &[]),
     phrase("wave", &["wink", "winke", "wave"], &["winken"], &[]),
@@ -1978,6 +1993,12 @@ const ENGLISH: &[Phrase] = &[
     phrase("look_surprised", &["look"], &["look"], &[&["surprised"]]),
     phrase("look_sad", &["look"], &["look"], &[&["sad"]]),
     phrase("look_angry", &["look"], &["look"], &[&["angry", "grim"]]),
+    phrase("sparkling_eyes", SHOW_EYES_EN, SHOW_EYES_EN, &[&["sparkling", "sparkly", "star", "starry"], &["eyes"]]),
+    phrase("heart_eyes", SHOW_EYES_EN, SHOW_EYES_EN, &[&["heart"], &["eyes"]]),
+    phrase("dizzy_eyes", SHOW_EYES_EN, SHOW_EYES_EN, &[&["spiral", "dizzy", "swirly"], &["eyes"]]),
+    phrase("puff_cheeks", &["puff"], &["puff"], &[&["cheeks"]]),
+    Phrase { most: 4, ..phrase("cry_rivers", &["cry", "weep"], &["cry", "weep"], &[]) },
+    phrase("look_sinister", &["look"], &["look"], &[&["sinister", "menacing", "scary"]]),
     phrase("nod", &["nod"], &["nod"], &[]),
     phrase("dance", &["dance"], &["dance"], &[]),
     phrase("wave", &["wave"], &["wave"], &[]),
@@ -2385,6 +2406,13 @@ mod tests {
             ("Kannst du die Scheibe anhauchen?", "breathe_glass"),
             ("Mal ein Herz auf die Scheibe", "breathe_glass"),
             ("Streck mal die Zunge raus", "stick_out_tongue"),
+            ("Mach mal Herzaugen", "heart_eyes"),
+            ("Kannst du Funkelaugen machen?", "sparkling_eyes"),
+            ("Zeig mir Spiralaugen", "dizzy_eyes"),
+            ("Blas die Backen auf", "puff_cheeks"),
+            ("Kannst du mal die Backen aufblasen?", "puff_cheeks"),
+            ("Wein mal!", "cry_rivers"),
+            ("Guck mal finster", "look_sinister"),
             ("Kannst du mir die Zunge rausstrecken?", "stick_out_tongue"),
             ("Zieh dein Augenlid runter", "pull_eyelid"),
             ("Schneid mal Grimassen", "make_face"),
@@ -2565,6 +2593,12 @@ mod tests {
             ("Breathe on the screen", "breathe_glass"),
             ("Can you draw a heart on the glass?", "breathe_glass"),
             ("Stick out your tongue", "stick_out_tongue"),
+            ("Make heart eyes", "heart_eyes"),
+            ("Show me your sparkling eyes", "sparkling_eyes"),
+            ("Make dizzy eyes", "dizzy_eyes"),
+            ("Puff out your cheeks", "puff_cheeks"),
+            ("Cry for me", "cry_rivers"),
+            ("Look scary", "look_sinister"),
             ("Pull down your eyelid", "pull_eyelid"),
             ("Can you make a face?", "make_face"),
             ("Roll your eyes", "roll_eyes"),

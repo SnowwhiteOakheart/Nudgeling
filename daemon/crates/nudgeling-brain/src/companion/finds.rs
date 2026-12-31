@@ -117,7 +117,7 @@ impl Companion {
         };
         let line = fill(&self.words(topic), &[("{find}", self.name_of_find(find))]);
         let face = if find.is_precious() {
-            Expression::Surprised
+            Expression::Sparkle
         } else {
             Expression::Happy
         };

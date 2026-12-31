@@ -18,7 +18,8 @@ commands:
   pull <left|right> <px> [ms] <title...>    pull window whose title contains <title>
   grow | shrink <title...>                  make that window bigger or smaller
   nudge [push|squeeze|peek]                 do now what it does to windows when it is bored
-  expr <neutral|happy|angry|sad|relaxed|surprised|strain|focused> [weight]
+  expr <neutral|happy|angry|sad|relaxed|surprised|strain|focused|
+        sparkle|love|dizzy|pout|weep|gloom> [weight]
   look <cursor|user|forward>
   gesture <wave|stretch|cheer|flinch|sulk|nuzzle|yawn|rub_eyes|bow|heart|think|sigh|dance|
            raise_right_arm|raise_left_arm|raise_arms|point_left|point_right|nod|shake_head|
@@ -212,6 +213,12 @@ fn parse_expression(s: &str) -> Result<Expression, ParseError> {
         "focused" => Expression::Focused,
         "blink" => Expression::Blink,
         "blush" => Expression::Blush,
+        "sparkle" => Expression::Sparkle,
+        "love" => Expression::Love,
+        "dizzy" => Expression::Dizzy,
+        "pout" => Expression::Pout,
+        "weep" => Expression::Weep,
+        "gloom" => Expression::Gloom,
         other => return err(format!("unknown expression '{other}'")),
     })
 }

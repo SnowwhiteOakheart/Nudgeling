@@ -1493,7 +1493,8 @@ impl Stage {
         if self.opacity() > 0.9 {
             let dances = self.groove.is_playing();
             let strains = self.interaction.phase() == Phase::Strain;
-            let signs = self.emotes.update(delta, dances, strains, &self.controller);
+            let sleeps = self.bedtime.is_asleep();
+            let signs = (self.emotes).update(delta, dances, strains, sleeps, &self.controller);
             self.commands.extend(signs);
         }
 

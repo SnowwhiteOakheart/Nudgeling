@@ -187,6 +187,7 @@ impl Stage {
                 self.last_state = None;
                 c.ragdoll_falls = ragdoll_falls;
                 self.emotes.switch(comic_effects);
+                c.draw_faces(comic_effects);
                 self.keepsakes.switch(keepsakes);
                 let color = blossom_color.unwrap_or_default();
                 let worn = (self.blossom, self.accessory);

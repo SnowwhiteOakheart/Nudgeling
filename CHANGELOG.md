@@ -14,6 +14,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Charades and the exercises for the break now also work when your companion stands very close. It then only shows what you can see there.
 - Your companion makes faces: it sticks out its tongue, pulls down an eyelid, rolls its eyes, puts its hand to its forehead, laughs haughtily or pokes its fingers together. How often and which ones depends on its character and mood. Just ask for it: “Make a face” or “Roll your eyes”.
 - New signs as in a manga: a throbbing vein when your companion is angry, a large drop when something is embarrassing, dark lines when it is sad.
+- Faces as in an anime: stars in its eyes when a wish comes true, hearts for its favorite food, spirals after a fall or a pirouette, puffed cheeks when it sulks, streams of tears and a dark shadow over its eyes. Or ask for them: “Make heart eyes”, “Puff out your cheeks”, “Cry for me”.
+- Three more signs: a bubble at its nose while it sleeps, a light bulb when it has an idea and an exclamation mark when it gets a fright. If you switch off the little signs, the anime faces go too.
 
 ### Changed
 

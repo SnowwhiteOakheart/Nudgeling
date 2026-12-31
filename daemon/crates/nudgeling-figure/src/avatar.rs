@@ -13,6 +13,7 @@ use crate::blush::Cheeks;
 use crate::body::{Body, Role};
 use crate::bones::HumanBone as B;
 use crate::clip::ClipError;
+use crate::comic::{self, Comic, DRAWN};
 use crate::constraints::Constraints;
 use crate::dancing::{self, Beat, Posed};
 use crate::doll_pose::{self, DollPose};
@@ -97,6 +98,10 @@ pub struct Avatar {
     cheeks: OnceLock<Option<Cheeks>>,
     tongue: OnceLock<Option<Tongue>>,
     tongue_out: f32,
+    /// How strongly each of [`DRAWN`] shows, and for how long they moved (s).
+    drawn: [f32; DRAWN.len()],
+    drawn_s: f32,
+    comic: OnceLock<Option<Comic>>,
     blush: f32,
     thing: Option<std::sync::Arc<crate::thing::Thing>>,
     wardrobe: Wardrobe,
@@ -150,6 +155,8 @@ impl Avatar {
             .bone(B::Head)
             .map_or(0.0, |n| skeleton.rest_at(n).y);
         let height = if head > 0.01 { head / HEAD_SHARE } else { 1.6 };
+        // Before anything counts its shapes.
+        comic::sew_cheeks(&mut model, &skeleton, height);
         let body = Body::new(&skeleton)?;
         let clip_walk_speed = body.measure_walk(&mut skeleton);
         let seat_height = body
@@ -220,6 +227,9 @@ impl Avatar {
             cheeks: OnceLock::new(),
             tongue: OnceLock::new(),
             tongue_out: 0.0,
+            drawn: [0.0; DRAWN.len()],
+            drawn_s: 0.0,
+            comic: OnceLock::new(),
             blush: 0.0,
             thing: None,
             bones,
@@ -291,6 +301,20 @@ impl Avatar {
         match &self.pajamas {
             Some(pajamas) if pajamas.is_on => pajamas.sole,
             _ => self.wardrobe.lifts_off(),
+        }
+    }
+
+    fn set_drawn(&mut self, which: usize, weight: f32) {
+        self.drawn[which] = if weight.is_finite() {
+            weight.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if self.drawn[which] > 0.0 {
+            self.comic.get_or_init(|| {
+                let blink = self.faces.binds("blink");
+                Comic::fit(&self.model, &self.skeleton, self.height, blink)
+            });
         }
     }
 
@@ -713,6 +737,9 @@ impl Rig for Avatar {
         if name == "blush" && !self.faces.has_blush() {
             self.set_blush(weight);
         }
+        if let Some(i) = DRAWN.iter().position(|drawn| *drawn == name) {
+            self.set_drawn(i, weight);
+        }
         self.faces.set(name, weight);
     }
 
@@ -884,6 +911,12 @@ impl Rig for Avatar {
             }
             _ => Vec::new(),
         };
+        if self.drawn.iter().any(|w| *w > 0.01)
+            && let Some(Some(comic)) = self.comic.get()
+        {
+            let (globals, root) = (&self.pose.globals, &self.pose.root);
+            props.extend(comic.props(&self.drawn, self.drawn_s, globals, root));
+        }
         if self.tongue_out > 0.01
             && let Some(Some(tongue)) = self.tongue.get()
         {
@@ -1014,6 +1047,8 @@ impl Rig for Avatar {
         } else {
             0.0
         };
+        // Small numbers stay exact.
+        self.drawn_s = (self.drawn_s + delta) % 600.0;
         self.step_dance(delta);
         let tempo = self.step_posture(delta);
         let before = self.yaw;

@@ -25,7 +25,7 @@ pub(crate) struct Cheeks {
     into: Affine3A,
     apart: f32,
     /// The skin of the face.
-    material: usize,
+    pub(crate) material: usize,
 }
 
 impl Cheeks {

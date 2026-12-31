@@ -2,7 +2,7 @@
 //! tongue, rolls its eyes or laughs from above. A shy one pokes its fingers
 //! together instead.
 
-use nudgeling_protocol::Gesture;
+use nudgeling_protocol::{Expression, Gesture};
 
 use super::character::Trait;
 use super::{Companion, Reaction};
@@ -15,6 +15,10 @@ const CHANCE: f32 = 0.7;
 const IDLE_CHANCE: f32 = 0.16;
 /// Chance of the shyest when it is petted.
 const SHY_CHANCE: f32 = 0.35;
+
+/// From so much of it on it is a bad loser, and from so much it adores the user.
+const LOSES_BADLY: f32 = 0.4;
+const CLINGS: f32 = 0.4;
 
 /// What makes it do so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +111,30 @@ impl Companion {
                 ..reaction
             },
             None => reaction,
+        }
+    }
+
+    /// How it looks when it has lost a game, if it is a bad loser: the one so
+    /// sure of itself is in tears, the proud and the moody one is cross.
+    pub(super) fn takes_it_badly(&self) -> Option<Expression> {
+        let traits = self.traits();
+        let sure = traits.of(Trait::Cocky);
+        let cross = traits.of(Trait::Proud).max(traits.of(Trait::Moody));
+        if sure.max(cross) < LOSES_BADLY {
+            None
+        } else if sure > cross {
+            Some(Expression::Weep)
+        } else {
+            Some(Expression::Pout)
+        }
+    }
+
+    /// Petted for long it is all happy; a clingy one has hearts in its eyes.
+    pub(super) fn melts_with(&self) -> Expression {
+        if self.traits().of(Trait::Affectionate) >= CLINGS {
+            Expression::Love
+        } else {
+            Expression::Relaxed
         }
     }
 

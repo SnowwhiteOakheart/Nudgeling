@@ -68,7 +68,7 @@ impl Tongue {
             } else {
                 EYES_ABOVE * unit
             };
-        let face = opened(model, skeleton, head, open);
+        let face = shaped(model, skeleton, head, open);
         let depth = |x: f32, y: f32| {
             let from = vec3(head_at.x + x, y, head_at.z + unit * 0.5);
             face.iter()
@@ -124,8 +124,13 @@ impl Tongue {
     }
 }
 
-/// The triangles that move with the head, with the mouth open.
-fn opened(model: &Model, skeleton: &Skeleton, head: NodeId, open: &[MorphBind]) -> Vec<[Vec3; 3]> {
+/// The triangles of a face that move with the head, in these shapes.
+pub(crate) fn shaped(
+    model: &Model,
+    skeleton: &Skeleton,
+    head: NodeId,
+    open: &[MorphBind],
+) -> Vec<[Vec3; 3]> {
     let mut all = Vec::new();
     for primitive in &model.primitives {
         let binds = || open.iter().filter(|b| b.instance == primitive.instance);

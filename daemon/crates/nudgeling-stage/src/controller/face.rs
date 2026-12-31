@@ -48,6 +48,18 @@ const PEEKS_LISTENING: f32 = 0.5;
 const LONGEST_SOUND_MS: u32 = 2200;
 /// The faces of its antics come and go so fast at most (1/s).
 const ANTIC_FADE: f32 = 7.0;
+/// The faces as in a manga, and what they are without the small signs.
+const DRAWN: [(Expression, Expression); 6] = [
+    (Expression::Sparkle, Expression::Happy),
+    (Expression::Love, Expression::Happy),
+    (Expression::Dizzy, Expression::Surprised),
+    (Expression::Pout, Expression::Angry),
+    (Expression::Weep, Expression::Sad),
+    (Expression::Gloom, Expression::Angry),
+];
+/// After turning around itself it is dizzy so often, and for so long (s).
+const DIZZY_SHARE: f32 = 0.6;
+const DIZZY_S: f64 = 2.4;
 /// How far it turns to a friend beside it; the head does the rest.
 const TO_FRIEND: f32 = 0.42;
 
@@ -133,6 +145,10 @@ pub(super) struct Face {
     begs: Fade,
     /// The [`FACES`] of its antics, and its tongue.
     antics: ([f32; FACES.len()], f32),
+    /// It shows no faces as in a manga.
+    plain: bool,
+    /// Everything turns until then.
+    dizzy_until: Option<f64>,
     /// See [`Controller::hold_face_up`].
     face_up: bool,
     speech: Option<Speech>,
@@ -158,6 +174,8 @@ impl Default for Face {
             blush: Blush::default(),
             begs: Fade::default(),
             antics: Default::default(),
+            plain: false,
+            dizzy_until: None,
             face_up: false,
             speech: None,
             attention: GazeAttention::new(Rng::default()),
@@ -185,6 +203,12 @@ const fn expression_name(expression: Expression) -> &'static str {
         Expression::Doubt => "doubt",
         Expression::Smirk => "smirk",
         Expression::Squint => "squint",
+        Expression::Sparkle => "sparkle",
+        Expression::Love => "love",
+        Expression::Dizzy => "dizzy",
+        Expression::Pout => "pout",
+        Expression::Weep => "weep",
+        Expression::Gloom => "gloom",
     }
 }
 
@@ -260,7 +284,30 @@ impl Controller {
         }
     }
 
+    /// Whether it shows faces as in a manga, or plain ones instead.
+    pub const fn draw_faces(&mut self, on: bool) {
+        self.face.plain = !on;
+    }
+
+    /// It has turned around itself: now and then everything goes on turning.
+    pub(super) fn grows_dizzy(&mut self) {
+        if self.face.rng.range(0.0, 1.0) < DIZZY_SHARE {
+            self.set_expression(Expression::Dizzy, 1.0, 200);
+            self.face.dizzy_until = Some(self.time + DIZZY_S);
+        }
+    }
+
     pub fn set_expression(&mut self, expression: Expression, weight: f32, fade_ms: u32) {
+        let plain = DRAWN.iter().find(|(e, _)| *e == expression);
+        let expression = match plain {
+            // One that shows already may go.
+            Some((_, plain)) if self.face.plain && self.felt(expression) <= 0.0 => *plain,
+            _ => expression,
+        };
+        if expression == Expression::Pout && weight > 0.0 {
+            // Holding its breath.
+            self.face.blush.show(0.75 * weight);
+        }
         if expression == Expression::Blush {
             self.face.blush.show(weight);
         } else if expression == Expression::Neutral {
@@ -355,7 +402,16 @@ impl Controller {
             self.face.expressions.entry(Expression::Sad).or_default();
         }
         self.play_with_face();
+        if (self.face.dizzy_until).is_some_and(|until| self.time >= until) {
+            self.face.dizzy_until = None;
+            self.fade(Expression::Dizzy, 0.0, 500);
+        }
         let antic = self.update_antics(delta);
+        // Only one face at a time, and those as in a manga come first.
+        let drawn = DRAWN
+            .iter()
+            .filter_map(|(e, _)| self.face.expressions.get(e));
+        let drawn = drawn.map(|fade| fade.current).fold(0.0, f32::max);
         // No face stands still while somebody talks.
         let lively = if self.is_talking() {
             let t = self.time;
@@ -371,7 +427,13 @@ impl Controller {
             if *expression == Expression::Blink {
                 requested = fade.current;
             } else {
-                let mut weight = fade.current * (1.0 - begs) * lively * (1.0 - antic);
+                let is_drawn = DRAWN.iter().any(|(e, _)| e == expression);
+                let left = if is_drawn {
+                    1.0
+                } else {
+                    lively * (1.0 - drawn)
+                };
+                let mut weight = fade.current * (1.0 - begs) * left * (1.0 - antic);
                 if *expression == Expression::Sad {
                     weight += BEG_WEIGHT * begs;
                 }

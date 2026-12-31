@@ -233,6 +233,9 @@ impl Front {
                     ui_model::Effect::Vein => (ui::Effect::Vein, 1),
                     ui_model::Effect::Drop => (ui::Effect::Drop, 1),
                     ui_model::Effect::Gloom => (ui::Effect::Gloom, 1),
+                    ui_model::Effect::Bubble => (ui::Effect::Bubble, 1),
+                    ui_model::Effect::Bulb => (ui::Effect::Bulb, 1),
+                    ui_model::Effect::Exclaim => (ui::Effect::Exclaim, 1),
                 };
                 let scale = self.ctx.pixels_per_point();
                 let (at, head) = (to_points(at, scale), head / scale);

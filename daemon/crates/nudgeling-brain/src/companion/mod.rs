@@ -741,7 +741,7 @@ impl Companion {
             ),
             TouchReaction::Melt => (
                 Stimulus::Petted,
-                (Expression::Relaxed, 3000),
+                (self.melts_with(), 3000),
                 Some(Gesture::Nuzzle),
             ),
             TouchReaction::Startle => (
@@ -756,7 +756,7 @@ impl Companion {
             ),
             TouchReaction::Sulk => (
                 Stimulus::Annoyed,
-                (Expression::Angry, 3400),
+                (Expression::Pout, 3400),
                 Some(Gesture::Sulk),
             ),
             TouchReaction::Embarrassed => (
@@ -885,12 +885,12 @@ impl Companion {
         let (stimulus, expression, gesture) = match taste {
             Taste::Favorite => (
                 Some(Stimulus::UserPraised),
-                Expression::Happy,
+                Expression::Love,
                 Some(Gesture::Cheer),
             ),
             Taste::Fine => (Some(Stimulus::Petted), Expression::Happy, None),
             Taste::Again => (None, Expression::Relaxed, None),
-            Taste::Disliked => (None, Expression::Sad, None),
+            Taste::Disliked => (None, Expression::Pout, None),
         };
         Reaction {
             stimulus,
@@ -941,7 +941,7 @@ impl Companion {
         let line = self.lines().dizzy(&mut self.speaker);
         Reaction {
             stimulus: Some(Stimulus::Startled),
-            face: Some((Expression::Sad, 2200)),
+            face: Some((Expression::Dizzy, 3000)),
             gesture: None,
             line: Some(self.in_character(Moment::Dropped, line)),
         }
@@ -1117,7 +1117,7 @@ impl Companion {
     pub fn take_granted(&mut self) -> Option<Reaction> {
         std::mem::take(&mut self.granted).then(|| Reaction {
             stimulus: Some(Stimulus::UserPraised),
-            face: Some((Expression::Happy, 3500)),
+            face: Some((Expression::Sparkle, 3500)),
             gesture: Some(Gesture::Cheer),
             line: Some(self.words(Topic::WishGranted)),
         })
@@ -1206,7 +1206,11 @@ impl Companion {
         self.dirty = true;
         Some(Reaction {
             stimulus: Some(Stimulus::UserIgnored { minutes: 30.0 }),
-            face: Some((Expression::Sad, 5000)),
+            face: Some(if topic == Topic::Starving {
+                (Expression::Weep, 5000)
+            } else {
+                (Expression::Sad, 5000)
+            }),
             gesture: Some(Gesture::Sigh),
             line: Some(self.words(topic)),
         })
@@ -1324,7 +1328,7 @@ impl Companion {
             let sulks = traits.of(Trait::Moody) + traits.of(Trait::Proud);
             if self.roll() < 0.15 + 0.6 * sulks {
                 reaction.gesture = Some(Gesture::Sulk);
-                reaction.face = Some((Expression::Sad, 3500));
+                reaction.face = Some((Expression::Pout, 3500));
             }
         }
         reaction
@@ -1343,7 +1347,10 @@ impl Companion {
             BoardResult::Draw => line,
         };
         let (stimulus, gesture, face) = match result {
-            BoardResult::UserWon => (None, Some(Gesture::Bow), Expression::Surprised),
+            BoardResult::UserWon => match self.takes_it_badly() {
+                Some(face) => (None, None, face),
+                None => (None, Some(Gesture::Bow), Expression::Surprised),
+            },
             BoardResult::AvatarWon => (
                 Some(Stimulus::UserPraised),
                 Some(self.antic(Cue::Gloats).unwrap_or(Gesture::Cheer)),

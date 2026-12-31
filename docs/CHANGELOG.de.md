@@ -13,6 +13,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Scharade und die Übungen für die Pause gehen jetzt auch, wenn deine Figur ganz nah steht. Sie zeigt dann nur, was du dort sehen kannst.
 - Deine Figur schneidet Grimassen: Sie streckt die Zunge raus, zieht ein Augenlid herunter, verdreht die Augen, legt die Hand auf die Stirn, lacht überheblich oder tippt verlegen die Finger aneinander. Wie oft und was, hängt von Charakter und Laune ab. Sag es ihr einfach: „Schneid eine Grimasse“ oder „Verdreh die Augen“.
 - Neue Zeichen wie im Manga: eine pochende Ader, wenn deine Figur wütend ist, ein großer Tropfen, wenn etwas peinlich ist, dunkle Linien, wenn sie traurig ist.
+- Gesichter wie im Anime: Sterne in den Augen, wenn ein Wunsch wahr wird, Herzen beim Lieblingsessen, Spiralen nach einem Sturz oder einer Pirouette, aufgeblasene Backen beim Schmollen, Tränenbäche und ein dunkler Schatten über den Augen. Oder sag es ihr: „Mach Herzaugen“, „Blas die Backen auf“, „Wein mal“.
+- Drei weitere Zeichen: eine Blase an der Nase, wenn sie schläft, eine Glühbirne, wenn sie eine Idee hat, und ein Ausrufezeichen, wenn sie erschrickt. Schaltest du die kleinen Zeichen aus, verschwinden auch die Anime-Gesichter.
 
 ### Changed
 

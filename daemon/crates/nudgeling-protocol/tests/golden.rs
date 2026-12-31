@@ -1725,6 +1725,12 @@ fn play_gesture_and_bubble() {
         (Expression::Doubt, "doubt"),
         (Expression::Smirk, "smirk"),
         (Expression::Squint, "squint"),
+        (Expression::Sparkle, "sparkle"),
+        (Expression::Love, "love"),
+        (Expression::Dizzy, "dizzy"),
+        (Expression::Pout, "pout"),
+        (Expression::Weep, "weep"),
+        (Expression::Gloom, "gloom"),
     ] {
         assert_daemon(
             &DaemonToStage::SetExpression {

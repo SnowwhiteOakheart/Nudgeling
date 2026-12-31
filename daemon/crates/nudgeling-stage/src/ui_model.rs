@@ -231,6 +231,9 @@ pub enum Effect {
     Vein,
     Drop,
     Gloom,
+    Bubble,
+    Bulb,
+    Exclaim,
 }
 
 /// What the UI has to do once.

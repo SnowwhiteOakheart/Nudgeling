@@ -476,7 +476,7 @@ impl Companion {
             face: Some(if grins {
                 (Expression::Smirk, 3500)
             } else {
-                (Expression::Angry, 3000)
+                (Expression::Gloom, 3000)
             }),
             gesture: (!grins).then_some(Gesture::Sulk),
             line: self.character_words(Moment::PrankMinded, 1.6),

@@ -182,6 +182,11 @@ impl Bedtime {
         self.is_wanted || !matches!(self.phase, Phase::Off | Phase::BedGoes)
     }
 
+    #[must_use]
+    pub fn is_asleep(&self) -> bool {
+        self.phase == Phase::Sleeps
+    }
+
     /// It is in its bed or on the way in or out, and the user can push both.
     #[must_use]
     pub fn can_slide(&self) -> bool {

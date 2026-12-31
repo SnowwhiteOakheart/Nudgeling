@@ -67,6 +67,55 @@ pub(crate) fn drop(p: &Painter, c: Pos2, r: f32, to: Vec2, fill: Color32, edge: 
     p.add(Shape::convex_polygon(points, fill, edge));
 }
 
+/// A light bulb that shines, around its glass.
+pub(crate) fn bulb(p: &Painter, c: Pos2, r: f32, alpha: f32) {
+    if r < 0.5 {
+        return;
+    }
+    let edge = Stroke::new(1.5, Color32::WHITE.gamma_multiply(alpha));
+    let glow = Color32::from_rgb(255, 214, 70).gamma_multiply(alpha);
+    let socket = Color32::from_rgb(118, 122, 138).gamma_multiply(alpha);
+    // Rays, but none towards the socket.
+    for i in 0..7_u8 {
+        let a = std::f32::consts::PI * (-1.15 + 1.3 * f32::from(i) / 6.0);
+        let way = Vec2::angled(a);
+        for (wide, color) in [(0.26, edge.color), (0.15, glow)] {
+            p.line_segment(
+                [c + way * r * 1.3, c + way * r * 1.7],
+                Stroke::new(r * wide, color),
+            );
+        }
+    }
+    let neck = [(-0.42, 0.7), (0.42, 0.7), (0.36, 1.45), (-0.36, 1.45)];
+    let neck = neck.map(|(x, y)| at(c, r, x, y)).to_vec();
+    p.add(Shape::convex_polygon(neck, socket, edge));
+    p.circle(c, r, glow, edge);
+    let wire = [
+        (-0.3, 0.75),
+        (-0.22, 0.1),
+        (0.0, 0.32),
+        (0.22, 0.1),
+        (0.3, 0.75),
+    ];
+    let dark = Color32::from_rgb(190, 120, 20).gamma_multiply(alpha);
+    line(p, c, r, &wire, Stroke::new(r * 0.11, dark));
+}
+
+/// An exclamation mark of this height; its foot stands at `foot`.
+pub(crate) fn exclamation(p: &Painter, foot: Pos2, high: f32, color: Color32, edge: Color32) {
+    if high < 2.0 {
+        return;
+    }
+    let dot = foot - vec2(0.0, high * 0.11);
+    let bar = [(-0.13, -1.0), (0.13, -1.0), (0.07, -0.32), (-0.07, -0.32)];
+    let bar = bar.map(|(x, y)| at(foot, high, x, y)).to_vec();
+    let rim = Stroke::new((high * 0.09).max(2.0), edge);
+    p.add(Shape::closed_line(bar.clone(), rim));
+    p.circle(dot, high * 0.11, color, rim);
+    p.add(Shape::convex_polygon(bar, color, Stroke::NONE));
+    p.circle_filled(dot, high * 0.11, color);
+}
+
 /// The bulging vein of an angry figure in a manga: four corners that bend
 /// towards the middle.
 pub(crate) fn vein(p: &Painter, c: Pos2, r: f32, color: Color32, edge: Color32) {

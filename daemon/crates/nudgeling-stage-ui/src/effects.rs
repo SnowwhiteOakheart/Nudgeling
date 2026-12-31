@@ -29,6 +29,12 @@ pub enum Effect {
     Drop,
     /// Dark lines hang above it when it is sad.
     Gloom,
+    /// Grows and shrinks at its nose with a breath of its sleep.
+    Bubble,
+    /// Lights up above its head: an idea.
+    Bulb,
+    /// Jumps up above its head: a fright.
+    Exclaim,
 }
 
 impl Effect {
@@ -42,6 +48,9 @@ impl Effect {
             Self::Steam => 1.1,
             Self::Vein => 1.3,
             Self::Drop | Self::Gloom => 2.4,
+            Self::Bubble => 3.3,
+            Self::Bulb => 1.9,
+            Self::Exclaim => 1.1,
         }
     }
 
@@ -52,7 +61,7 @@ impl Effect {
             Self::Note => (6.0, 6.0),
             Self::Sweat => (3.0, 4.0),
             Self::Question | Self::Steam => (0.0, 2.0),
-            Self::Vein | Self::Drop | Self::Gloom => (0.0, 0.0),
+            _ => (0.0, 0.0),
         }
     }
 }
@@ -180,6 +189,27 @@ impl Sign {
                 }
                 let color = style::ACCENT.gamma_multiply(alpha);
                 painter.text(at, Align2::CENTER_BOTTOM, "?", font, color);
+            }
+            Effect::Bubble => {
+                let breath = (t * std::f32::consts::PI).sin();
+                let size = (0.05 + 0.2 * breath) * self.head.max(30.0);
+                let at = self.at + vec2(0.75, 0.35).normalized() * size;
+                let fill = Color32::from_rgb(170, 220, 255).gamma_multiply(0.5);
+                let rim = Color32::from_rgb(235, 248, 255).gamma_multiply(0.95);
+                painter.circle(at, size, fill, Stroke::new(1.5, rim));
+                let shine = at - vec2(0.38, 0.42) * size;
+                painter.circle_filled(shine, 0.17 * size, rim);
+            }
+            Effect::Bulb => {
+                let size = (0.24 * self.head).clamp(13.0, 46.0) * (t * 9.0).min(1.0);
+                let at = self.at - vec2(0.0, size * 1.4);
+                draw::bulb(painter, at, size, alpha);
+            }
+            Effect::Exclaim => {
+                let jumps = 1.0 + 0.5 * (1.0 - t * 6.0).max(0.0);
+                let size = (0.42 * self.head).clamp(24.0, 90.0) * (t * 14.0).min(1.0) * jumps;
+                let red = Color32::from_rgb(232, 62, 54).gamma_multiply(alpha);
+                draw::exclamation(painter, self.at, size, red, edge);
             }
             Effect::Vein => {
                 let throbs = 1.0 + 0.12 * (t * 25.0).sin();

@@ -1516,6 +1516,18 @@ pub enum Expression {
     Smirk,
     /// Sizes something up with narrowed eyes.
     Squint,
+    /// Stars in its eyes, as in a manga: what a wonderful thing.
+    Sparkle,
+    /// Hearts for eyes.
+    Love,
+    /// Spirals for eyes: everything turns.
+    Dizzy,
+    /// Puffs its cheeks and is cross.
+    Pout,
+    /// Tears run down in streams.
+    Weep,
+    /// A dark shadow over its eyes: beware.
+    Gloom,
 }
 
 /// Its part in a talk while it says nothing.

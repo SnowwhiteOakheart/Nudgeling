@@ -672,6 +672,10 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   any other and gives way to a spoken sentence, not to a sound like "Bleh!". The tongue (`tongue.rs`) is a small mesh on the head
   bone, its place measured at the lower lip of each figure; a file with the shape `tongueOut` uses that. `Companion::antic` chooses by
   character: below a certain boldness it never does so by itself. Occasions are being poked, a won game, a refused wish and boredom.
+* **Faces as in a manga** (`comic.rs` in `nudgeling-figure`): `sparkle`, `love`, `dizzy`, `pout`, `weep` and `gloom` are expressions of the
+  protocol. Stars, hearts and spirals are small meshes on the bone of each eye, as large as its iris; tears and shadow are meshes with
+  an opacity for each corner that lie on the front of the face, measured once with open and with shut eyes. A figure without a shape
+  for puffed cheeks gets one on loading. Without the small signs (`comic_effects`) the stage shows the plain face instead.
 * **Charades** (`charades.rs`, words in `charades/*.json`): the daemon acts with `play_gesture` and `start_activity`, offers
   four answers (`charades`) and hears guesses after the number game; a sentence that names no act only counts once nothing
   else wanted it. The stage shows the answers beside the figure. A clock in `Reflexes` shows a gesture again, gives up on a
@@ -1086,7 +1090,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Shoes on the floor** (`shoes.rs` in `nudgeling-stage`): the renderer draws their part of the model a second time as it lies in the file
   (`Left` in `rig.rs`). They keep their place on the desktop, the window grows in steps to show them, and the figure walks there to put them on.
 * **Signs above the head** (`emotes.rs` decides when, `effects.rs` in `nudgeling-stage-ui` draws): hearts, notes, sweat, steam, a question mark,
-  a vein and lines of gloom (only while it shows anger or sadness in full) and a large drop (embarrassed). Few at a time, painted by egui without any area for the mouse, no frame is asked for while there is none. Switch `comic_effects`.
+  a vein and lines of gloom (only while it shows anger or sadness in full) and a large drop (embarrassed),
+  a bubble at the nose (asleep in bed), a light bulb (it has found an answer), an exclamation mark (a fright). Few at a time, painted by egui without any area for the mouse, no frame is asked for while there is none. Switch `comic_effects`.
 * **Blushing** (`blush.rs` in `nudgeling-figure`): the blendshape if the file has one, otherwise two soft marks the shader puts on the skin.
   Their place is measured on the face of each figure at rest (`Cheeks`) and goes with the head bone; only the material of the face takes them.
 * **Things for the weather** (`weather_props.rs`): umbrella, hand fan, scarf and breath belong to the gestures `Shelter`, `Fan` and `Shiver`.

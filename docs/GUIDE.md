@@ -63,7 +63,7 @@ away, "Look in from the corner" brings it on.
 
 **Come closer** in the wheel, or said, brings it right in front of you to talk: only its head and shoulders are in the picture then. There you can
 still pet and feed it, play games that need no legs, and drag it to the left or right, or clearly upwards to pick it up. Hold the mouse still
-beside its face, and it lays its hand against it. "Knock on the glass" and "Draw a heart on the glass" work there best. So do faces: "Stick out your tongue", "Make a face", "Roll your eyes". "Step back" sends it to its place again.
+beside its face, and it lays its hand against it. "Knock on the glass" and "Draw a heart on the glass" work there best. So do faces: "Stick out your tongue", "Make a face", "Roll your eyes", "Make heart eyes", "Puff out your cheeks". "Step back" sends it to its place again.
 
 **Ask it to do things**: "Raise your right arm", "Turn around", "Jump onto the next window" or "Come here". It
 mostly does, but it has a will of its own; ask again and it gives in.

@@ -407,7 +407,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "set_posture", "posture": name}))?;
                 s.play(3.6);
             }
-            "doubt" | "smirk" | "squint" => {
+            "doubt" | "smirk" | "squint" | "sparkle" | "love" | "dizzy" | "pout" | "weep" | "gloom"
+            | "surprised" => {
                 s.tell(json!({"type": "set_expression", "expression": name, "weight": 1.0, "fade_ms": 100}))?;
                 s.play(0.5);
             }
@@ -1209,7 +1210,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
             }
             // Face to face: "close", "close_hands", "close_ring", "close_says",
-            // "close_<food>", "close_does_<gesture>", each so long "@s" after it began.
+            // "close_<food>", "close_does_<gesture>", "close_feels_<face>", each so long "@s" after it began.
             close if close == "close" || close.starts_with("close_") => {
                 let (what, at) = close.split_once('@').unwrap_or((close, "1.5"));
                 s.tell(json!({"type": "come_close", "on": true}))?;
@@ -1229,6 +1230,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     "says" => s.tell(json!({"type": "show_bubble", "duration_ms": 8000,
                         "text": "Hallo! Schön, dass du dir Zeit für mich nimmst. Wie war dein Tag?"}))?,
+                    feels if feels.starts_with("feels_") => {
+                        s.tell(json!({"type": "set_expression", "expression": &feels[6..],
+                            "weight": 1.0, "fade_ms": 150}))?;
+                    }
                     find if find.starts_with("find_") => {
                         s.tell(json!({"type": "show_find", "find": &find[5..]}))?;
                     }

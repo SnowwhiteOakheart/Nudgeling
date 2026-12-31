@@ -20,7 +20,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - the end of the working day: whether what is said as an answer is understood as the plan
 - finds: whether they come at good moments and not too often
 - face to face: whether the small gestures come often enough, and whether the hand at the mouse pointer is nice or in the way
-- making faces: whether they come at the right moments and not too often, and how the sounds that go with them come out in each voice
+- making faces, also those as in an anime: whether they come at the right moments and not too often, and how the sounds that go with them come out in each voice
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
 **Full access and files**

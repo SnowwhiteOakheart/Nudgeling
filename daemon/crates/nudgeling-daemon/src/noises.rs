@@ -85,10 +85,12 @@ impl Noise {
             return Some(noise);
         }
         match (reaction.face.map(|(face, _)| face), reaction.stimulus) {
-            (Some(Expression::Angry), _) => Some(Self::Huff),
+            (Some(Expression::Angry | Expression::Pout), _) => Some(Self::Huff),
             (Some(Expression::Smirk), _) => Some(Self::Giggle),
             (Some(Expression::Surprised), _) => Some(Self::Gasp),
-            (Some(Expression::Sad), Some(Stimulus::Startled)) => Some(Self::Oof),
+            (Some(Expression::Sad | Expression::Dizzy), Some(Stimulus::Startled)) => {
+                Some(Self::Oof)
+            }
             _ => None,
         }
     }

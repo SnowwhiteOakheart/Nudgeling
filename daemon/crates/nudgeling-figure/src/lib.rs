@@ -17,6 +17,7 @@ mod body;
 pub mod bones;
 pub mod breathing;
 pub mod clip;
+mod comic;
 mod constraints;
 pub mod dancing;
 mod doll_pose;

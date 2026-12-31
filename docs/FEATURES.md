@@ -73,7 +73,8 @@ climbs with a ladder, which had better have something to lean on.
 * **Face to face.** "Come closer" brings it right in front of you, large, for as long as you talk. You can feed it and play there too, and it
   knocks on the glass, draws a heart in its breath or lays its hand against your mouse pointer.
 * **It makes faces.** A cheeky one sticks out its tongue when you poke it, a haughty one laughs from above when it has won, a moody one
-  rolls its eyes, a shy one pokes its fingers together. With a vein of anger, a drop or dark lines as in a manga.
+  rolls its eyes, a shy one pokes its fingers together. With a vein of anger, a drop or dark lines as in a manga,
+  hearts, stars or spirals in its eyes, puffed cheeks and streams of tears.
 * **Ten languages:** English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Korean. The menu is in English
   and German.
 * **Voices.** The large local voice brings nine speakers to choose from, and each figure keeps its own voice and pace. The lips move along, and you can interrupt it mid-sentence.
