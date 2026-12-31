@@ -792,9 +792,31 @@ fn plays_cards_on_the_sofa_until_the_daemon_is_gone() {
     let _ = stage.take_outgoing();
     run(&mut stage, 2.0);
     assert!(!stage.take_outgoing().iter().any(busy));
+    // The user puts the cards elsewhere; face to face they stay there too.
+    let window = stage.controller.space.window();
+    let panel = Rect::at(vec2(40.0, 60.0), vec2(364.0, 400.0));
+    stage.set_cards_rect(Some(panel));
+    stage.controller.pointer = window.min + vec2(100.0, 70.0);
+    stage.on_ui(UiEvent::CardsGrabbed);
+    stage.update(DT, Some(vec2(600.0, 300.0)));
+    let now = |stage: &Stage| {
+        let at = stage.ui().cards_at.expect("moved");
+        at + stage.controller.space.window().min
+    };
+    let at = vec2(540.0, 290.0);
+    assert!((now(&stage) - at).length() < 0.01);
+    let local = at - stage.controller.space.window().min;
+    stage.set_cards_rect(Some(Rect::at(local, panel.size())));
+    stage.on_ui(UiEvent::CardsDropped);
+    stage.on_message(DaemonToStage::ComeClose { on: true });
+    run(&mut stage, 12.0);
+    assert!(stage.ui().is_close && stage.controller.space.is_pinned());
+    assert!((now(&stage) - at).length() < 0.01, "stays where it was put");
+    assert!(stage.ui().menu_at.is_none(), "the menu has its own place");
     stage.on_disconnected();
     assert!(stage.ui.cards.is_none(), "nobody would end it");
     run(&mut stage, 3.0);
+    assert!(stage.ui().cards_at.is_none(), "the next game beside it");
     assert!(stage.pastime.props().is_empty());
 }
 

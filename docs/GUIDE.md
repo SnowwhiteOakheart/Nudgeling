@@ -89,7 +89,7 @@ you talked about only gets in if it may remember conversations.
   * Rock-paper-scissors is played with your companion itself: it comes closer, you click one of the three hands in front of
     it, you both count, and whoever wins two rounds wins. A right-click on it ends the game.
 * cards on the sofa: Mau-Mau, Blackjack (five rounds for cookies) and Last Card, in which you get rid of cards in four colors.
-  Your cards are beside the sofa: click the ones that stand out, or the buttons below. To draw you can also click on the stock, and in Blackjack just say “one more” or “enough”. To play another card game, pick it in the menu or say “let's switch to Blackjack”: the cards are gathered and dealt anew. It works without a language model.
+  Your cards are beside the sofa; take the panel at its head to move it. Click the ones that stand out, or the buttons below. To draw you can also click on the stock, and in Blackjack just say “one more” or “enough”. To play another card game, pick it in the menu or say “let's switch to Blackjack”: the cards are gathered and dealt anew. It works without a language model.
   A visiting friend sometimes wants to play too; then they ask whether you want to join.
 * charades: your companion acts something out and you guess, by typing, speaking or clicking one of four answers, over five
   rounds. "Hint" helps, "stop" ends it. It works without a language model, in all ten languages; it also ends by itself

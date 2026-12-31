@@ -1,7 +1,7 @@
-//! Where the menu is on the desktop: beside the figure until the user takes it
-//! at its head and puts it somewhere else. There it stays until it is closed,
-//! wherever the figure goes. All in desktop pixels, because the window moves
-//! and grows meanwhile.
+//! Where a panel (the menu, the cards of the user) is on the desktop: beside the
+//! figure until the user takes it at its head and puts it somewhere else. There
+//! it stays until it is closed, wherever the figure goes. All in desktop pixels,
+//! because the window moves and grows meanwhile.
 
 use glam::Vec2;
 
@@ -9,7 +9,7 @@ use crate::geom::Rect;
 use crate::layout::Layout;
 
 #[derive(Debug, Default)]
-pub struct MenuPlace {
+pub struct PanelPlace {
     /// Its corner, once the user has moved it.
     at: Option<Vec2>,
     /// The pointer holds it here, seen from its corner.
@@ -18,7 +18,7 @@ pub struct MenuPlace {
     shown: Option<Rect>,
 }
 
-impl MenuPlace {
+impl PanelPlace {
     /// The user takes it.
     pub fn grab(&mut self, pointer: Vec2) {
         self.grip = self.shown.map(|shown| pointer - shown.min);
@@ -38,8 +38,11 @@ impl MenuPlace {
         }
     }
 
-    /// It was drawn there; `None`: there is none.
+    /// It was drawn there; `None`: there is none, so nobody holds it either.
     pub fn shown(&mut self, rect: Option<Rect>) {
+        if rect.is_none() {
+            self.grip = None;
+        }
         self.shown = rect;
     }
 
@@ -50,8 +53,12 @@ impl MenuPlace {
     }
 
     /// The monitor it belongs on, down to the taskbar; `figure`: where that is.
+    /// `is_bound`: the window cannot grow now, so the panel stays on that monitor.
     #[must_use]
-    pub fn screen(&self, layout: &Layout, figure: Vec2) -> Rect {
+    pub fn screen(&self, layout: &Layout, figure: Vec2, is_bound: bool) -> Rect {
+        if is_bound {
+            return usable(layout, figure);
+        }
         let middle = self.shown.map(|shown| shown.size() * 0.5);
         let on = match (self.at, middle) {
             // Held over another monitor it goes there.
@@ -94,7 +101,7 @@ mod tests {
     fn goes_with_the_pointer_and_stays_there() {
         let c = controller();
         let layout = &c.space.layout;
-        let mut place = MenuPlace::default();
+        let mut place = PanelPlace::default();
         place.shown(Some(Rect::new(300.0, 200.0, 400.0, 300.0)));
         assert_eq!(place.at(), None, "beside the figure");
         place.grab(vec2(350.0, 210.0));
@@ -114,10 +121,23 @@ mod tests {
     }
 
     #[test]
+    fn is_let_go_when_it_disappears_but_keeps_its_place() {
+        let c = controller();
+        let mut place = PanelPlace::default();
+        place.shown(Some(Rect::new(300.0, 200.0, 400.0, 300.0)));
+        place.grab(vec2(350.0, 210.0));
+        place.carry(vec2(250.0, 160.0));
+        place.shown(None);
+        place.carry(vec2(900.0, 900.0));
+        assert_eq!(place.at(), Some(vec2(200.0, 150.0)));
+        assert_eq!(place.needs(&c.space.layout), None);
+    }
+
+    #[test]
     fn ends_above_the_taskbar() {
         let c = controller();
         let layout = &c.space.layout;
-        let screen = MenuPlace::default().screen(layout, c.anchor);
+        let screen = PanelPlace::default().screen(layout, c.anchor, false);
         assert!(screen.max.y <= layout.floor_at(c.anchor));
         assert!(screen.max.y < layout.screen_at(c.anchor).max.y);
     }

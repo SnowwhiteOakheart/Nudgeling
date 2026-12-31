@@ -27,6 +27,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Changed
 
+- Das Fenster mit deinen Karten lässt sich verschieben: Fass es oben an und zieh es dorthin, wo es nichts Wichtiges verdeckt, auch wenn deine Figur ganz nah vor dir steht. Dort bleibt es, bis das Spiel zu Ende ist.
 - Du kannst deine Figur wieder aus Sessel, Sofa oder Bett heben: Zieh sie mit der Maus deutlich nach oben, zum Beispiel beim Lesen. Das geht auch, wenn sie ganz nah vor dir steht. Nach links und rechts schiebst du sie weiterhin samt Möbeln.
 
 ### Fixed

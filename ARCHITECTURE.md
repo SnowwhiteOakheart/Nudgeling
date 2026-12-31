@@ -522,7 +522,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   can do the same (`set_overlay_takes_clicks`); both use the same bits.
 * **Hand:** where the silhouette takes the pointer and nothing lies above it, `Caress` turns the pointer into a hand: its angle
   comes from the place on head or body, its fingers from the way it strokes. The UI paints it and hides the pointer of the system.
-* **Place of the menu** (`menu_place.rs`): beside the figure until the user takes it at its head; then it stays there until it is closed. It always fits
+* **Place of menu and cards** (`panel_place.rs`): beside the figure until the user takes the panel at its head; then it stays there until it is closed, or the
+  game ends. Face to face the window cannot grow, so it stays on that monitor. It always fits
   between the top of the monitor and the taskbar (`UiInput::screen`). The window of the stage grows for it (`Space::show_this_too`), and shows the whole
   monitor while it is held.
 * **UI** (`nudgeling-stage-ui`): sized for a monitor at 100 % and scaled for the one the figure is on.

@@ -372,6 +372,8 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         charades: model.charades.clone(),
         cards: model.cards.clone(),
         cards_beside: model.cards_beside.map(rect),
+        cards_at: model.cards_at.map(|at| to_points(at, points)),
+        cards_screen: rect(model.cards_screen),
         notepad: model.notepad.clone(),
         dropped: model.dropped.clone(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -456,6 +458,8 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::MenuClosed => UiEvent::MenuClosed,
         E::MenuGrabbed => UiEvent::MenuGrabbed,
         E::MenuDropped => UiEvent::MenuDropped,
+        E::CardsGrabbed => UiEvent::CardsGrabbed,
+        E::CardsDropped => UiEvent::CardsDropped,
     })
 }
 

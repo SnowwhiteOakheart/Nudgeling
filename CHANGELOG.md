@@ -28,6 +28,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Changed
 
+- The panel with your cards can be moved: take it at its head and put it where it covers nothing important, also when your companion stands very close to you. It stays there until the game ends.
 - You can lift your companion off its armchair, sofa or bed again: pull it clearly upwards with the mouse, for example while it reads. This also works when it stands very close to you. To the left and right it still moves together with its furniture.
 
 ### Fixed

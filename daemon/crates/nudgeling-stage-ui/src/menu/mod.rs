@@ -24,8 +24,7 @@ mod weather;
 use std::time::Duration;
 
 use egui::{
-    Area, Context, CornerRadius, CursorIcon, Id, Key, Modifiers, Order, Pos2, Rect, Sense, Stroke,
-    Vec2, pos2, vec2,
+    Area, Context, CornerRadius, Id, Key, Modifiers, Order, Pos2, Rect, Stroke, Vec2, pos2, vec2,
 };
 use nudgeling_protocol::{AudioUse, KeyUse, UiLanguage};
 
@@ -266,13 +265,12 @@ pub fn place(size: Vec2, body: Rect, area: Rect) -> Pos2 {
     at.clamp(area.min, (area.max - size).max(area.min))
 }
 
-/// Where the menu goes: where the user has put it, otherwise beside the figure.
+/// Where a panel goes: where the user has put it (`put`), otherwise beside `body`.
 /// Never beyond the screen, also not behind the taskbar.
-fn corner(size: Vec2, input: &UiInput) -> Pos2 {
-    let screen = input.screen;
-    match input.menu_at {
+pub(crate) fn corner(size: Vec2, put: Option<Pos2>, body: Rect, screen: Rect) -> Pos2 {
+    match put {
         Some(at) => at.clamp(screen.min, (screen.max - size).max(screen.min)),
-        None => place(size, input.body, screen),
+        None => place(size, body, screen),
     }
 }
 
@@ -626,7 +624,8 @@ impl Menu {
         let size = self
             .size
             .unwrap_or(vec2(width(self.page) + 2.0 * MARGIN.x, 360.0));
-        let at = corner(size, input);
+        let corner = |size| corner(size, input.menu_at, input.body, input.screen);
+        let at = corner(size);
         let shown = Area::new(Id::unique("nudgeling-menu"))
             .order(Order::Middle)
             .fixed_pos(at)
@@ -661,7 +660,7 @@ impl Menu {
         let mut rect = shown.response.rect;
         // Placed with the size of the last frame: move what is already drawn
         // if the panel changed, or it would stick out for one frame.
-        let shift = corner(rect.size(), input) - rect.min;
+        let shift = corner(rect.size()) - rect.min;
         if shift != Vec2::ZERO {
             let transform = egui::emath::TSTransform::from_translation(shift);
             ctx.transform_layer_shapes(shown.response.layer_id, transform);
@@ -811,22 +810,7 @@ impl Menu {
         });
         // Between the buttons it can be taken and moved.
         let grip = head.response.rect.shrink2(vec2(button.x + 8.0, 0.0));
-        let held = ui.interact(grip, Id::unique("menu-grip"), Sense::drag());
-        let color = if held.hovered() || held.dragged() {
-            ui.ctx().set_cursor_icon(if held.dragged() {
-                CursorIcon::Grabbing
-            } else {
-                CursorIcon::Grab
-            });
-            TEXT
-        } else {
-            TEXT.gamma_multiply(0.35)
-        };
-        for i in 0..6_u8 {
-            let at = vec2(f32::from(i % 3) * 5.0 - 15.0, f32::from(i / 3) * 5.0 - 2.5);
-            ui.painter()
-                .circle_filled(grip.right_center() + at, 1.3, color);
-        }
+        let held = widgets::grip(ui, grip, Id::unique("menu-grip"));
         if held.drag_started() {
             events.push(UiEvent::MenuGrabbed);
         }
@@ -876,14 +860,7 @@ mod tests {
     #[test]
     fn menu_stays_on_the_screen_wherever_it_is_put() {
         let size = vec2(362.0, 560.0);
-        let put = |x, y| {
-            let input = UiInput {
-                screen: AREA,
-                menu_at: Some(pos2(x, y)),
-                ..UiInput::default()
-            };
-            corner(size, &input)
-        };
+        let put = |x, y| corner(size, Some(pos2(x, y)), AREA, AREA);
         assert_eq!(put(300.0, 100.0), pos2(300.0, 100.0));
         assert_eq!(put(300.0, 650.0), pos2(300.0, 160.0), "not too low");
         assert_eq!(put(-90.0, -20.0), pos2(0.0, 0.0));

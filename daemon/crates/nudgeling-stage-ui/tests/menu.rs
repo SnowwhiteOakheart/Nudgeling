@@ -2706,6 +2706,42 @@ fn plays_and_draws_cards() {
 }
 
 #[test]
+fn the_cards_are_taken_at_their_head_and_go_where_they_are_put() {
+    let mut rounds = table();
+    rounds.rounds = 5;
+    let mut h = harness(UiInput {
+        cards: Some(Arc::new(rounds)),
+        ..input()
+    });
+    h.run_steps(4);
+    let rect = h.state().ui.cards_rect().expect("shown");
+    let head = pos2(rect.center().x, rect.top() + 20.0);
+    let to = head + vec2(-60.0, 40.0);
+    let _ = events(&mut h);
+    h.hover_at(head);
+    h.drag_at(head);
+    h.run_steps(2);
+    h.hover_at(to);
+    h.run_steps(2);
+    assert_eq!(events(&mut h), [UiEvent::CardsGrabbed]);
+    h.drop_at(to);
+    h.run_steps(2);
+    assert_eq!(events(&mut h), [UiEvent::CardsDropped]);
+
+    h.state_mut().input.cards_at = Some(pos2(20.0, 30.0));
+    h.run_steps(3);
+    let put = h.state().ui.cards_rect().expect("shown");
+    assert_eq!(put.min, pos2(20.0, 30.0));
+    click(&mut h, "Blau 5");
+    assert_eq!(picked(&h).len(), 1, "they can be played there");
+    // Too low: they move up until all of them can be seen.
+    h.state_mut().input.cards_at = Some(pos2(20.0, 5000.0));
+    h.run_steps(3);
+    let low = h.state().ui.cards_rect().expect("shown");
+    assert!(h.state().input.cards_screen.contains_rect(low));
+}
+
+#[test]
 fn cards_come_one_after_the_other() {
     let mut dealt = table();
     dealt.last = Some(CardMove {

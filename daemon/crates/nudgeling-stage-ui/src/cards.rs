@@ -22,6 +22,8 @@ use crate::widgets::{self, Kind};
 
 /// Width of the panel without its frame.
 const WIDTH: f32 = 340.0;
+/// The dots at the end of the head need so much.
+const GRIP: f32 = 22.0;
 /// A card in the hand.
 const HELD: egui::Vec2 = vec2(54.0, 78.0);
 /// One on the table.
@@ -227,7 +229,8 @@ impl Cards {
         // Its height is only known once it was drawn.
         let size = self.rect.map_or(vec2(WIDTH + 24.0, 400.0), |r| r.size());
         let clear = input.cards_beside.unwrap_or(input.body);
-        let at = menu::place(size, clear, input.screen);
+        let corner = |size| menu::corner(size, input.cards_at, clear, input.cards_screen);
+        let at = corner(size);
         let shown = Area::new(Id::unique("nudgeling-cards"))
             .order(Order::Middle)
             .fixed_pos(at)
@@ -243,7 +246,7 @@ impl Cards {
                     .show(ui, |ui| {
                         ui.set_width(WIDTH);
                         ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
-                        head(ui, &view);
+                        head(ui, &view, events);
                         let can_draw =
                             self.sent.is_none() && view.is_settled() && table.user_may_draw();
                         let mut draws = false;
@@ -271,7 +274,7 @@ impl Cards {
             });
         let mut rect = shown.response.rect;
         // Placed with the size of the last frame, see `Menu::show`.
-        let shift = menu::place(rect.size(), clear, input.screen) - rect.min;
+        let shift = corner(rect.size()) - rect.min;
         if shift != egui::Vec2::ZERO {
             let transform = egui::emath::TSTransform::from_translation(shift);
             ctx.transform_layer_shapes(shown.response.layer_id, transform);
@@ -355,12 +358,15 @@ impl Cards {
     }
 }
 
-fn head(ui: &mut Ui, view: &View<'_>) {
+/// Game and round; the panel is taken here to move it.
+fn head(ui: &mut Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
     let (table, language) = (view.table, view.language);
-    ui.horizontal(|ui| {
+    let line = ui.horizontal(|ui| {
         widgets::text(ui, game(table.game).get(language), TEXT, TITLE_PX);
         if table.rounds > 1 {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // Beside the dots of the grip.
+                ui.add_space(GRIP);
                 let words = (T::CardsRound.get(language))
                     .replace("{round}", &table.round.to_string())
                     .replace("{rounds}", &table.rounds.to_string());
@@ -368,6 +374,17 @@ fn head(ui: &mut Ui, view: &View<'_>) {
             });
         }
     });
+    let mut grip = line.response.rect;
+    grip.set_width(WIDTH);
+    // The gaps around it belong to it.
+    let grip = grip.expand2(vec2(0.0, 8.0));
+    let held = widgets::grip(ui, grip, Id::unique("cards-grip"));
+    if held.drag_started() {
+        events.push(UiEvent::CardsGrabbed);
+    }
+    if held.drag_stopped() {
+        events.push(UiEvent::CardsDropped);
+    }
 }
 
 /// Everybody at the table; whose turn it is has a bright edge.

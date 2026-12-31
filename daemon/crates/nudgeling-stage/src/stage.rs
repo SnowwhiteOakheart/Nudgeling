@@ -44,8 +44,8 @@ use crate::layout::{Layout, Screen};
 use crate::light::Ambience;
 use crate::mat::Mat;
 use crate::meal::Meal;
-use crate::menu_place::MenuPlace;
 use crate::options::Options;
+use crate::panel_place::PanelPlace;
 use crate::pastime::Pastime;
 use crate::paths::data_dir;
 use crate::photos::Photos;
@@ -214,10 +214,10 @@ pub struct Stage {
     monitors: Vec<Monitor>,
     ui: UiModel,
     is_menu_open: bool,
-    menu_place: MenuPlace,
-    /// Where the cards of the user were drawn, desktop pixels.
-    cards_shown: Option<Rect>,
-    /// The same of the ring.
+    menu_place: PanelPlace,
+    /// The same for the cards of the user, until the game ends.
+    cards_place: PanelPlace,
+    /// Where the ring was drawn, desktop pixels.
     ring_shown: Option<Rect>,
     /// Its face looks different now; so long until the settings show that.
     face_due: Option<f32>,
@@ -321,8 +321,8 @@ impl Stage {
             monitors,
             ui,
             is_menu_open: false,
-            menu_place: MenuPlace::default(),
-            cards_shown: None,
+            menu_place: PanelPlace::default(),
+            cards_place: PanelPlace::default(),
             ring_shown: None,
             face_due: None,
             ring: Ring::default(),
@@ -456,7 +456,7 @@ impl Stage {
     /// The same for the cards of the user.
     pub(crate) fn set_cards_rect(&mut self, rect: Option<Rect>) {
         let window = self.controller.space.window().min;
-        self.cards_shown = rect.map(|rect| rect.moved(window));
+        self.cards_place.shown(rect.map(|rect| rect.moved(window)));
     }
 
     /// The same for the ring and its panel.
@@ -839,8 +839,10 @@ impl Stage {
         match event {
             UiEvent::MenuGrabbed => self.menu_place.grab(self.controller.pointer),
             UiEvent::MenuDropped => self.menu_place.drop_it(),
+            UiEvent::CardsGrabbed => self.cards_place.grab(self.controller.pointer),
+            UiEvent::CardsDropped => self.cards_place.drop_it(),
             UiEvent::MenuClosed => {
-                self.menu_place = MenuPlace::default();
+                self.menu_place = PanelPlace::default();
                 self.is_menu_open = false;
                 self.keep_keys();
             }
@@ -1175,7 +1177,7 @@ impl Stage {
         if self.is_menu_open {
             self.keep_keys();
             self.is_menu_open = false;
-            self.menu_place = MenuPlace::default();
+            self.menu_place = PanelPlace::default();
             self.commands.push_back(UiCommand::CloseMenu);
         }
     }
@@ -1481,11 +1483,13 @@ impl Stage {
         let may_reach = self.is_at_ease() && !self.touch.is_pressed();
         let c = &mut self.controller;
         self.glass.update(delta, may_reach, c);
-        self.menu_place.carry(c.pointer);
-        if let Some(area) = self.menu_place.needs(&c.space.layout) {
-            c.space.show_this_too(area);
+        for place in [&mut self.menu_place, &mut self.cards_place] {
+            place.carry(c.pointer);
+            if let Some(area) = place.needs(&c.space.layout) {
+                c.space.show_this_too(area);
+            }
         }
-        for area in [self.cards_shown, self.ring_shown].into_iter().flatten() {
+        if let Some(area) = self.ring_shown {
             c.space.show_this_too(area);
         }
         let has_room = !self.bedtime.is_playing()
@@ -1882,7 +1886,16 @@ impl Stage {
             .visible_area(head.map_or(c.anchor, |head| head.center()));
         let window = c.space.window().min;
         let at = head.map_or(c.anchor, |head| head.center());
-        ui.screen = self.menu_place.screen(&c.space.layout, at).moved(-window);
+        if ui.cards.as_ref().is_none_or(|table| table.hand.is_none()) {
+            self.cards_place = PanelPlace::default();
+        }
+        // A window that is pinned shows this monitor only.
+        let on = |place: &PanelPlace| {
+            let screen = place.screen(&c.space.layout, at, c.space.is_pinned());
+            screen.moved(-window)
+        };
+        ui.screen = on(&self.menu_place);
+        ui.cards_screen = on(&self.cards_place);
         // Face to face it holds its cards beside its head.
         let close = self.closeup.head().map(|head| {
             let room = head.size().x * CARDS_ROOM;
@@ -1894,6 +1907,7 @@ impl Stage {
         let beside = self.pastime.area(c).or(close);
         ui.cards_beside = beside.map(|area| area.moved(-window));
         ui.menu_at = self.menu_place.at().map(|at| at - window);
+        ui.cards_at = self.cards_place.at().map(|at| at - window);
         ui.is_behind = self.is_behind;
         ui.food = self.meal.view(c);
         ui.icon = self.icon_play.view(c);

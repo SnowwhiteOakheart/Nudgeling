@@ -95,6 +95,10 @@ pub struct UiModel {
     /// The cards that are played, and what they must not lie on (window pixels).
     pub cards: Option<std::sync::Arc<nudgeling_protocol::CardTable>>,
     pub cards_beside: Option<Rect>,
+    /// Where the user has put them, and the monitor they are on, like `menu_at`
+    /// and `screen`.
+    pub cards_at: Option<Vec2>,
+    pub cards_screen: Rect,
     /// Shared, as it is handed on every frame.
     pub notepad: Option<std::sync::Arc<nudgeling_stage_ui::NotepadView>>,
     /// What to do with something the user dropped.
@@ -291,6 +295,9 @@ pub enum UiEvent {
     /// The user moves the menu from now on.
     MenuGrabbed,
     MenuDropped,
+    /// The same for the cards.
+    CardsGrabbed,
+    CardsDropped,
     /// Passed on to the daemon as it is: `user_text`, `change_settings`,
     /// `confirmation_answered`, `board_game`, `request_memories`,
     /// `forget_memory`, `request_talks`, `forget_talks`, `request_dances`, `request_online_figures`, `load_figure`, `do_together`.

@@ -4,8 +4,8 @@ use egui::accesskit::Role;
 use egui::epaint::Shadow;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    Align2, Color32, CornerRadius, FontId, Id, Rect, Response, Sense, Ui, Vec2, WidgetInfo, pos2,
-    vec2,
+    Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Rect, Response, Sense, Ui, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use crate::style::{
@@ -21,6 +21,27 @@ pub fn shadow() -> Shadow {
         spread: 0,
         color: Color32::from_black_alpha(80),
     }
+}
+
+/// The part of a panel where it is taken and moved, with dots at its end.
+pub fn grip(ui: &Ui, rect: Rect, id: Id) -> Response {
+    let held = ui.interact(rect, id, Sense::drag());
+    let color = if held.hovered() || held.dragged() {
+        ui.ctx().set_cursor_icon(if held.dragged() {
+            CursorIcon::Grabbing
+        } else {
+            CursorIcon::Grab
+        });
+        TEXT
+    } else {
+        TEXT.gamma_multiply(0.35)
+    };
+    for i in 0..6_u8 {
+        let at = vec2(f32::from(i % 3) * 5.0 - 15.0, f32::from(i / 3) * 5.0 - 2.5);
+        ui.painter()
+            .circle_filled(rect.right_center() + at, 1.3, color);
+    }
+    held
 }
 
 /// Looks of a button.

@@ -629,6 +629,10 @@ pub struct UiInput {
     /// Sofa and table, also those of a visitor: the cards of the user stay
     /// beside them. `None`: beside the body.
     pub cards_beside: Option<Rect>,
+    /// Where the user has put them (their corner), instead of there.
+    pub cards_at: Option<Pos2>,
+    /// The monitor they are on, like `screen`.
+    pub cards_screen: Rect,
     /// Last `notepad`; shared, as it may be long.
     pub notepad: Option<Arc<NotepadView>>,
     /// Something dropped waits for an answer.
@@ -686,6 +690,8 @@ impl Default for UiInput {
             charades: None,
             cards: None,
             cards_beside: None,
+            cards_at: None,
+            cards_screen: area,
             is_close: false,
             notepad: None,
             dropped: None,
@@ -854,6 +860,9 @@ pub enum UiEvent {
     MenuGrabbed,
     /// And lets it go.
     MenuDropped,
+    /// The same for the cards.
+    CardsGrabbed,
+    CardsDropped,
 }
 
 /// [`QuietHours`] that can be a field of a `Default` struct.
