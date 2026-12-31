@@ -10,6 +10,7 @@
 //! same author, relicensed under MIT.
 
 pub mod alarms;
+pub mod antics;
 pub mod appointments;
 pub mod bond;
 mod calendar;
@@ -55,6 +56,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::mood::{Stimulus, XorShift};
 use alarms::{Alarm, AlarmError, AlarmList, AlarmWish, Phase, Pomodoro};
+use antics::Cue;
 use bond::{Bond, Care};
 use character::words::Moment;
 use character::{Characters, Lesson, Trait};
@@ -732,7 +734,11 @@ impl Companion {
             }
         });
         let (stimulus, face, gesture) = match kind {
-            TouchReaction::Blush => (Stimulus::Petted, (Expression::Happy, 2200), None),
+            TouchReaction::Blush => (
+                Stimulus::Petted,
+                (Expression::Happy, 2200),
+                self.is_bashful().then_some(Gesture::PokeFingers),
+            ),
             TouchReaction::Melt => (
                 Stimulus::Petted,
                 (Expression::Relaxed, 3000),
@@ -773,11 +779,16 @@ impl Companion {
                 Some(Gesture::RubEyes),
             ),
         };
-        Reaction {
+        let reaction = Reaction {
             stimulus: Some(stimulus),
             face: Some(face),
             gesture,
             line,
+        };
+        if matches!(kind, TouchReaction::Startle | TouchReaction::Annoyed) {
+            self.makes_a_face(Cue::Teased, reaction)
+        } else {
+            reaction
         }
     }
 
@@ -1335,7 +1346,7 @@ impl Companion {
             BoardResult::UserWon => (None, Some(Gesture::Bow), Expression::Surprised),
             BoardResult::AvatarWon => (
                 Some(Stimulus::UserPraised),
-                Some(Gesture::Cheer),
+                Some(self.antic(Cue::Gloats).unwrap_or(Gesture::Cheer)),
                 Expression::Happy,
             ),
             BoardResult::Draw => (None, None, Expression::Happy),
@@ -1399,6 +1410,12 @@ impl Companion {
         if now.ms >= self.next_corner_ms && self.rng.next_f32() < CORNER_CHANCE {
             return Some(Idea {
                 action: IdleAction::PeekFromCorner,
+                need: Need::Play,
+            });
+        }
+        if let Some(gesture) = self.antic(Cue::Idle) {
+            return Some(Idea {
+                action: IdleAction::Gesture(gesture),
                 need: Need::Play,
             });
         }

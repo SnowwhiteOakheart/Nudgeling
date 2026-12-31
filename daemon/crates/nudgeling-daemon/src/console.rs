@@ -30,7 +30,8 @@ commands:
            touch_nose|finger_to_lips|touch_cheeks|touch_ears|cover_eyes|touch_head|
            touch_belly|touch_shoulders|touch_knees|touch_arm|touch_hands|touch_neck|
            touch_thighs|rub_bottom|hands_on_hips|thumbs_up|victory|check_time|
-           drink_water|look_afar|brush_hair|rest_chin|knock_glass|breathe_glass>
+           drink_water|look_afar|brush_hair|rest_chin|knock_glass|breathe_glass|
+           stick_out_tongue|pull_eyelid|make_face|roll_eyes|facepalm|noble_laugh|poke_fingers>
   sit [title...]                            sit down on a window
   ladder                                    climb onto a window with a ladder
   rest <belly|ground|floor|beside>          lie on a window or the floor, or sit or stand against its side

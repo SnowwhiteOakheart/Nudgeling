@@ -1,6 +1,6 @@
 //! Small signs as in a comic: hearts where the figure is petted, notes while
-//! it dances, sweat, a question mark, steam. Never clickable, limited in
-//! number, no work while none is visible.
+//! it dances, sweat, a question mark, steam, a vein of anger. Never clickable,
+//! limited in number, no work while none is visible.
 
 use egui::{Align2, Color32, Context, FontId, Id, LayerId, Order, Painter, Pos2, Stroke, vec2};
 
@@ -23,6 +23,12 @@ pub enum Effect {
     Question,
     /// Puffs out at the sides of its head.
     Steam,
+    /// Throbs at its forehead while it is angry.
+    Vein,
+    /// One large drop slides down beside its head: how embarrassing.
+    Drop,
+    /// Dark lines hang above it when it is sad.
+    Gloom,
 }
 
 impl Effect {
@@ -34,6 +40,8 @@ impl Effect {
             Self::Note => 1.7,
             Self::Question => 2.4,
             Self::Steam => 1.1,
+            Self::Vein => 1.3,
+            Self::Drop | Self::Gloom => 2.4,
         }
     }
 
@@ -44,6 +52,7 @@ impl Effect {
             Self::Note => (6.0, 6.0),
             Self::Sweat => (3.0, 4.0),
             Self::Question | Self::Steam => (0.0, 2.0),
+            Self::Vein | Self::Drop | Self::Gloom => (0.0, 0.0),
         }
     }
 }
@@ -57,6 +66,8 @@ struct Sign {
     scale: f32,
     /// Where it flies: -1 left, 1 right.
     side: f32,
+    /// How large its head is.
+    head: f32,
 }
 
 #[derive(Debug, Default)]
@@ -65,12 +76,14 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
-    /// `side`: -1 for those that fly to the left, 1 to the right.
+    /// `side`: -1 for those that fly to the left, 1 to the right; `head`: how
+    /// large its head is.
     pub(crate) fn burst(
         &mut self,
         what: Effect,
         at: Pos2,
         side: f32,
+        head: f32,
         amount: usize,
         random: &mut Random,
     ) {
@@ -87,6 +100,7 @@ impl Effects {
                 phase: random.between(0.0, std::f32::consts::TAU),
                 scale: random.between(0.7, 1.2),
                 side,
+                head,
             });
         }
     }
@@ -166,6 +180,47 @@ impl Sign {
                 }
                 let color = style::ACCENT.gamma_multiply(alpha);
                 painter.text(at, Align2::CENTER_BOTTOM, "?", font, color);
+            }
+            Effect::Vein => {
+                let throbs = 1.0 + 0.12 * (t * 25.0).sin();
+                let size = (0.17 * self.head).max(6.0) * (t * 8.0).min(1.0) * throbs;
+                let color = Color32::from_rgb(226, 40, 52).gamma_multiply(alpha);
+                draw::vein(painter, self.at, size, color, edge);
+            }
+            Effect::Drop => {
+                let full = (0.095 * self.head).max(5.0);
+                let slides = 2.2 * full * t * t;
+                let fill = Color32::from_rgb(126, 200, 250).gamma_multiply(alpha);
+                let at = self.at + vec2(0.0, slides);
+                let size = full * (t * 8.0).min(1.0);
+                draw::drop(
+                    painter,
+                    at,
+                    size,
+                    vec2(0.0, -1.0),
+                    fill,
+                    Stroke::new(1.5, edge),
+                );
+            }
+            Effect::Gloom => {
+                let unit = (0.12 * self.head).max(5.0);
+                for i in 0..6_u8 {
+                    let i = f32::from(i);
+                    let long =
+                        unit * (3.6 + 1.5 * (i * 2.4).sin()) * (t * 5.0 - i * 0.12).clamp(0.0, 1.0);
+                    let from = self.at + vec2((i - 2.5) * unit, -2.4 * unit);
+                    let dark = Color32::from_rgb(52, 58, 122);
+                    // Fading downwards.
+                    for part in 0..5_u8 {
+                        let part = f32::from(part);
+                        let color = dark.gamma_multiply(alpha * (0.95 - 0.17 * part));
+                        let y = |share: f32| vec2(0.0, long * share / 5.0);
+                        painter.line_segment(
+                            [from + y(part), from + y(part + 1.0)],
+                            Stroke::new((0.25 * unit).max(1.6), color),
+                        );
+                    }
+                }
             }
             Effect::Steam => {
                 let out = 1.0 - (1.0 - t) * (1.0 - t);

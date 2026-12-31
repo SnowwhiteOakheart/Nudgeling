@@ -279,7 +279,7 @@ texts! {
     DanceAlong: "Zu Musik tanzen", "Dance to music", "随音乐跳舞";
     DanceAlongHelp: "Achtet nur auf die Lautstärke am Computer.\nVom Ton wird nichts gespeichert.", "Only pays attention to how loud it is.\nNothing of the sound is stored.", "只留意电脑声音的大小。\n不会保存任何声音。";
     ComicEffects: "Kleine Zeichen", "Little signs", "小符号";
-    ComicEffectsHelp: "Herzen, Noten, Schweiß und Fragezeichen.\nSie erscheinen über dem Kopf.", "Hearts, notes, sweat and a question mark.\nThey show up above its head.", "爱心、音符、汗滴和问号。\n它们会出现在头顶上。";
+    ComicEffectsHelp: "Herzen, Noten, Schweiß, Wutader und Fragezeichen.\nSie erscheinen am Kopf.", "Hearts, notes, sweat, an angry vein and a question mark.\nThey show up at its head.", "爱心、音符、汗滴、怒气符号和问号。\n它们会出现在头部周围。";
     Keepsakes: "Andenken aufstellen", "Set up keepsakes", "摆放纪念品";
     KeepsakesHelp: "Kissen, Pflanze und Tasse am Lieblingsplatz.\nSie stammen aus eurer gemeinsamen Zeit.", "Cushion, plant and cup at its favorite spot.\nThey come from your time together.", "在它喜欢的位置摆上靠垫、植物和杯子。\n它们来自你们共度的时光。";
     WatchGames: "Beim Spielen zuschauen", "Watch you play", "看你玩游戏";

@@ -37,6 +37,7 @@ use crate::skeleton::Skeleton;
 use crate::springs::{Springs, Whirl};
 use crate::stance::{self, Stance};
 use crate::talking::Talk;
+use crate::tongue::Tongue;
 use crate::touch::Touch;
 use crate::wardrobe::Wardrobe;
 use crate::wings::Wish;
@@ -94,6 +95,8 @@ pub struct Avatar {
     accessory: String,
     /// Measured once it blushes.
     cheeks: OnceLock<Option<Cheeks>>,
+    tongue: OnceLock<Option<Tongue>>,
+    tongue_out: f32,
     blush: f32,
     thing: Option<std::sync::Arc<crate::thing::Thing>>,
     wardrobe: Wardrobe,
@@ -215,6 +218,8 @@ impl Avatar {
             head: None,
             accessory: String::new(),
             cheeks: OnceLock::new(),
+            tongue: OnceLock::new(),
+            tongue_out: 0.0,
             blush: 0.0,
             thing: None,
             bones,
@@ -879,6 +884,12 @@ impl Rig for Avatar {
             }
             _ => Vec::new(),
         };
+        if self.tongue_out > 0.01
+            && let Some(Some(tongue)) = self.tongue.get()
+        {
+            let (globals, root) = (&self.pose.globals, &self.pose.root);
+            props.push(tongue.prop(self.tongue_out, globals, root));
+        }
         if let Some(head) = &self.head {
             let (globals, root) = (&self.pose.globals, &self.pose.root);
             props.extend(match &self.thing {
@@ -919,6 +930,16 @@ impl Rig for Avatar {
 
     fn set_glass(&mut self, at: Option<Vec3>) {
         self.ik.glass = at.filter(|at| at.is_finite());
+    }
+
+    fn set_tongue(&mut self, out: f32) {
+        self.tongue_out = out.clamp(0.0, 1.0);
+        if self.tongue_out > 0.0 {
+            self.tongue.get_or_init(|| {
+                let open = self.faces.binds("bleh");
+                Tongue::fit(&self.model, &self.skeleton, self.height, open)
+            });
+        }
     }
 
     fn joint(&self, joint: crate::ragdoll::Joint) -> Option<Vec3> {

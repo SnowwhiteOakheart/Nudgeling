@@ -411,6 +411,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "set_expression", "expression": name, "weight": 1.0, "fade_ms": 100}))?;
                 s.play(0.5);
             }
+            // With the sign at its head.
+            "angry" | "sad" => {
+                s.tell(json!({"type": "set_expression", "expression": name, "weight": 1.0, "fade_ms": 100}))?;
+                s.play(1.1);
+            }
             "walk" => {
                 s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 220.0, "target": {"x": 300, "y": 1040}, "locomotion": "walk"}))?;
                 s.play(0.9);

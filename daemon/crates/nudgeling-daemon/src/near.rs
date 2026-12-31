@@ -21,6 +21,18 @@ const LIVELY: [(Gesture, f32); 3] = [
     (Gesture::KnockGlass, 1.6),
     (Gesture::Wave, 1.0),
 ];
+/// With its character: the bold ones, and the shy one.
+const BOLD: [(Gesture, f32); 4] = [
+    (Gesture::StickOutTongue, 2.5),
+    (Gesture::MakeFace, 2.0),
+    (Gesture::PullEyelid, 1.5),
+    (Gesture::NobleLaugh, 1.0),
+];
+const SHY: (Gesture, f32) = (Gesture::PokeFingers, 4.0);
+/// It is in a bad mood.
+const CROSS: [(Gesture, f32); 2] = [(Gesture::RollEyes, 6.0), (Gesture::Facepalm, 3.0)];
+/// Less bold or shy than this it does not show.
+const SHOWS: f32 = 0.3;
 /// It yawns so much more often when it is tired.
 const TIRED: f32 = 5.0;
 
@@ -48,6 +60,10 @@ pub(crate) struct Moment {
     /// It stands there and does nothing else.
     pub at_ease: bool,
     pub is_tired: bool,
+    pub is_cross: bool,
+    /// How bold and how shy it is, 0..1.
+    pub sass: f32,
+    pub shyness: f32,
     /// The user types, or it is a time to be quiet.
     pub is_calm: bool,
 }
@@ -71,13 +87,30 @@ impl Near {
         }
         self.next = Some(after(NEXT_MS));
         let all = || {
+            let bold = if moment.sass >= SHOWS {
+                moment.sass
+            } else {
+                0.0
+            };
+            let shy = if moment.shyness >= SHOWS {
+                moment.shyness
+            } else {
+                0.0
+            };
+            let bold = BOLD
+                .iter()
+                .map(move |(gesture, often)| (*gesture, often * bold));
+            let cross = CROSS.iter().filter(|_| moment.is_cross).copied();
             CALM.iter()
                 .chain(LIVELY.iter().filter(|_| !moment.is_calm))
-                .filter(|(gesture, _)| self.last != Some(*gesture))
                 .map(|(gesture, often)| {
                     let yawns = moment.is_tired && *gesture == Gesture::Yawn;
                     (*gesture, if yawns { often * TIRED } else { *often })
                 })
+                .chain(bold)
+                .chain(cross)
+                .chain([(SHY.0, SHY.1 * shy)])
+                .filter(|(gesture, often)| *often > 0.0 && self.last != Some(*gesture))
         };
         let mut at = which * all().map(|(_, often)| often).sum::<f32>();
         let found = all().find(|(_, often)| {
@@ -99,8 +132,44 @@ mod tests {
         now: 0,
         at_ease: true,
         is_tired: false,
+        is_cross: false,
+        sass: 0.0,
+        shyness: 0.0,
         is_calm: false,
     };
+
+    #[test]
+    fn makes_faces_as_its_character_is() {
+        let faces = |moment| {
+            let all = hours(moment);
+            let made = all.iter().filter(|g| BOLD.iter().any(|(b, _)| b == *g));
+            (
+                made.count(),
+                all.contains(&SHY.0),
+                all.contains(&Gesture::RollEyes),
+            )
+        };
+        assert_eq!(faces(MOMENT), (0, false, false));
+        let bold = faces(Moment {
+            sass: 0.9,
+            ..MOMENT
+        });
+        assert!(bold.0 > 40 && !bold.1, "{bold:?}");
+        assert!(
+            faces(Moment {
+                shyness: 0.8,
+                ..MOMENT
+            })
+            .1
+        );
+        assert!(
+            faces(Moment {
+                is_cross: true,
+                ..MOMENT
+            })
+            .2
+        );
+    }
 
     /// All it does within five hours, one look in a second.
     fn hours(moment: Moment) -> Vec<Gesture> {

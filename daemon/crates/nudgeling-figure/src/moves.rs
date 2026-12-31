@@ -372,11 +372,18 @@ impl Gesture {
     /// Where a hand is on its way over the skin, from the spot it touches (body
     /// heights, for a body at rest).
     pub(crate) fn goes(self, is_left: bool, t: f32) -> Vec3 {
-        if self != Self::BrushHair {
-            return Vec3::ZERO;
+        let out = side(is_left);
+        match self {
+            Self::BrushHair => {}
+            // On the lower lid, and down with it.
+            Self::PullEyelid => {
+                let pulls = smoothstep(0.7, 1.1, t) * (1.0 - smoothstep(2.4, 2.8, t));
+                return Vec3::new(0.0, -0.01 - 0.006 * pulls, 0.0);
+            }
+            Self::Facepalm => return Vec3::new(-out * 0.014, 0.034, 0.002),
+            _ => return Vec3::ZERO,
         }
         // From the temple behind the ear, and down.
-        let out = side(is_left);
         let back = smoothstep(0.7, 1.5, t);
         let down = smoothstep(1.4, 2.2, t);
         Vec3::new(out * 0.004, 0.03, 0.05).lerp(Vec3::new(0.0, 0.004, -0.022), back)
@@ -632,6 +639,8 @@ impl Gesture {
         match self {
             Self::CoverEyes => there_and_back(0.45, 0.75, self.duration(), t),
             Self::RubEyes => self.weight(t),
+            // First they roll, see `antics`.
+            Self::Facepalm => smoothstep(2.4, 2.7, t) * (1.0 - smoothstep(3.6, 4.0, t)),
             _ => 0.0,
         }
     }

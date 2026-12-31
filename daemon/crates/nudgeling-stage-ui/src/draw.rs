@@ -67,6 +67,27 @@ pub(crate) fn drop(p: &Painter, c: Pos2, r: f32, to: Vec2, fill: Color32, edge: 
     p.add(Shape::convex_polygon(points, fill, edge));
 }
 
+/// The bulging vein of an angry figure in a manga: four corners that bend
+/// towards the middle.
+pub(crate) fn vein(p: &Painter, c: Pos2, r: f32, color: Color32, edge: Color32) {
+    if r < 0.5 {
+        return;
+    }
+    for (wide, color) in [(0.46, edge), (0.27, color)] {
+        for (x, y) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+            let points: Vec<Pos2> = (0..=10)
+                .map(|i| {
+                    let a = std::f32::consts::FRAC_PI_2 * i as f32 / 10.0;
+                    // Around the outer corner.
+                    let (sin, cos) = a.sin_cos();
+                    at(c, r, x * (1.05 - 0.83 * cos), y * (1.05 - 0.83 * sin))
+                })
+                .collect();
+            p.add(Shape::line(points, Stroke::new(r * wide, color)));
+        }
+    }
+}
+
 /// A quaver, or a `pair` of them, tilted by `turn`.
 pub(crate) fn note(
     p: &Painter,

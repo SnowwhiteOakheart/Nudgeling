@@ -218,16 +218,25 @@ impl Front {
             }),
             UiCommand::CloseQuestion(id) => self.ui.close_question(id),
             UiCommand::CloseAnyQuestion => self.ui.close_any_question(),
-            UiCommand::Effect { what, at, side } => {
+            UiCommand::Effect {
+                what,
+                at,
+                side,
+                head,
+            } => {
                 let (what, amount) = match what {
                     ui_model::Effect::Heart => (ui::Effect::Heart, 3),
                     ui_model::Effect::Sweat => (ui::Effect::Sweat, 1),
                     ui_model::Effect::Note => (ui::Effect::Note, 1),
                     ui_model::Effect::Question => (ui::Effect::Question, 1),
                     ui_model::Effect::Steam => (ui::Effect::Steam, 1),
+                    ui_model::Effect::Vein => (ui::Effect::Vein, 1),
+                    ui_model::Effect::Drop => (ui::Effect::Drop, 1),
+                    ui_model::Effect::Gloom => (ui::Effect::Gloom, 1),
                 };
-                let at = to_points(at, self.ctx.pixels_per_point());
-                self.ui.burst(what, at, side, amount);
+                let scale = self.ctx.pixels_per_point();
+                let (at, head) = (to_points(at, scale), head / scale);
+                self.ui.burst(what, at, side, head, amount);
             }
             UiCommand::OpenMenu(page) => self.ui.open_menu(page),
             UiCommand::CloseMenu => self.ui.close_menu(),

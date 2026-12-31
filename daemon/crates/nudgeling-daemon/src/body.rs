@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use jiff::ZonedDateTime;
 use nudgeling_brain::companion::Now;
+use nudgeling_brain::companion::antics::Cue;
 use nudgeling_brain::companion::lines::{self, Topic};
 use nudgeling_brain::companion::needs::Lounge;
 use nudgeling_brain::companion::pastimes::Pastime;
@@ -287,7 +288,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 144] = [
+pub const ABILITIES: [Ability; 151] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -360,6 +361,13 @@ pub const ABILITIES: [Ability; 144] = [
     gesture("rest_chin", Gesture::RestChin, false, "stützt das Kinn auf die Hand und siehst mich an", "rest your chin on your hand and look at me"),
     gesture("knock_glass", Gesture::KnockGlass, false, "klopfst von innen an die Scheibe des Bildschirms", "knock on the screen from inside"),
     gesture("breathe_glass", Gesture::BreatheGlass, false, "hauchst von innen an die Scheibe und malst ein Herz hinein", "breathe on the screen from inside and draw a heart in the fog"),
+    gesture("stick_out_tongue", Gesture::StickOutTongue, false, "streckst frech die Zunge heraus", "stick out your tongue"),
+    gesture("pull_eyelid", Gesture::PullEyelid, false, "ziehst ein Augenlid herunter und streckst die Zunge heraus, wie im Anime", "pull down an eyelid and stick out your tongue, as in an anime"),
+    gesture("make_face", Gesture::MakeFace, false, "schneidest Grimassen", "make funny faces"),
+    gesture("roll_eyes", Gesture::RollEyes, false, "verdrehst genervt die Augen", "roll your eyes, annoyed"),
+    gesture("facepalm", Gesture::Facepalm, false, "legst dir genervt die Hand auf die Stirn", "put your hand to your forehead, exasperated"),
+    gesture("noble_laugh", Gesture::NobleLaugh, false, "lachst überheblich hinter vorgehaltener Hand: Ohohoho", "laugh haughtily behind your hand: ohohoho"),
+    gesture("poke_fingers", Gesture::PokeFingers, false, "tippst verlegen die Zeigefinger aneinander", "poke your index fingers together, embarrassed"),
     shows("move_together", Move::Recess(MOVES), "machst mit mir eine Minute Lockerungsübungen vor dem Bildschirm", "do a minute of loosening exercises with me at my desk"),
     shows("rest_eyes", Move::Recess(EYES), "machst mit mir zwanzig Sekunden Augenpause", "rest your eyes with me for twenty seconds"),
     gesture("drink_water", Gesture::DrinkWater, false, "prostest mir zu und trinkst ein Glas Wasser mit Strohhalm", "raise a glass of water to me and drink it with a straw"),
@@ -663,18 +671,22 @@ impl Body {
         };
         if let Some(excuse) = excuse {
             tracing::info!(ability = ability.name, ?excuse, "does not want to");
+            let antic = (excuse != Excuse::Tired)
+                .then(|| life::lock(&self.companion).antic(Cue::Nagged))
+                .flatten();
             self.hub.send(DaemonToStage::PlayGesture {
-                gesture: match excuse {
+                gesture: antic.unwrap_or(match excuse {
                     Excuse::Tired => Gesture::Yawn,
                     Excuse::Grumpy => Gesture::ShakeHead,
                     Excuse::NoDesire => Gesture::Shrug,
-                },
+                }),
             });
-            self.sounds(match excuse {
+            let sound = antic.and_then(Noise::with).unwrap_or(match excuse {
                 Excuse::Tired => Noise::Yawn,
                 Excuse::Grumpy => Noise::Huff,
                 Excuse::NoDesire => Noise::Sigh,
             });
+            self.sounds(sound);
             return Answer::Refuses(excuse);
         }
         // With a friend there the two finish first what they are at.
@@ -1689,6 +1701,15 @@ const GERMAN: &[Phrase] = &[
     phrase("knock_glass", &["klopf", "klopfe"], &["klopfen"], &[&["scheibe", "bildschirm", "glas", "monitor", "fenster"]]),
     phrase("breathe_glass", &["hauch", "hauche"], &["hauchen", "anhauchen"], &[&["scheibe", "bildschirm", "glas", "monitor", "fenster"]]),
     phrase("breathe_glass", &["mal", "male", "zeichne"], &["malen", "zeichnen"], &[&["herz"], &["scheibe", "bildschirm", "glas", "monitor", "fenster"]]),
+    phrase("stick_out_tongue", &["streck", "strecke", "zeig", "zeige", "mach", "mache"], &["rausstrecken", "herausstrecken", "strecken", "zeigen"], &[&["zunge"]]),
+    phrase("pull_eyelid", &["zieh", "ziehe"], &["ziehen", "runterziehen", "herunterziehen"], &[&["augenlid", "lid"]]),
+    phrase("pull_eyelid", &["mach", "mache", "sag"], &["machen", "sagen"], &[&["bäh", "akanbe"]]),
+    phrase("make_face", &["schneid", "schneide", "mach", "mache", "zieh", "ziehe"], &["schneiden", "machen", "ziehen"], &[&["grimasse", "grimassen", "fratze", "fratzen"]]),
+    phrase("roll_eyes", &["verdreh", "verdrehe", "roll", "rolle"], &["verdrehen", "rollen"], &[&["augen"]]),
+    phrase("facepalm", &["mach", "mache"], &["machen"], &[&["facepalm"]]),
+    phrase("facepalm", &["leg", "lege", "schlag", "schlage", "fass", "halt"], &["legen", "schlagen", "fassen", "halten"], &[&["hand"], &["stirn"]]),
+    phrase("noble_laugh", &["lach", "lache"], &["lachen"], &[&["überheblich", "hochnäsig", "vornehm", "arrogant", "fies", "böse", "gehässig"]]),
+    phrase("poke_fingers", &["tipp", "tippe", "stups", "stupse"], &["tippen", "stupsen"], &[&["zeigefinger", "finger"], &["aneinander", "zusammen"]]),
     phrase("touch_thighs", RUB_DE, RUBBING_DE, &[&["oberschenkel", "schenkel"]]),
     phrase("touch_hands", RUB_DE, RUBBING_DE, &[&["hand", "hände"], &["andere", "anderen", "handrücken", "aufeinander"]]),
     phrase("touch_hands", &["reib", "reibe"], &["reiben"], &[&["dir"], &["hände"]]),
@@ -1861,6 +1882,14 @@ const ENGLISH: &[Phrase] = &[
     phrase("knock_glass", &["knock", "tap"], &["knock", "tap"], &[&["glass", "screen", "window", "monitor"]]),
     phrase("breathe_glass", &["breathe"], &["breathe"], &[&["glass", "screen", "window", "monitor"]]),
     phrase("breathe_glass", &["draw"], &["draw"], &[&["heart"], &["glass", "screen", "window", "monitor"]]),
+    phrase("stick_out_tongue", &["stick", "show", "put"], &["stick", "show", "put"], &[&["tongue"]]),
+    phrase("pull_eyelid", &["pull"], &["pull"], &[&["eyelid"]]),
+    phrase("make_face", &["make", "pull"], &["make", "pull"], &[&["face", "faces", "grimace"]]),
+    phrase("roll_eyes", &["roll"], &["roll"], &[&["your"], &["eyes"]]),
+    phrase("facepalm", &["do", "make", "facepalm"], &["do", "make", "facepalm"], &[&["facepalm"]]),
+    phrase("facepalm", &["put", "lay", "slap"], &["put", "lay", "slap"], &[&["your"], &["hand"], &["forehead"]]),
+    phrase("noble_laugh", &["laugh"], &["laugh"], &[&["haughtily", "arrogantly", "evilly", "evil", "smugly"]]),
+    phrase("poke_fingers", &["poke", "tap"], &["poke", "tap"], &[&["fingers"], &["together"]]),
     phrase("touch_thighs", RUB_EN, RUB_EN, &[&["your"], &["thigh", "thighs"]]),
     phrase("touch_hands", RUB_EN, RUB_EN, &[&["your"], &["other", "together"], &["hand", "hands"]]),
     phrase("touch_hands", &["rub"], &["rub"], &[&["your"], &["hands"]]),
@@ -2355,6 +2384,16 @@ mod tests {
             ("Klopf mal an die Scheibe", "knock_glass"),
             ("Kannst du die Scheibe anhauchen?", "breathe_glass"),
             ("Mal ein Herz auf die Scheibe", "breathe_glass"),
+            ("Streck mal die Zunge raus", "stick_out_tongue"),
+            ("Kannst du mir die Zunge rausstrecken?", "stick_out_tongue"),
+            ("Zieh dein Augenlid runter", "pull_eyelid"),
+            ("Schneid mal Grimassen", "make_face"),
+            ("Kannst du eine Grimasse schneiden?", "make_face"),
+            ("Verdreh die Augen", "roll_eyes"),
+            ("Leg die Hand auf die Stirn", "facepalm"),
+            ("Mach mal einen Facepalm", "facepalm"),
+            ("Lach mal überheblich", "noble_laugh"),
+            ("Tipp die Zeigefinger aneinander", "poke_fingers"),
             ("Leg eine Hand auf die andere", "touch_hands"),
             ("Kannst du deine andere Hand berühren?", "touch_hands"),
             ("Reib dir die Hände", "touch_hands"),
@@ -2525,6 +2564,13 @@ mod tests {
             ("Knock on the glass", "knock_glass"),
             ("Breathe on the screen", "breathe_glass"),
             ("Can you draw a heart on the glass?", "breathe_glass"),
+            ("Stick out your tongue", "stick_out_tongue"),
+            ("Pull down your eyelid", "pull_eyelid"),
+            ("Can you make a face?", "make_face"),
+            ("Roll your eyes", "roll_eyes"),
+            ("Put your hand on your forehead", "facepalm"),
+            ("Laugh haughtily", "noble_laugh"),
+            ("Poke your fingers together", "poke_fingers"),
             ("Put your hands on your thighs", "touch_thighs"),
             ("Touch your other hand", "touch_hands"),
             ("Rub your arms", "touch_arm"),

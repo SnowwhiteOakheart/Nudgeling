@@ -1540,7 +1540,9 @@ fn letters_and_signs_can_be_read_as_long_as_a_bubble() {
 fn signs_are_never_clickable() {
     let mut h = harness(input());
     for what in [Effect::Heart, Effect::Sweat, Effect::Note] {
-        h.state_mut().ui.burst(what, pos2(600.0, 400.0), 1.0, 7);
+        h.state_mut()
+            .ui
+            .burst(what, pos2(600.0, 400.0), 1.0, 120.0, 7);
     }
     assert_eq!(h.state().ui.effects(), 12);
     assert!(h.state().ui.wants_repaint_soon());

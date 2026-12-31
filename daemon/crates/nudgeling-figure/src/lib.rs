@@ -9,6 +9,7 @@
 //! without any file.
 
 mod accessory;
+pub mod antics;
 pub mod avatar;
 mod blossom;
 mod blush;
@@ -53,6 +54,7 @@ mod springs;
 mod stance;
 pub mod talking;
 pub mod thing;
+mod tongue;
 mod touch;
 mod wardrobe;
 mod wings;

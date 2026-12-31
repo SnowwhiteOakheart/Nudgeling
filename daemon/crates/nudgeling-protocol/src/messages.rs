@@ -1873,6 +1873,20 @@ pub enum Gesture {
     KnockGlass,
     /// Breathes on the screen from inside and draws a heart in the fog.
     BreatheGlass,
+    /// Sticks out its tongue with a wink.
+    StickOutTongue,
+    /// Pulls down an eyelid and sticks out its tongue.
+    PullEyelid,
+    /// Makes faces, with antlers of its hands.
+    MakeFace,
+    /// Rolls its eyes, annoyed.
+    RollEyes,
+    /// Lays a hand on its forehead, rolls its eyes and shakes its head.
+    Facepalm,
+    /// Laughs from above, with the back of its hand at its mouth.
+    NobleLaugh,
+    /// Pokes the tips of its index fingers together, embarrassed.
+    PokeFingers,
     /// Raises a glass of water to the user and drinks from it with a straw.
     DrinkWater,
     /// Pulls its left foot away, ticklish.
@@ -1940,6 +1954,13 @@ impl Gesture {
                 | Self::RestChin
                 | Self::KnockGlass
                 | Self::BreatheGlass
+                | Self::StickOutTongue
+                | Self::PullEyelid
+                | Self::MakeFace
+                | Self::RollEyes
+                | Self::Facepalm
+                | Self::NobleLaugh
+                | Self::PokeFingers
         )
     }
 }

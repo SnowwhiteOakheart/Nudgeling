@@ -12,6 +12,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - The screen is a pane of glass for your companion now: it knocks on it from inside, or breathes on it and draws a heart in the fog. It does so by itself when it stands very close, or when you say “Knock on the glass” or “Draw a heart on the glass”.
 - Hold the mouse still beside your companion's face when it stands very close, and it lays its hand against it.
 - Charades and the exercises for the break now also work when your companion stands very close. It then only shows what you can see there.
+- Your companion makes faces: it sticks out its tongue, pulls down an eyelid, rolls its eyes, puts its hand to its forehead, laughs haughtily or pokes its fingers together. How often and which ones depends on its character and mood. Just ask for it: “Make a face” or “Roll your eyes”.
+- New signs as in a manga: a throbbing vein when your companion is angry, a large drop when something is embarrassing, dark lines when it is sad.
 
 ### Changed
 

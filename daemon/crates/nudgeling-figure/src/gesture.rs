@@ -147,6 +147,13 @@ gestures! {
     BreatheGlass "breathe_glass" 7.0,
     HandOnGlassLeft "hand_on_glass_left" 7.0,
     HandOnGlassRight "hand_on_glass_right" 7.0,
+    StickOutTongue "stick_out_tongue" 3.0,
+    PullEyelid "pull_eyelid" 3.4,
+    MakeFace "make_face" 5.4,
+    RollEyes "roll_eyes" 2.8,
+    Facepalm "facepalm" 4.4,
+    NobleLaugh "noble_laugh" 3.6,
+    PokeFingers "poke_fingers" 4.6,
     Shoes "shoes" 3.6,
     CatchBreath "catch_breath" 6.0,
     EatApple "eat_apple" 11.8,
@@ -374,6 +381,7 @@ impl Gesture {
                 | Self::RestChin
         ) || self.touches_itself()
             || self.is_at_the_glass()
+            || self.is_an_antic()
             || self.is_on_one_leg()
     }
 
@@ -413,6 +421,8 @@ impl Gesture {
                 | Self::RubBottom
                 | Self::CatchBreath
                 | Self::BrushHair
+                | Self::PullEyelid
+                | Self::Facepalm
         )
     }
 
@@ -499,6 +509,10 @@ impl Gesture {
                 | Self::TouchShoulders
                 | Self::LookAfar
                 | Self::BrushHair
+                | Self::PullEyelid
+                | Self::Facepalm
+                | Self::MakeFace
+                | Self::NobleLaugh
         )
     }
 
@@ -524,6 +538,8 @@ impl Gesture {
             | Self::LookRight
             | Self::CircleHead
             | Self::CircleShoulders
+            | Self::StickOutTongue
+            | Self::RollEyes
             // A clip moves its arm, see `Body::glance`.
             | Self::CheckTime => false,
             Self::RaiseLeftArm
@@ -559,6 +575,9 @@ impl Gesture {
             | Self::LookAfar
             | Self::ShowFind
             | Self::BrushHair
+            | Self::PullEyelid
+            | Self::Facepalm
+            | Self::NobleLaugh
             | Self::KnockGlass
             | Self::BreatheGlass
             | Self::HandOnGlassRight
@@ -717,6 +736,10 @@ impl Gesture {
     pub fn shoulder_lift(self, t: f32) -> f32 {
         if self == Self::Shrug {
             0.24 * self.weight(t)
+        } else if self == Self::NobleLaugh {
+            0.05 * (self.weight(t) + self.laughs(t))
+        } else if self == Self::PokeFingers {
+            0.07 * self.weight(t)
         } else if self == Self::Shiver {
             0.16 * self.weight(t)
         } else if self.raises_arms() {
@@ -821,6 +844,24 @@ impl Gesture {
                     Vec3::new(0.0, -0.6, 0.8),
                 ))
             }
+            // Antlers beside the head, the palms to the user.
+            Self::MakeFace => {
+                let sways = 0.22 * (t * TAU * 2.2).sin();
+                Some((
+                    Vec3::new(out * (0.55 + sways), 1.0, 0.05),
+                    Vec3::new(out * 0.1, 0.0, 1.0),
+                ))
+            }
+            // The back of the hand before the corner of the mouth.
+            Self::NobleLaugh => Some((
+                Vec3::new(-out * 0.75, 0.75, 0.05),
+                Vec3::new(out * 0.45, 0.35, 0.8),
+            )),
+            // The tips of the index fingers meet.
+            Self::PokeFingers => Some((
+                Vec3::new(-out, 0.22, 0.12),
+                Vec3::new(-out * 0.1, -0.7, -0.7),
+            )),
             // Flat below the chin; the other one carries the elbow.
             Self::RestChin if is_left => {
                 Some((Vec3::new(-out, 0.05, 0.05), Vec3::new(0.0, 0.8, -0.6)))
@@ -956,6 +997,9 @@ impl Gesture {
             Self::KnockGlass => from_head(out * 0.1, -0.03, 0.1 + 0.035 * knocks(t)),
             Self::RestChin if is_left => from_head(-out * 0.03, -0.25, 0.11),
             Self::RestChin => from_head(out * 0.05, -0.065, 0.05),
+            Self::MakeFace => from_head(out * 0.078, 0.012, 0.012),
+            Self::NobleLaugh => from_head(out * 0.062, -0.045, 0.085),
+            Self::PokeFingers => from_head(out * 0.08, -0.125, 0.15),
             // Until it is known where the glass is.
             Self::BreatheGlass | Self::HandOnGlassLeft | Self::HandOnGlassRight => {
                 from_head(out * 0.12, -0.08, 0.12)
@@ -1054,6 +1098,17 @@ impl Gesture {
             // A little embarrassed.
             Self::TouchNeck => Vec3::new(0.14, 0.0, 0.1),
             Self::RubBottom => Vec3::X * 0.06,
+            Self::StickOutTongue => Vec3::new(-0.05, 0.0, 0.17),
+            Self::PullEyelid => Vec3::new(-0.07, 0.0, -0.08),
+            Self::MakeFace => Vec3::new(-0.03, 0.0, 0.1 * (t * TAU * 1.3).sin()),
+            Self::RollEyes => Vec3::new(-0.09, 0.12 * (t - 1.3), 0.08),
+            // Into the hand, then it shakes its head.
+            Self::Facepalm => {
+                let shakes = smoothstep(2.4, 2.7, t) * (1.0 - smoothstep(3.5, 3.9, t));
+                Vec3::new(0.12, 0.09 * shakes * (t * TAU * 1.5).sin(), 0.04)
+            }
+            Self::NobleLaugh => Vec3::new(-0.15 + 0.02 * self.laughs(t), 0.0, 0.07),
+            Self::PokeFingers => Vec3::new(0.13, 0.12, 0.06),
             // To the hand.
             Self::BrushHair => Vec3::new(0.05, 0.0, 0.1),
             Self::RestChin => Vec3::new(-0.02, 0.0, 0.1),
@@ -1096,6 +1151,9 @@ impl Gesture {
             Self::TouchKnees | Self::CatchBreath => 0.4 * self.bows_to_its_knees(t),
             Self::Kick => -0.1 * w,
             Self::RestChin => 0.04 * w,
+            Self::StickOutTongue | Self::PullEyelid | Self::MakeFace => 0.05 * w,
+            Self::NobleLaugh => -0.07 * w,
+            Self::PokeFingers => 0.05 * w,
             // Close to the glass with the mouth.
             Self::BreatheGlass => 0.03 * w + 0.09 * breath_on_glass(t),
             Self::HandOnGlassLeft | Self::HandOnGlassRight | Self::KnockGlass => 0.04 * w,

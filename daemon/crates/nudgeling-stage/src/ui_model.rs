@@ -228,6 +228,9 @@ pub enum Effect {
     Note,
     Question,
     Steam,
+    Vein,
+    Drop,
+    Gloom,
 }
 
 /// What the UI has to do once.
@@ -257,11 +260,13 @@ pub enum UiCommand {
     /// Takes back whatever is asked.
     CloseAnyQuestion,
     /// Small signs as in a comic appear at this place (window pixels) and fly
-    /// to a side: -1 left, 1 right.
+    /// to a side: -1 left, 1 right. Some are as large as its `head` asks for
+    /// (window pixels).
     Effect {
         what: Effect,
         at: Vec2,
         side: f32,
+        head: f32,
     },
     /// Opens the menu on this page, or turns to it.
     OpenMenu(Page),

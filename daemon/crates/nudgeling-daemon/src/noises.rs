@@ -42,11 +42,15 @@ pub enum Noise {
     Sigh,
     /// That was hard work.
     Oof,
+    /// Sticks out its tongue.
+    Bleh,
+    /// Laughs from above.
+    Ohoho,
 }
 
 impl Noise {
     /// Every one.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Huff,
         Self::Giggle,
         Self::Whoa,
@@ -55,6 +59,8 @@ impl Noise {
         Self::Yawn,
         Self::Sigh,
         Self::Oof,
+        Self::Bleh,
+        Self::Ohoho,
     ];
 
     /// What goes with a gesture.
@@ -63,7 +69,9 @@ impl Noise {
         match gesture {
             Gesture::Sulk | Gesture::FlingAway => Some(Self::Huff),
             Gesture::Yawn => Some(Self::Yawn),
-            Gesture::Sigh => Some(Self::Sigh),
+            Gesture::Sigh | Gesture::RollEyes | Gesture::Facepalm => Some(Self::Sigh),
+            Gesture::StickOutTongue | Gesture::PullEyelid | Gesture::MakeFace => Some(Self::Bleh),
+            Gesture::NobleLaugh => Some(Self::Ohoho),
             Gesture::Flinch | Gesture::PushAway => Some(Self::Hey),
             Gesture::PushUps | Gesture::Handstand | Gesture::TouchToes => Some(Self::Oof),
             _ => None,
@@ -186,6 +194,30 @@ impl Noise {
                 "Уф!",
                 "嘿咻！",
             ],
+            Self::Bleh => [
+                "Bäääh!",
+                "Bleeeh!",
+                "¡Bleee!",
+                "Beeeh !",
+                "Bleeeh!",
+                "べーっ！",
+                "메롱!",
+                "Bleee!",
+                "Бе-е-е!",
+                "略略略！",
+            ],
+            Self::Ohoho => [
+                "Ohohoho!",
+                "Ohohoho!",
+                "¡Jojojojo!",
+                "Oh oh oh oh !",
+                "Ohohoho!",
+                "おーほっほっほ！",
+                "오호호호!",
+                "Ohohoho!",
+                "О-хо-хо-хо!",
+                "哦呵呵呵！",
+            ],
         };
         all[match language {
             Language::De => 0,
@@ -213,6 +245,8 @@ impl Noise {
             Self::Yawn => "yawning, sleepy",
             Self::Sigh => "sighing",
             Self::Oof => "straining, exhausted",
+            Self::Bleh => "mocking, cheeky, sticking out the tongue",
+            Self::Ohoho => "haughty, triumphant laugh",
         }
     }
 }

@@ -8,7 +8,7 @@ use glam::{Affine3A, Mat3, Quat, Vec3};
 use crate::bones::HumanBone as B;
 use crate::dancing::Posed;
 use crate::doll_pose::{self, DollPose};
-use crate::ease::{smoothstep, wrap_angle};
+use crate::ease::{lerp, smoothstep, wrap_angle};
 use crate::fingers::{self, Fingers};
 use crate::gesture::{Gesture, crossed_aim, side};
 use crate::glass::OnGlass;
@@ -20,11 +20,14 @@ use crate::ragdoll::Points;
 use crate::rig::Grip;
 use crate::skeleton::{Skeleton, arc};
 use crate::talking::Talk;
-use crate::touch::{Contact, Touch};
+use crate::touch::{Contact, Part, Touch};
 
 /// The wrist of a hand that carries the chin, from the lips (left arm, body
 /// heights).
 const BELOW_CHIN: Vec3 = Vec3::new(0.05, -0.027, -0.018);
+/// How far the eyes roll and cross, by where they go to look at something.
+const ROLLS_FURTHER: f32 = 0.68;
+const CROSSES_FURTHER: f32 = 1.2;
 /// Elbows point down and back.
 const ELBOW_POLE: Vec3 = Vec3::new(0.0, -1.0, -0.6);
 /// For gestures with the elbows out to the sides (left arm).
@@ -781,6 +784,15 @@ impl Ik {
             solve_limb(skeleton, ARMS[usize::from(is_left)], target, weight, pole);
             if let Some((fingers, palm)) = gesture.hand_aim(is_left, t) {
                 aim_hand(skeleton, is_left, fingers.normalize(), palm, weight);
+                if let Some(apart) = gesture.tips_apart(t)
+                    && let Some(tip) = self.touch.part(skeleton, Part::Tip, is_left)
+                {
+                    // Fingers are not equally long: the tips count.
+                    let wanted = head_at.x + side(is_left) * apart * self.height;
+                    target.x += (wanted - tip.x) * weight;
+                    solve_limb(skeleton, ARMS[usize::from(is_left)], target, weight, pole);
+                    aim_hand(skeleton, is_left, fingers.normalize(), palm, weight);
+                }
             }
             if let Some(curls) = fingers::curls(gesture, is_left, t) {
                 self.fingers.apply(skeleton, is_left, &curls, weight);
@@ -1066,13 +1078,40 @@ impl Ik {
                 let Some(node) = skeleton.bone(bone) else {
                     continue;
                 };
-                let (yaw, pitch) = eye_angles(&look, bone == B::LeftEye, seen, left);
+                let is_left = bone == B::LeftEye;
+                let angles = eye_angles(&look, is_left, seen, left);
+                let (yaw, pitch) = self.plays_with_eyes(&look, is_left, angles);
                 let eye = Quat::from_rotation_y(yaw.to_radians())
                     * Quat::from_rotation_x(pitch.to_radians());
                 skeleton.rotate(node, turned * eye * turned.inverse());
             }
         }
-        seen
+        // Both together, for eyes that are not turned one by one.
+        match self.gesture.and_then(|g| g.rolls_eyes(self.gesture_time)) {
+            Some((x, y, share)) => (
+                lerp(seen.0, x * look.outer.input_max, share),
+                lerp(seen.1, -y * look.up.input_max, share),
+            ),
+            None => seen,
+        }
+    }
+
+    /// Eyes that cross or roll instead of looking at anything (degrees to the
+    /// left and down).
+    fn plays_with_eyes(&self, look: &LookAt, is_left: bool, angles: (f32, f32)) -> (f32, f32) {
+        let Some(gesture) = self.gesture else {
+            return angles;
+        };
+        let t = self.gesture_time;
+        let mix =
+            |to: (f32, f32), share: f32| (lerp(angles.0, to.0, share), lerp(angles.1, to.1, share));
+        if let Some((x, y, share)) = gesture.rolls_eyes(t) {
+            let height = if y > 0.0 { look.up } else { look.down };
+            let aside = look.outer.output.min(look.inner.output);
+            return mix((x * aside, -y * height.output * ROLLS_FURTHER), share);
+        }
+        let inside = -side(is_left) * look.inner.output * CROSSES_FURTHER;
+        mix((inside, look.down.output * 0.3), gesture.crosses_eyes(t))
     }
 }
 

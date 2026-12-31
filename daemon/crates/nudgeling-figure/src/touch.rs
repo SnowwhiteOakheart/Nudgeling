@@ -581,6 +581,20 @@ impl Gesture {
                 vec3(-out * 0.35, -1.0, 0.1),
                 vec3(-out * 0.25, 0.1, 1.0),
             ),
+            // From below, to pull down the lid.
+            Self::PullEyelid => (
+                Spot::Eye,
+                Part::Tip,
+                vec3(-out * 0.18, 0.85, -0.55),
+                vec3(-out * 0.3, -0.5, -0.8),
+            ),
+            // The palm on the forehead, above the eyes.
+            Self::Facepalm => (
+                Spot::Eye,
+                Part::Palm,
+                vec3(-out, 0.42, -0.05),
+                vec3(0.0, -0.12, -1.0),
+            ),
             // The fingers go through the hair and lay it behind the ear.
             Self::BrushHair => (
                 Spot::Ear,

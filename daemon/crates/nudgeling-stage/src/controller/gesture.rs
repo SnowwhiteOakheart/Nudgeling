@@ -188,6 +188,13 @@ pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::RestChin => Gesture::RestChin,
         P::KnockGlass => Gesture::KnockGlass,
         P::BreatheGlass => Gesture::BreatheGlass,
+        P::StickOutTongue => Gesture::StickOutTongue,
+        P::PullEyelid => Gesture::PullEyelid,
+        P::MakeFace => Gesture::MakeFace,
+        P::RollEyes => Gesture::RollEyes,
+        P::Facepalm => Gesture::Facepalm,
+        P::NobleLaugh => Gesture::NobleLaugh,
+        P::PokeFingers => Gesture::PokeFingers,
         P::DrinkWater => Gesture::DrinkWater,
         // Choose once, before the controller starts the motion.
         P::Handstand if Rng::default().share() < 0.5 => Gesture::HandstandFront,

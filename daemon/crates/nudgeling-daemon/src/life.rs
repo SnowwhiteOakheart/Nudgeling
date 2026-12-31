@@ -1501,10 +1501,22 @@ impl Life {
                 return;
             }
         }
+        let label = self.lock_mood().snapshot().label;
+        let (sass, shyness, sulks) = {
+            let companion = lock(&self.companion);
+            (
+                companion.sass(),
+                companion.shyness(),
+                companion.is_sulking(now),
+            )
+        };
         let moment = near::Moment {
             now: now.ms,
             at_ease,
-            is_tired: self.lock_mood().snapshot().label == MoodLabel::Sleepy,
+            is_tired: label == MoodLabel::Sleepy,
+            is_cross: sulks || label == MoodLabel::Grumpy,
+            sass,
+            shyness,
             is_calm: quiet || typing,
         };
         let rolls = [near::share(), near::share()];

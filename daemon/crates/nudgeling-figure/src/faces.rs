@@ -8,7 +8,7 @@ use crate::model::{
 use crate::rig::Pose;
 
 /// VRM 1.0 preset names and common names of VRM 0.x and `VRoid`.
-const NAMES: [(&str, &[&str]); 16] = [
+const NAMES: [(&str, &[&str]); 22] = [
     ("happy", &["happy", "Joy", "Fcl_ALL_Joy"]),
     ("angry", &["angry", "Angry", "Fcl_ALL_Angry"]),
     ("sad", &["sad", "Sorrow", "Fcl_ALL_Sorrow"]),
@@ -23,6 +23,12 @@ const NAMES: [(&str, &[&str]); 16] = [
     ("doubt", &["doubt"]),
     ("smirk", &["smirk"]),
     ("squint", &["squint"]),
+    ("bleh", &["bleh"]),
+    ("grimace", &["grimace"]),
+    ("weary", &["weary"]),
+    ("laugh", &["laugh"]),
+    ("bashful", &["bashful"]),
+    ("blinkLeft", &["blinkLeft", "Blink_L", "Fcl_EYE_Close_L"]),
     ("aa", &["aa", "A", "Fcl_MTH_A"]),
     ("ih", &["ih", "I", "Fcl_MTH_I"]),
     ("ou", &["ou", "U", "Fcl_MTH_U"]),
@@ -81,6 +87,36 @@ fn arkit(face: &str) -> Shapes {
             ("browOuterUpRight", 0.3),
         ],
         "squint" => &[("eyeSquintL|R", 0.9), ("browDownL|R", 0.35)],
+        "bleh" => &[
+            ("jawOpen", 0.3),
+            ("tongueOut", 1.0),
+            ("mouthSmileL|R", 0.3),
+            ("noseSneerL|R", 0.4),
+        ],
+        "grimace" => &[
+            ("mouthStretchL|R", 0.9),
+            ("mouthUpperUpL|R", 0.7),
+            ("mouthLowerDownL|R", 0.8),
+            ("noseSneerL|R", 0.8),
+            ("eyeWideL|R", 0.8),
+        ],
+        "weary" => &[
+            ("eyeBlinkL|R", 0.25),
+            ("browInnerUp", 0.4),
+            ("mouthFrownL|R", 0.5),
+        ],
+        "laugh" => &[
+            ("mouthSmileL|R", 0.9),
+            ("jawOpen", 0.4),
+            ("eyeBlinkL|R", 0.9),
+            ("cheekSquintL|R", 0.7),
+        ],
+        "bashful" => &[
+            ("browInnerUp", 0.8),
+            ("mouthPucker", 0.3),
+            ("mouthFrownL|R", 0.2),
+        ],
+        "blinkLeft" => &[("eyeBlinkLeft", 1.0)],
         "aa" => &[("jawOpen", 0.6)],
         "ih" => &[
             ("jawOpen", 0.2),
@@ -112,6 +148,34 @@ fn vroid(face: &str) -> Shapes {
             ("Fcl_EYE_Close", 0.4),
             ("Fcl_MTH_Small", 0.4),
         ],
+        "bleh" => &[
+            ("Fcl_BRW_Fun", 0.6),
+            ("Fcl_EYE_Fun", 0.3),
+            ("Fcl_MTH_A", 0.45),
+            ("Fcl_MTH_Up", 0.4),
+        ],
+        "grimace" => &[
+            ("Fcl_BRW_Angry", 1.0),
+            ("Fcl_EYE_Spread", 1.0),
+            ("Fcl_MTH_E", 1.0),
+            ("Fcl_MTH_Angry", 0.4),
+        ],
+        "weary" => &[
+            ("Fcl_BRW_Sorrow", 0.5),
+            ("Fcl_EYE_Close", 0.22),
+            ("Fcl_MTH_Down", 0.8),
+            ("Fcl_MTH_Angry", 0.4),
+        ],
+        "laugh" => &[
+            ("Fcl_BRW_Joy", 1.0),
+            ("Fcl_EYE_Joy", 1.0),
+            ("Fcl_MTH_Joy", 0.9),
+        ],
+        "bashful" => &[
+            ("Fcl_BRW_Sorrow", 1.0),
+            ("Fcl_MTH_Small", 0.3),
+            ("Fcl_MTH_Sorrow", 0.5),
+        ],
         _ => &[],
     }
 }
@@ -126,6 +190,11 @@ fn composite(face: &str) -> Shapes {
         "doubt" => &[("surprised", 0.3), ("angry", 0.2)],
         "smirk" => &[("happy", 0.25), ("relaxed", 0.4)],
         "squint" => &[("angry", 0.2), ("blink", 0.3)],
+        "bleh" => &[("aa", 0.45), ("relaxed", 0.3)],
+        "grimace" => &[("angry", 0.6), ("ih", 1.0)],
+        "weary" => &[("sad", 0.3), ("blink", 0.25)],
+        "laugh" => &[("happy", 1.0)],
+        "bashful" => &[("sad", 0.5)],
         _ => &[],
     }
 }
@@ -295,6 +364,11 @@ impl Faces {
             mouth: [0.0; 5],
             changed: true,
         }
+    }
+
+    /// The shapes that make a face.
+    pub(crate) fn binds(&self, name: &str) -> &[MorphBind] {
+        self.faces.get(name).map_or(&[], |face| &face.binds)
     }
 
     /// The figure can blush by itself.

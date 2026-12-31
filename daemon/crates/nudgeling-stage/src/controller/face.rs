@@ -18,6 +18,7 @@ use crate::geom::{Rng, from_point, move_toward, smoothstep};
 use crate::touch::Touch;
 use nudgeling_figure::Breathing;
 use nudgeling_figure::Gesture;
+use nudgeling_figure::antics::FACES;
 
 /// From so far out of breath on the mouth is open, and how far at most.
 const PANTS_FROM: f32 = 0.2;
@@ -43,6 +44,10 @@ const PEEKS_EVERY: (f32, f32) = (3.5, 8.0);
 const PEEK_S: f64 = 0.9;
 /// It does so more often while the user talks to it.
 const PEEKS_LISTENING: f32 = 0.5;
+/// What it says for longer than this is no sound without words (ms).
+const LONGEST_SOUND_MS: u32 = 2200;
+/// The faces of its antics come and go so fast at most (1/s).
+const ANTIC_FADE: f32 = 7.0;
 /// How far it turns to a friend beside it; the head does the rest.
 const TO_FRIEND: f32 = 0.42;
 
@@ -126,6 +131,8 @@ pub(super) struct Face {
     blush: Blush,
     /// Begs the user: sad eyes on them, whatever the mood is.
     begs: Fade,
+    /// The [`FACES`] of its antics, and its tongue.
+    antics: ([f32; FACES.len()], f32),
     /// See [`Controller::hold_face_up`].
     face_up: bool,
     speech: Option<Speech>,
@@ -150,6 +157,7 @@ impl Default for Face {
             in_mirror: false,
             blush: Blush::default(),
             begs: Fade::default(),
+            antics: Default::default(),
             face_up: false,
             speech: None,
             attention: GazeAttention::new(Rng::default()),
@@ -271,8 +279,7 @@ impl Controller {
     }
 
     /// Where this face is heading.
-    #[cfg(test)]
-    pub(super) fn felt(&self, expression: Expression) -> f32 {
+    pub(crate) fn felt(&self, expression: Expression) -> f32 {
         (self.face.expressions.get(&expression)).map_or(0.0, |fade| fade.target)
     }
 
@@ -348,6 +355,7 @@ impl Controller {
             self.face.expressions.entry(Expression::Sad).or_default();
         }
         self.play_with_face();
+        let antic = self.update_antics(delta);
         // No face stands still while somebody talks.
         let lively = if self.is_talking() {
             let t = self.time;
@@ -363,7 +371,7 @@ impl Controller {
             if *expression == Expression::Blink {
                 requested = fade.current;
             } else {
-                let mut weight = fade.current * (1.0 - begs) * lively;
+                let mut weight = fade.current * (1.0 - begs) * lively * (1.0 - antic);
                 if *expression == Expression::Sad {
                     weight += BEG_WEIGHT * begs;
                 }
@@ -378,6 +386,27 @@ impl Controller {
         let blinks = self.face.blinker.update(self.time);
         self.rig
             .set_expression("blink", blinks.max(requested).max(shut));
+    }
+
+    /// The face that belongs to its gesture, as long as it does not talk.
+    /// Returns how much of its face that takes.
+    fn update_antics(&mut self, delta: f32) -> f32 {
+        let motion = self.gesture.motion.filter(|_| !self.says_a_sentence());
+        let time = self.gesture.time;
+        let (shown, tongue) = &mut self.face.antics;
+        let mut most = 0.0_f32;
+        for (face, shown) in FACES.into_iter().zip(shown) {
+            let wanted = motion.map_or(0.0, |m| m.antic_face(face, time));
+            *shown = move_toward(*shown, wanted, ANTIC_FADE * delta);
+            self.rig.set_expression(face, *shown);
+            if face != "blinkLeft" {
+                most = most.max(*shown);
+            }
+        }
+        let wanted = motion.map_or(0.0, |m| m.tongue(time));
+        *tongue = move_toward(*tongue, wanted, ANTIC_FADE * delta);
+        self.rig.set_tongue(*tongue);
+        most
     }
 
     /// Lets something cross its face now and then, so that it is never empty.
@@ -633,6 +662,14 @@ impl Controller {
     #[must_use]
     pub fn is_talking(&self) -> bool {
         self.face.speech.is_some()
+    }
+
+    /// It says more than a sound like "Bleh!".
+    fn says_a_sentence(&self) -> bool {
+        self.face.speech.as_ref().is_some_and(|speech| {
+            let last = speech.frames.last();
+            last.is_some_and(|f| f.start_ms.saturating_add(f.duration_ms) > LONGEST_SOUND_MS)
+        })
     }
 
     /// More frames of the sentence it says already are added to it.

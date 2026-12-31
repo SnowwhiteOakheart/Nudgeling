@@ -138,9 +138,10 @@ impl Ui {
     }
 
     /// A few signs of this kind appear around `at` and fly to a `side`: -1
-    /// left, 1 right.
-    pub fn burst(&mut self, what: Effect, at: Pos2, side: f32, amount: usize) {
-        self.effects.burst(what, at, side, amount, &mut self.random);
+    /// left, 1 right. `head`: how large the head of the figure is.
+    pub fn burst(&mut self, what: Effect, at: Pos2, side: f32, head: f32, amount: usize) {
+        self.effects
+            .burst(what, at, side, head, amount, &mut self.random);
     }
 
     /// Hearts and other signs in the air.

@@ -11,6 +11,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Der Bildschirm ist für deine Figur jetzt eine Glasscheibe: Sie klopft von innen dagegen, oder sie haucht sie an und malt ein Herz hinein. Das macht sie von selbst, wenn sie ganz nah steht, oder wenn du sagst „Klopf an die Scheibe“ oder „Mal ein Herz auf die Scheibe“.
 - Halt die Maus still neben das Gesicht deiner Figur, wenn sie ganz nah steht, und sie legt ihre Hand dagegen.
 - Scharade und die Übungen für die Pause gehen jetzt auch, wenn deine Figur ganz nah steht. Sie zeigt dann nur, was du dort sehen kannst.
+- Deine Figur schneidet Grimassen: Sie streckt die Zunge raus, zieht ein Augenlid herunter, verdreht die Augen, legt die Hand auf die Stirn, lacht überheblich oder tippt verlegen die Finger aneinander. Wie oft und was, hängt von Charakter und Laune ab. Sag es ihr einfach: „Schneid eine Grimasse“ oder „Verdreh die Augen“.
+- Neue Zeichen wie im Manga: eine pochende Ader, wenn deine Figur wütend ist, ein großer Tropfen, wenn etwas peinlich ist, dunkle Linien, wenn sie traurig ist.
 
 ### Changed
 

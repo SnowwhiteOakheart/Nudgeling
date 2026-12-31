@@ -325,6 +325,10 @@ pub trait Rig {
     fn set_glass(&mut self, at: Option<Vec3>) {
         let _ = at;
     }
+    /// How far the tongue is out, 0 to 1.
+    fn set_tongue(&mut self, out: f32) {
+        let _ = out;
+    }
     /// Where a joint is right now, world space; `None` if the figure has none.
     fn joint(&self, joint: crate::ragdoll::Joint) -> Option<Vec3> {
         self.make_ragdoll(Vec3::ZERO).map(|doll| doll.at(joint))

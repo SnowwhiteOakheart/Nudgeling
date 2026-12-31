@@ -1672,6 +1672,13 @@ fn play_gesture_and_bubble() {
         (Gesture::RestChin, "rest_chin"),
         (Gesture::KnockGlass, "knock_glass"),
         (Gesture::BreatheGlass, "breathe_glass"),
+        (Gesture::StickOutTongue, "stick_out_tongue"),
+        (Gesture::PullEyelid, "pull_eyelid"),
+        (Gesture::MakeFace, "make_face"),
+        (Gesture::RollEyes, "roll_eyes"),
+        (Gesture::Facepalm, "facepalm"),
+        (Gesture::NobleLaugh, "noble_laugh"),
+        (Gesture::PokeFingers, "poke_fingers"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },
