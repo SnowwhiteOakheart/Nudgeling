@@ -22,6 +22,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Ein eigener Platz: Aus den Fundstücken werden neun neue Dinge, zum Beispiel ein Traumfänger, eine kleine Eiche oder eine Schatztruhe. Im Album unter „Eigener Platz“ bestimmt ihr zusammen, was wo steht und wo der Platz ist. Oder sag „Lass uns deinen Platz einrichten“.
 - Freunde, die zu Besuch kommen, erzählen Geschichten, die von Besuch zu Besuch weitergehen: von einer Schatzkarte, einem Licht am Bildschirmrand und einer summenden Höhle. Am Ende bringen sie deiner Figur etwas Kostbares mit.
 - „Mehr Inhalte“ unter Einstellungen → Figur zeigt die Ordner mit Sprüchen, Tänzen und Sachen zum Anziehen, die andere gemacht haben, und wer sie gemacht hat. Du schaltest jeden einzeln ein und aus, und ein neuer gilt sofort, ohne Neustart.
+- Steht deine Figur ganz nah vor dir, kann sie dort jetzt Tee trinken, in einem Buch lesen oder mit dir Karten spielen. Ein Buch hält sie auch, wenn sie dir etwas vorliest. Ein Kartenspiel geht weiter, wenn sie näher kommt oder zurückgeht.
+- Zieh sie um, während sie ganz nah steht: Sie nimmt einen Spiegel, betrachtet sich und fragt, ob ihr das steht. Oder sag „Zeig mir, was du anhast“, egal wo sie steht.
 
 ### Changed
 

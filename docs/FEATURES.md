@@ -119,6 +119,10 @@ climbs with a ladder, which had better have something to lean on.
 * **A character that grows:** cheeky, cocky, proud, moody, affectionate or shy. Every figure starts with its own, and how you treat it shapes it over weeks.
 * **Friendship** grows with the time you spend together and unlocks accessories. Skills such as fishing get better with practice.
 * **An album** collects your first times together, some with a small picture of the figure, and in the evening it writes a few sentences into its diary.
+* **The diary is a book**: leaf through it on the screen, with pictures of what you did together, and your companion says something about the pages.
+* **A place of its own**: small finds become furniture and keepsakes, and you arrange them together.
+* **Something new every day**: a question, a find, an anniversary, and stories of visitors that go on. Staying away costs nothing.
+* **Very close to you** it drinks tea, reads to you from a book, plays cards or asks in front of a mirror whether its clothes suit it.
 * **Wishes.** Now and then it would like something: a snack, a game, or just some company.
 
 ## Looks

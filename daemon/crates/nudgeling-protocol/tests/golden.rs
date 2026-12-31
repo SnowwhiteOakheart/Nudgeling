@@ -12,13 +12,13 @@ use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, Attention, AudioDevice,
     AudioUse, BallRole, BallState, BallThrow, BeatKind, BlossomColor, BoardMoment, BoardResult,
     Card, CardAct, CardGame, CardHand, CardMove, CardOutcome, CardPick, CardPlayer, CardSeat,
-    CardTable, CardWish, CarryState, CatchItem, CharadesPick, ChaseState, DaemonToStage, Descent,
-    DiaryPage, DiaryPhoto, Doodle, DropUse, Expression, FigureVoice, Film, Find, FirstItem,
-    FirstPhoto, FloorPose, FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand, HandCard,
-    HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, LadderPlace,
-    Language, Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MenuPage, MoodLabel,
-    MoodSnapshot, MouseButton, MusicBeat, NeedBars, NookNeed, NookPiece, NoteLook, OneLeg,
-    OnlineFigure, OpenSheet, PackItem, Paint, Posture, QuietHours, Rank, Ride, ScreenPoint,
+    CardTable, CardWish, CarryState, CatchItem, CharadesPick, ChaseState, CloseThing,
+    DaemonToStage, Descent, DiaryPage, DiaryPhoto, Doodle, DropUse, Expression, FigureVoice, Film,
+    Find, FirstItem, FirstPhoto, FloorPose, FoleySound, Food, FriendBoard, FriendSide, Gesture,
+    Hand, HandCard, HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake,
+    KeyUse, LadderPlace, Language, Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MenuPage,
+    MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, NookNeed, NookPiece, NoteLook,
+    OneLeg, OnlineFigure, OpenSheet, PackItem, Paint, Posture, QuietHours, Rank, Ride, ScreenPoint,
     ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, SpeechBeat,
     StageGame, StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind, TouchZone,
     UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
@@ -1184,6 +1184,24 @@ fn tasks_and_album() {
             id: "2026-02-01".into(),
         },
         json!({"type": "read_diary_aloud", "id": "2026-02-01"}),
+    );
+}
+
+#[test]
+fn in_its_hands_face_to_face() {
+    for (thing, name) in [
+        (CloseThing::Tea, "tea"),
+        (CloseThing::Book, "book"),
+        (CloseThing::Mirror, "mirror"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::HoldClose { thing: Some(thing) },
+            json!({"type": "hold_close", "thing": name}),
+        );
+    }
+    assert_daemon(
+        &DaemonToStage::HoldClose { thing: None },
+        json!({"type": "hold_close"}),
     );
 }
 

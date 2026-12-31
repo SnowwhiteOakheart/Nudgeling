@@ -23,6 +23,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - A place of its own: the finds become nine new things, such as a dreamcatcher, a little oak or a treasure chest. In the album under “Own place” you decide together what stands where, and where the place is. Or say “Let us arrange your place”.
 - Friends who visit tell stories that go on from one visit to the next: about a treasure map, a light at the edge of the screen and a humming cave. At the end of each they bring your companion something precious.
 - “More content” under Settings → Figure lists the folders with lines, dances and things to wear that others made, with who made them. You can switch each one on and off, and a new one counts at once, without a restart.
+- When your companion stands very close to you, it can now drink tea, read in a book or play cards with you there. It also holds a book when it reads something to you. A game of cards goes on when it comes closer or steps back.
+- Change its clothes while it stands very close, and it takes a mirror, looks at itself and asks whether it suits it. Or say “Show me your outfit”, wherever it stands.
 
 ### Changed
 

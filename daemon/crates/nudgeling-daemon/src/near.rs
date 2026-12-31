@@ -1,6 +1,8 @@
 //! What the figure does by itself while it stands face to face with the user:
 //! now and then a small gesture, or something at the glass between them.
 
+use std::time::Duration;
+
 use nudgeling_protocol::Gesture;
 
 /// Until the first one, and from one to the next (ms), at least and at most.
@@ -35,6 +37,10 @@ const CROSS: [(Gesture, f32); 2] = [(Gesture::RollEyes, 6.0), (Gesture::Facepalm
 const SHOWS: f32 = 0.3;
 /// It yawns so much more often when it is tired.
 const TIRED: f32 = 5.0;
+
+/// Instead of a gesture it has a cup of tea so often, and that long.
+pub(crate) const TEA: f32 = 0.07;
+pub(crate) const TEA_LASTS: Duration = Duration::from_secs(80);
 
 /// When the next one comes.
 #[derive(Debug, Default)]

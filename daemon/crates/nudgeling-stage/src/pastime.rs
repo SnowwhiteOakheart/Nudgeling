@@ -7,6 +7,7 @@
 
 mod angling;
 mod cards;
+mod close;
 mod films;
 mod service;
 mod sofa;
@@ -18,6 +19,8 @@ use nudgeling_figure::rig::{BodyState, Grip, Prop, PropShape};
 use nudgeling_protocol::{
     Activity, CardPlayer, CardTable, Catch, FoleySound, Locomotion, LookTarget, Show, UiLanguage,
 };
+
+use service::around_cup;
 
 use crate::controller::Controller;
 use crate::foley::passes;
@@ -89,6 +92,8 @@ pub struct Pastime {
     /// It went where there is room for the sofa.
     made_room: bool,
     reaction: Option<nudgeling_protocol::Expression>,
+    /// What it holds face to face with the user.
+    close: close::Close,
     props: Vec<Prop>,
 }
 
@@ -332,6 +337,9 @@ impl Pastime {
     /// What makes a sound within the last `delta` seconds.
     #[must_use]
     pub fn sound(&self, delta: f32) -> Option<FoleySound> {
+        if let Some(sound) = self.sound_close(delta) {
+            return Some(sound);
+        }
         // Its things are still on their way otherwise.
         let activity = self.doing.filter(|_| self.out >= 1.0)?;
         if activity == Activity::Cards {

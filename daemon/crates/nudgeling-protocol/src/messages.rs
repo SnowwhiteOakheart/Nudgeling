@@ -736,6 +736,15 @@ pub enum DaemonToStage {
         catch: Catch,
     },
 
+    /// Face to face with the user it has this in its hands, instead of
+    /// [`Self::StartActivity`]. Its cards it holds by itself while there is a
+    /// [`Self::CardTable`].
+    HoldClose {
+        /// `None`: it puts it away.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thing: Option<CloseThing>,
+    },
+
     /// It comes so close that it stands face to face with the user, to talk, or
     /// goes back to its place. [`StageToDaemon::AvatarState`] tells when it is
     /// there.
@@ -1747,6 +1756,18 @@ pub struct PackItem {
     pub is_on: bool,
     /// Its `pack.toml` cannot be read.
     pub is_broken: bool,
+}
+
+/// Something in its hands while only head and chest can be seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CloseThing {
+    /// A cup of tea, from which it drinks now and then.
+    Tea,
+    /// An open book.
+    Book,
+    /// A hand mirror; after a few seconds it puts it away by itself.
+    Mirror,
 }
 
 /// A piece for its own place.

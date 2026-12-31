@@ -532,6 +532,33 @@ fn a_clear_pull_upwards_picks_it_up_from_close() {
 }
 
 #[test]
+fn holds_things_only_while_it_is_close() {
+    use nudgeling_protocol::CloseThing;
+    let hold = |thing| DaemonToStage::HoldClose { thing };
+    let mut stage = stage();
+    stage.on_message(hold(Some(CloseThing::Tea)));
+    run(&mut stage, 1.0);
+    assert!(stage.pastime.props().is_empty(), "it stands at its place");
+    stage.on_message(DaemonToStage::ComeClose { on: true });
+    run(&mut stage, 3.0);
+    for thing in [CloseThing::Tea, CloseThing::Book, CloseThing::Mirror] {
+        stage.on_message(hold(Some(thing)));
+        run(&mut stage, 2.0);
+        assert!(!stage.pastime.props().is_empty(), "{thing:?}");
+        assert!(stage.closeup.is_face_to_face());
+        assert!(!stage.is_at_ease(), "{thing:?}: no gesture instead of it");
+    }
+    // It asks how it looks and puts the mirror away.
+    run(&mut stage, 9.0);
+    assert!(stage.pastime.props().is_empty() && stage.is_at_ease());
+    stage.on_message(hold(Some(CloseThing::Book)));
+    run(&mut stage, 1.0);
+    stage.on_message(DaemonToStage::ComeClose { on: false });
+    run(&mut stage, 3.0);
+    assert!(stage.pastime.props().is_empty() && !stage.pastime.holds_close());
+}
+
+#[test]
 fn comes_close_from_wherever_it_is_and_is_back_at_once_if_needed() {
     use nudgeling_protocol::Activity;
     for activity in [Activity::Sleep, Activity::Television, Activity::Read] {

@@ -919,6 +919,7 @@ impl Reflexes {
             .or_else(|| self.hears_plan(text))
             .or_else(|| self.hears_evening(text))
             .or_else(|| self.hears_daily(text))
+            .or_else(|| self.hears_opinion(text))
             .or_else(|| self.opens_page(text))
             .or_else(|| self.listens(text))
             .or_else(|| self.guesses_charades(text, true))
@@ -1259,6 +1260,46 @@ impl Reflexes {
         Some(Handled {
             for_model: ForModel::Note(note.to_owned()),
             line,
+        })
+    }
+
+    /// "Steht dir gut!", after it asked for that.
+    fn hears_opinion(&self, text: &str) -> Option<Handled> {
+        #[rustfmt::skip]
+        const LIKES: &[&str] = &[
+            "steht dir", "gefällt", "schick", "hübsch", "schön", "toll", "super", "cool", "süß", "klasse", "gut",
+            "suits you", "like it", "love it", "pretty", "beautiful", "nice", "great", "lovely", "cute", "good",
+        ];
+        const NOT: &[&str] = &["nicht", "not", "nein", "no", "don't", "doesn't", "weniger"];
+        let now = Now::at(&ZonedDateTime::now());
+        if !life::lock(&self.companion).waits_for_opinion(now) {
+            return None;
+        }
+        let lower = text.to_lowercase();
+        let has_not = lower
+            .split(|c: char| !c.is_alphanumeric() && c != '\'')
+            .any(|word| NOT.contains(&word));
+        let likes = match self.meaning(text) {
+            Some("agree" | "praised") => true,
+            Some("disagree") => false,
+            _ if LIKES.iter().any(|word| lower.contains(word)) => !has_not,
+            _ => return None,
+        };
+        let note = match (self.language() == Language::De, likes) {
+            (true, true) => "(Dem Nutzer gefällt, was du anhast. Freu dich kurz.)",
+            (true, false) => {
+                "(Dem Nutzer gefällt nicht so, was du anhast. Nimm es leicht und frag, was du \
+                 anziehen sollst.)"
+            }
+            (false, true) => "(The user likes what you are wearing. Be happy about it, briefly.)",
+            (false, false) => {
+                "(The user does not quite like what you are wearing. Take it lightly and ask what \
+                 to put on.)"
+            }
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note.to_owned()),
+            line: life::lock(&self.companion).hears_opinion(likes),
         })
     }
 
@@ -3016,6 +3057,29 @@ mod tests {
         let companion = life::lock(&it.companion);
         let (_, answer) = companion.answered_on(now.day).expect("kept");
         assert_eq!(answer, "Am liebsten am Meer.");
+    }
+
+    #[tokio::test]
+    async fn wants_to_know_whether_it_suits_it() {
+        let it = reflexes();
+        assert!(
+            it.hears_opinion("Ja, steht dir gut!").is_none(),
+            "not asked"
+        );
+        let words = |topic| life::lock(&it.companion).words(topic);
+        let all = |topic| (0..12).map(|_| words(topic)).collect::<Vec<_>>();
+        let (likes, not) = (all(Topic::MirrorPraised), all(Topic::MirrorNo));
+        for (text, expected) in [
+            ("Ja, steht dir gut!", &likes),
+            ("Das gefällt mir nicht so", &not),
+            ("Nein", &not),
+        ] {
+            let _ = life::lock(&it.companion).asks_opinion(Now::at(&ZonedDateTime::now()));
+            assert!(it.hears_opinion("Wie spät ist es?").is_none());
+            let line = it.hears_opinion(text).map(|handled| handled.line);
+            assert!(line.is_some_and(|line| expected.contains(&line)), "{text}");
+        }
+        assert!(it.hears_opinion("Nein").is_none(), "only once");
     }
 
     #[test]

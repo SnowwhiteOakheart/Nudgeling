@@ -53,6 +53,7 @@ finds|o que você encontrou|mostra os seus achados|você encontrou alguma coisa
 diary|mostra o seu diário|abra o seu diário|posso ler o seu diário
 diary_aloud|leia o seu diário para mim|leia uma página do seu diário
 nook|mostra o seu cantinho|vamos arrumar o seu cantinho
+show_outfit|mostra a sua roupa|olha no espelho
 meeting_over|a reunião acabou|a reunião terminou|você já pode falar de novo
 stay_here|fique neste monitor|fique nesta tela|não mude mais de monitor|mova-se só nesta tela
 stay_free|você pode mudar de monitor de novo|você pode ir para os outros monitores|você não precisa mais ficar neste monitor|você pode andar por toda parte de novo

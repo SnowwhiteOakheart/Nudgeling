@@ -33,6 +33,7 @@ pub mod lives;
 pub mod needs;
 pub mod nook;
 pub mod open_topics;
+mod outfit;
 pub mod parts;
 pub mod pastimes;
 pub mod play;
@@ -354,6 +355,8 @@ pub struct Companion {
     /// When it asked how the day was.
     evening_ms: Option<i64>,
     daily_ms: Option<i64>,
+    /// When it asked whether something suits it.
+    opinion_ms: Option<i64>,
     /// The user last changed something at its place.
     arranged_ms: Option<i64>,
     /// When it asked what comes first tomorrow.
@@ -411,6 +414,7 @@ impl Companion {
             playing: play::Playing::default(),
             evening_ms: None,
             daily_ms: None,
+            opinion_ms: None,
             arranged_ms: None,
             closing_ms: None,
             reasons: std::collections::BTreeMap::new(),

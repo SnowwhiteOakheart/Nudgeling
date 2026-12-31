@@ -53,6 +53,7 @@ finds|cosa hai trovato|fammi vedere i tuoi ritrovamenti|hai trovato qualcosa
 diary|fammi vedere il tuo diario|apri il tuo diario|posso leggere il tuo diario
 diary_aloud|leggimi il tuo diario|leggimi una pagina del tuo diario
 nook|fammi vedere il tuo angolo|arrediamo il tuo angolo
+show_outfit|fammi vedere i tuoi vestiti|guardati allo specchio
 meeting_over|la riunione è finita|la riunione è terminata|puoi parlare di nuovo
 stay_here|resta su questo schermo|resta su questo monitor|non cambiare più monitor|muoviti solo su questo schermo
 stay_free|puoi cambiare di nuovo monitor|puoi andare sugli altri schermi|non devi più restare su questo schermo|puoi di nuovo muoverti dappertutto

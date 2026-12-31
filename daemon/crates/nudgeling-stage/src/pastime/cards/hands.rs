@@ -275,7 +275,7 @@ fn bow(from: Vec3, to: Vec3, way: f32) -> Vec3 {
 }
 
 /// Holds up its cards.
-fn holds(outer: f32, time: f32) -> Hand {
+pub(in super::super) fn holds(outer: f32, time: f32) -> Hand {
     let breath = 0.004 * (time * 1.1).sin();
     let grip = Grip {
         fingers: vec3(-0.25 * outer, 1.0, 0.1).normalize(),

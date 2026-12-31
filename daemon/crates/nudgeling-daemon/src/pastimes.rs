@@ -2,13 +2,16 @@
 //! says what it feels like ([`nudgeling_brain::companion::pastimes`]), the
 //! stage shows it, and this keeps the time in between.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::progress::First;
 use nudgeling_brain::companion::{Now, Reaction};
-use nudgeling_protocol::{Activity, Catch, DaemonToStage, Film, PromptLanguage, ScreenPoint, Show};
+use nudgeling_protocol::{
+    Activity, Catch, CloseThing, DaemonToStage, Film, PromptLanguage, ScreenPoint, Show,
+};
 use tokio::time::Instant;
 
 use crate::body::Ability;
@@ -53,6 +56,13 @@ struct Current {
     is_done: bool,
     /// The user pushed the seat it shares with a friend.
     slid: Option<Instant>,
+    /// It does it standing face to face with the user, without any seat.
+    is_close: bool,
+}
+
+/// It can do that while only its head and chest can be seen.
+pub(crate) const fn works_close(activity: Activity) -> bool {
+    matches!(activity, Activity::Read | Activity::Tea | Activity::Cards)
 }
 
 /// What it did before.
@@ -72,6 +82,16 @@ impl Current {
     }
 
     const fn message(&self) -> DaemonToStage {
+        if self.is_close {
+            return DaemonToStage::HoldClose {
+                thing: match self.activity {
+                    Activity::Read => Some(CloseThing::Book),
+                    Activity::Tea => Some(CloseThing::Tea),
+                    // It holds its cards as soon as it has some.
+                    _ => None,
+                },
+            };
+        }
         DaemonToStage::StartActivity {
             activity: self.activity,
             at: self.at,
@@ -106,6 +126,8 @@ pub struct Pastimes {
     percher: Percher,
     current: Arc<Mutex<Option<Current>>>,
     past: Arc<Mutex<Past>>,
+    /// It stands face to face with the user.
+    close: Arc<AtomicBool>,
 }
 
 impl Pastimes {
@@ -118,7 +140,56 @@ impl Pastimes {
             percher,
             current: Arc::default(),
             past: Arc::default(),
+            close: Arc::default(),
         }
+    }
+
+    /// It stands face to face with the user now, or no longer. Back at its place
+    /// it goes on with the cards on the sofa. Must be called inside the tokio
+    /// runtime.
+    pub(crate) fn is_close(&self, close: bool) {
+        /// It has its size again by then.
+        const IS_BACK: Duration = Duration::from_millis(700);
+        if !self.close.swap(close, Ordering::Relaxed) || close {
+            return;
+        }
+        let Some(current) = self.lock().filter(|c| c.is_close) else {
+            return;
+        };
+        if current.activity != Activity::Cards {
+            self.stop();
+            return;
+        }
+        let pastimes = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(IS_BACK).await;
+            if pastimes.close.load(Ordering::Relaxed) {
+                return;
+            }
+            let message = pastimes.lock().as_mut().and_then(|current| {
+                let was_close = std::mem::take(&mut current.is_close);
+                was_close.then(|| current.message())
+            });
+            if let Some(message) = message {
+                pastimes.hub.send(message);
+            }
+        });
+    }
+
+    /// It gets up from the sofa to come to the user, and the game of cards goes
+    /// on there. `false`: it does not play, or a friend plays as well.
+    pub(crate) fn takes_cards_along(&self) -> bool {
+        let mut current = self.lock();
+        let Some(current) = current
+            .as_mut()
+            .filter(|c| c.activity == Activity::Cards && !c.is_shared())
+        else {
+            return false;
+        };
+        if !std::mem::replace(&mut current.is_close, true) {
+            self.hub.send(DaemonToStage::StopActivity);
+        }
+        true
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Current>> {
@@ -215,10 +286,13 @@ impl Pastimes {
                 side: None,
             })
         });
-        if matches!(
-            activity,
-            Activity::Television | Activity::Cards | Activity::Tea
-        ) {
+        let is_close = self.close.load(Ordering::Relaxed) && at.is_none() && works_close(activity);
+        if !is_close
+            && matches!(
+                activity,
+                Activity::Television | Activity::Cards | Activity::Tea
+            )
+        {
             // The sofa and the tea table stand on the floor.
             self.percher.leave();
         }
@@ -251,6 +325,7 @@ impl Pastimes {
             hooked: None,
             is_done: false,
             slid: None,
+            is_close,
         };
         *self.lock() = Some(current);
         if begun.is_some() {
@@ -311,7 +386,9 @@ impl Pastimes {
 
     fn end(&self) -> Option<(Activity, Option<Reaction>)> {
         let (current, words) = self.puts_aside()?;
-        if current.begun.is_some() {
+        if current.is_close {
+            self.hub.send(DaemonToStage::HoldClose { thing: None });
+        } else if current.begun.is_some() {
             self.hub.send(DaemonToStage::StopActivity);
         }
         Some((current.activity, words))
@@ -400,7 +477,8 @@ impl Pastimes {
             return None;
         };
         // The user may have put it onto a window with its tea.
-        let has_wrong_seat = current.activity == Activity::Tea && self.percher.is_sitting();
+        let has_wrong_seat =
+            current.activity == Activity::Tea && !current.is_close && self.percher.is_sitting();
         if has_wrong_seat || pastime.needs_window && !self.percher.is_sitting() {
             self.stop();
             return None;
@@ -456,6 +534,36 @@ mod tests {
         let companion = life::load_companion(None, Temperament::Curious, 1);
         let percher = Percher::new(Arc::new(MockDesktop::new()), hub.clone());
         Pastimes::new(hub, companion, percher)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn close_to_the_user_it_needs_no_seat() {
+        let pastimes = pastimes();
+        let mut stage = pastimes.hub.subscribe_commands();
+        let mut next = || stage.try_recv().ok();
+        let minute = Duration::from_secs(60);
+        pastimes.is_close(true);
+        pastimes.start(Activity::Tea, minute).expect("starts");
+        let tea = Some(CloseThing::Tea);
+        assert_eq!(next(), Some(DaemonToStage::HoldClose { thing: tea }));
+        pastimes.is_close(false);
+        assert_eq!(next(), Some(DaemonToStage::HoldClose { thing: None }));
+        assert_eq!(pastimes.doing(), None);
+
+        // The cards go along with it, there and back.
+        pastimes.play_cards(None, minute).expect("starts");
+        assert!(matches!(next(), Some(DaemonToStage::StartActivity { .. })));
+        assert!(pastimes.takes_cards_along());
+        assert_eq!(next(), Some(DaemonToStage::StopActivity));
+        pastimes.is_close(false);
+        pastimes.is_close(true);
+        assert_eq!((next(), pastimes.doing()), (None, Some(Activity::Cards)));
+        pastimes.is_close(false);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(matches!(next(), Some(DaemonToStage::StartActivity { .. })));
+        assert!(pastimes.stop().is_some());
+        assert_eq!(next(), Some(DaemonToStage::StopActivity));
+        assert!(!pastimes.takes_cards_along());
     }
 
     #[tokio::test(start_paused = true)]
@@ -615,6 +723,7 @@ mod tests {
                 hooked: None,
                 is_done: false,
                 slid: None,
+                is_close: false,
             });
         };
         begin();

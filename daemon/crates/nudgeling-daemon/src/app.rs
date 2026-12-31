@@ -2431,10 +2431,12 @@ impl Ctx {
         stop: &CancellationToken,
     ) {
         let ui = self.settings().ui_language;
+        self.life.reads_from_book(true);
         let read = tokio::select! {
             () = self.shutdown.cancelled() => return,
             read = conversation.read_aloud(pieces, stop) => read,
         };
+        self.life.reads_from_book(false);
         match read {
             Ok(true) => {}
             Ok(false) => self.say_briefly(ui.pick(
@@ -3397,7 +3399,9 @@ async fn stage_event_loop(ctx: Ctx) {
                     tracing::warn!("wardrobe not stored: {err:#}");
                 }
                 // It talks about that anyway.
-                if !ctx.closet.was_own_change() {
+                if ctx.closet.was_own_change() {
+                    ctx.life.looks_into_mirror();
+                } else {
                     ctx.life.dressed();
                 }
             }

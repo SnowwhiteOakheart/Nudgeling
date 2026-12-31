@@ -53,6 +53,7 @@ finds|qu'est-ce que tu as trouvé|montre-moi tes trouvailles|as-tu trouvé quelq
 diary|montre-moi ton journal|ouvre ton journal intime|je peux lire ton journal
 diary_aloud|lis-moi ton journal|lis-moi une page de ton journal
 nook|montre-moi ton coin|on aménage ton coin
+show_outfit|montre-moi ta tenue|regarde-toi dans le miroir
 meeting_over|la réunion est finie|la réunion est terminée|tu peux reparler maintenant
 stay_here|reste sur cet écran|reste sur ce moniteur|ne change plus d'écran|déplace-toi seulement sur cet écran
 stay_free|tu peux à nouveau changer d'écran|tu peux aller sur les autres écrans|tu n'es plus obligé de rester sur cet écran|tu peux à nouveau aller partout

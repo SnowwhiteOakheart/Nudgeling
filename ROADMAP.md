@@ -20,6 +20,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - the end of the working day: whether what is said as an answer is understood as the plan
 - finds: whether they come at good moments and not too often
 - face to face: whether the small gestures come often enough, and whether the hand at the mouse pointer is nice or in the way
+- tea, book, cards and mirror face to face: whether they come at good moments, and how a game of cards goes over from the sofa and back
 - making faces, also those as in an anime: whether they come at the right moments and not too often, and how the sounds that go with them come out in each voice
 - the diary as a book: leafing with a real mouse, and whether what it says about the pages is nice or too much
 - the question of the day, anniversaries and the look back at a month in everyday use

@@ -42,10 +42,11 @@ use nudgeling_desktop::{
 };
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardMoment, BoardResult, CardGame, CardPlayer,
-    CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, Find, FirstItem, Food,
-    Gesture, Greeting, HandstandState, HideState, HorizontalDirection, Keepsake, Language,
-    Locomotion, LookTarget, MoodLabel, NookNeed, NookPiece, OneLeg, PromptLanguage, ScreenPoint,
-    ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
+    CarryState, CatchItem, CloseThing, DaemonToStage, Descent, DiaryPage, Expression, Find,
+    FirstItem, Food, Gesture, Greeting, HandstandState, HideState, HorizontalDirection, Keepsake,
+    Language, Locomotion, LookTarget, MoodLabel, NookNeed, NookPiece, OneLeg, PromptLanguage,
+    ScreenPoint, ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone,
+    UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
 use tokio::sync::{Notify, oneshot, watch};
@@ -1556,6 +1557,18 @@ impl Life {
         };
         let rolls = [near::share(), near::share()];
         let gesture = self.lock_near().take(moment, rolls);
+        if gesture.is_some()
+            && !quiet
+            && near::share() < near::TEA
+            && self.pastimes.start(Activity::Tea, near::TEA_LASTS).is_ok()
+        {
+            let line = lock(&self.companion).words(Topic::SipTea);
+            self.react(Reaction {
+                line: Some(line),
+                ..Reaction::default()
+            });
+            return;
+        }
         if gesture.is_some() {
             self.react(Reaction {
                 gesture,
@@ -2289,8 +2302,38 @@ impl Life {
 
     /// The user gave it something to wear.
     pub fn dressed(&self) {
-        let reaction = lock(&self.companion).dressed(Now::at(&ZonedDateTime::now()));
+        let now = Now::at(&ZonedDateTime::now());
+        let mut reaction = lock(&self.companion).dressed(now);
+        if self.looks_into_mirror() {
+            // Its hands are full.
+            reaction.gesture = None;
+            reaction.line = Some(lock(&self.companion).asks_opinion(now));
+        }
         self.react(reaction);
+    }
+
+    /// Face to face with the user it takes a mirror and looks at itself.
+    /// `false`: it stands somewhere else or has something else in its hands.
+    pub(crate) fn looks_into_mirror(&self) -> bool {
+        let may = self.lock_stage().close && self.pastimes.doing().is_none();
+        if may {
+            let thing = Some(CloseThing::Mirror);
+            self.hub.send(DaemonToStage::HoldClose { thing });
+        }
+        may
+    }
+
+    /// Face to face with the user it holds a book while it reads aloud.
+    pub(crate) fn reads_from_book(&self, on: bool) {
+        if !self.lock_stage().close {
+            return;
+        }
+        let thing = on.then_some(CloseThing::Book);
+        self.hub.send(DaemonToStage::HoldClose { thing });
+        if !on {
+            // It takes up again what it had before.
+            self.pastimes.stage_connected();
+        }
     }
 
     /// The user put something on their list.
@@ -2384,6 +2427,7 @@ impl Life {
     /// Whether it stands face to face with the user.
     /// and does nothing else there.
     pub fn is_close(&self, close: bool, at_ease: bool) {
+        self.pastimes.is_close(close);
         let mut stage = self.lock_stage();
         stage.close = close;
         stage.at_ease = at_ease;

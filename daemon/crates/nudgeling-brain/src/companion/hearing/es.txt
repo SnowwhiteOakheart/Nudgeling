@@ -53,6 +53,7 @@ finds|qué has encontrado|enséñame tus hallazgos|has encontrado algo
 diary|enséñame tu diario|abre tu diario|puedo leer tu diario
 diary_aloud|léeme tu diario|léeme algo de tu diario
 nook|enséñame tu rincón|vamos a decorar tu rincón
+show_outfit|enséñame lo que llevas puesto|mírate en el espejo
 meeting_over|la reunión ha terminado|se acabó la reunión|ya puedes volver a hablar
 stay_here|quédate en este monitor|quédate en esta pantalla|no cambies más de monitor|muévete solo en esta pantalla
 stay_free|ya puedes cambiar de monitor|puedes ir a los otros monitores|ya no tienes que quedarte en este monitor|ya puedes moverte por todas partes

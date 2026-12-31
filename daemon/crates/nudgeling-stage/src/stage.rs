@@ -63,6 +63,8 @@ use crate::treat::{Can, Treat};
 use crate::ui_model::{UiCommand, UiEvent, UiModel};
 use crate::weather_props;
 
+/// Beside the head for the cards in its hand, in widths of the head.
+const CARDS_ROOM: f32 = 0.45;
 /// How many pixels one meter covers on the figure's plane, at 100 %.
 const PIXELS_PER_METER: f32 = 190.0;
 const FOV_DEGREES: f32 = 30.0;
@@ -1267,6 +1269,15 @@ impl Stage {
     /// It stands face to face with the user and nothing goes on: no game, no
     /// menu, nothing in anybody's hand.
     fn is_at_ease(&self) -> bool {
+        self.has_free_hands()
+            && !self.pastime.holds_close()
+            && !self.is_menu_open
+            && !self.ring.is_open()
+    }
+
+    /// The same, but it may read to the user what is in the menu, and it may
+    /// hold something.
+    fn has_free_hands(&self) -> bool {
         let c = &self.controller;
         self.closeup.is_face_to_face()
             && self.closeup.is_near()
@@ -1280,8 +1291,6 @@ impl Stage {
             && self.ui.charades.is_none()
             && self.ui.dropped.is_none()
             && self.asks_to_stay.is_none()
-            && !self.is_menu_open
-            && !self.ring.is_open()
     }
 
     /// Comes face to face with the user, or goes back.
@@ -1448,6 +1457,13 @@ impl Stage {
         self.bedtime.update(delta, hands_are_full || still_sits, c);
         let hands_are_full = hands_are_full || self.bedtime.is_playing();
         self.pastime.update(delta, hands_are_full, c);
+        if !self.closeup.is_to_talk() {
+            self.pastime.hold_close(None);
+        }
+        let is_there = self.closeup.is_face_to_face();
+        let has_time = self.has_free_hands();
+        let c = &mut self.controller;
+        self.pastime.update_close(delta, is_there, has_time, c);
         let hands_are_full = hands_are_full || self.pastime.doing().is_some();
         self.groove.update(delta, hands_are_full, c);
         self.icon_play.update(delta, c);
@@ -1867,7 +1883,16 @@ impl Stage {
         let window = c.space.window().min;
         let at = head.map_or(c.anchor, |head| head.center());
         ui.screen = self.menu_place.screen(&c.space.layout, at).moved(-window);
-        ui.cards_beside = self.pastime.area(c).map(|area| area.moved(-window));
+        // Face to face it holds its cards beside its head.
+        let close = self.closeup.head().map(|head| {
+            let room = head.size().x * CARDS_ROOM;
+            Rect {
+                min: head.min - Vec2::X * room,
+                max: head.max + Vec2::X * room,
+            }
+        });
+        let beside = self.pastime.area(c).or(close);
+        ui.cards_beside = beside.map(|area| area.moved(-window));
         ui.menu_at = self.menu_place.at().map(|at| at - window);
         ui.is_behind = self.is_behind;
         ui.food = self.meal.view(c);

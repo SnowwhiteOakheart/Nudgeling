@@ -1222,6 +1222,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.play(2.0);
                 match what.strip_prefix("close_").unwrap_or_default() {
                     "" => {}
+                    "cards" | "cards_plays" => {
+                        s.tell(cards(&|_| false, true))?;
+                        s.play(9.0);
+                        if what == "close_cards_plays" {
+                            s.tell(cards(&|part| part == "plays", false))?;
+                        }
+                    }
+                    thing @ ("tea" | "book" | "mirror") => s.tell(json!({"type": "hold_close", "thing": thing}))?,
                     "hands" => s.tell(json!({"type": "play_hands"}))?,
                     "round" => s.tell(json!({"type": "hand_round", "user": "paper", "buddy": "scissors",
                         "count": ["Schere", "Stein", "Papier"], "wins": [0, 1], "is_last": false}))?,

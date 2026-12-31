@@ -19,6 +19,7 @@ use super::sofa::in_lap;
 use super::{BRASS, Body, Pose, blend, part};
 use crate::geom::smoothstep;
 use hands::Hands;
+pub(super) use hands::holds;
 
 /// The times of the protocol in seconds.
 const fn seconds(ms: u16) -> f32 {
@@ -304,6 +305,21 @@ impl Cards {
         };
         let old = (held + more).min(f32::from(MOST_HELD));
         old + (held - old) * smoothstep(0.0, 0.25, self.since - at)
+    }
+
+    /// So many cards are in this hand; in blackjack they lie on the table.
+    pub(super) fn held_by(&self, who: CardPlayer) -> u8 {
+        self.held(who)
+    }
+
+    /// How long ago it did something with its own cards itself (s).
+    pub(super) fn since_own_turn(&self) -> f32 {
+        let last = self.table.as_ref().and_then(|table| table.last);
+        let is_own = last.is_some_and(|last| {
+            last.by == CardPlayer::Host
+                && matches!(last.act, CardAct::Plays { .. } | CardAct::Draws { .. })
+        });
+        if is_own { self.since } else { f32::MAX }
     }
 
     /// The cards in its hand.

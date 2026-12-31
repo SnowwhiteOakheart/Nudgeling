@@ -20,6 +20,8 @@ use nudgeling_figure::Breathing;
 use nudgeling_figure::Gesture;
 use nudgeling_figure::antics::FACES;
 
+/// So much of the way to what it holds the head goes along with the eyes.
+const WATCHES_WITH_HEAD: f32 = 0.55;
 /// From so far out of breath on the mouth is open, and how far at most.
 const PANTS_FROM: f32 = 0.2;
 const PANTS_OPEN: f32 = 0.45;
@@ -151,6 +153,8 @@ pub(super) struct Face {
     dizzy_until: Option<f64>,
     /// See [`Controller::hold_face_up`].
     face_up: bool,
+    /// See [`Controller::watch`].
+    watched: Option<Vec3>,
     speech: Option<Speech>,
     attention: GazeAttention,
     blinker: Blinker,
@@ -177,6 +181,7 @@ impl Default for Face {
             plain: false,
             dizzy_until: None,
             face_up: false,
+            watched: None,
             speech: None,
             attention: GazeAttention::new(Rng::default()),
             blinker: Blinker::new(Rng::default()),
@@ -347,6 +352,12 @@ impl Controller {
     pub fn hold_face_up(&mut self, on: bool) {
         self.face.face_up = on;
         self.take_posture();
+    }
+
+    /// Looks at something in its hands, in the world, whatever else is there to
+    /// look at.
+    pub const fn watch(&mut self, at: Option<Vec3>) {
+        self.face.watched = at;
     }
 
     fn take_posture(&mut self) {
@@ -633,6 +644,12 @@ impl Controller {
             eyes + Vec3::Z
         } else if let Some(hand) = self.watched_hand(eyes) {
             hand
+        } else if let Some(at) = self.face.watched {
+            // The eyes go further down than the head.
+            let to = (at - eyes).normalize_or(Vec3::Z);
+            let ahead = (user - eyes).normalize_or(Vec3::Z);
+            head = Some(eyes + ahead.lerp(to, WATCHES_WITH_HEAD));
+            at
         } else if let Some(limb) = self.held_limb() {
             // Now and then up to who does it.
             let to = (limb - eyes).normalize_or(Vec3::Z);

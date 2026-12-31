@@ -291,7 +291,7 @@ fn resting(side: f32) -> Grip {
 
 /// The right hand closes around the handle of the cup and comes round to the
 /// front with it, or it would be in its own face.
-fn around_cup(cup: Affine3A, time: f32) -> (Vec3, Grip) {
+pub(super) fn around_cup(cup: Affine3A, time: f32) -> (Vec3, Grip) {
     const HANDLE: Vec3 = vec3(-0.043, 0., 0.);
     let (sin, cos) = (0.3 + 0.5 * sips(time)).sin_cos();
     let grip = Grip {

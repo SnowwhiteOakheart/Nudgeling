@@ -36,7 +36,7 @@ use crate::guessing::{self, Range};
 use crate::ipc::StageHub;
 use crate::life::{self, Life, SharedCompanion, StageView, Stunt, TAKES_LADDER};
 use crate::noises::Noise;
-use crate::pastimes::Pastimes;
+use crate::pastimes::{self, Pastimes};
 use crate::perch::{PerchError, Percher};
 use crate::reflexes::{GAME_BUBBLE_MS, Games};
 
@@ -136,6 +136,8 @@ pub enum Move {
     Chase,
     /// Takes a break with the user.
     Recess(Rests),
+    /// Shows what it has on, close to the user with a mirror.
+    ShowOutfit,
 }
 
 /// A minute of exercises.
@@ -288,7 +290,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 157] = [
+pub const ABILITIES: [Ability; 158] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -404,6 +406,7 @@ pub const ABILITIES: [Ability; 157] = [
     pastime("watch_television", Activity::Television, "schaust auf deinem Sofa einen Film im Fernsehen", "watch a film on television on your sofa"),
     pastime("sleep", Activity::Sleep, "legst dich schlafen", "go to sleep"),
     pastime("work_along", Activity::Work, "arbeitest an deinem kleinen Laptop mit", "work along on your small laptop"),
+    going("show_outfit", Move::ShowOutfit, "zeigst, was du anhast, und fragst den Nutzer, ob es dir steht (nah bei ihm mit einem Handspiegel)", "show what you are wearing and ask the user whether it suits you (close to them with a hand mirror)"),
     going("play_ball", Move::Ball, "spielst mit dem Nutzer Ball (er klickt den Ball an, um ihn zurückzuwerfen)", "play ball with the user (they click the ball to hit it back)"),
     going("chase_firefly", Move::Firefly, "jagst ein Glühwürmchen, das der Nutzer mit dem Mauszeiger führt", "chase a firefly that the user leads around with the mouse pointer"),
     going("play_rhythm", Move::Rhythm, "spielst mit dem Nutzer das Rhythmusspiel: er klickt im Takt der Musik, die gerade läuft", "play the rhythm game with the user: they click to the beat of the music that is playing"),
@@ -413,9 +416,9 @@ pub const ABILITIES: [Ability; 157] = [
     game("play_hide_and_seek", Game::OnStage(StageGame::HideAndSeek), "spielst Verstecken: du versteckst dich, der Nutzer sucht dich. Auch wenn du an der Reihe bist, versteckst du dich nur damit", "play hide and seek: you hide, the user looks for you. When it is your turn, too, only this makes you hide"),
     game("play_tic_tac_toe", Game::OnStage(StageGame::TicTacToe), "öffnest das Brett für Tic-Tac-Toe gegen dich", "open the board to play tic-tac-toe against you"),
     game("play_four_in_a_row", Game::OnStage(StageGame::FourInARow), "öffnest das Brett für Vier gewinnt gegen dich", "open the board to play four in a row against you"),
-    game("play_mau_mau", Game::Cards(CardGame::MauMau), "setzt dich aufs Sofa und spielst mit dem Nutzer Mau-Mau (Karten)", "sit down on the sofa and play Mau-Mau with the user (cards)"),
-    game("play_blackjack", Game::Cards(CardGame::Blackjack), "setzt dich aufs Sofa und spielst mit dem Nutzer Blackjack um Kekse (Karten)", "sit down on the sofa and play blackjack for cookies with the user (cards)"),
-    game("play_last_card", Game::Cards(CardGame::Colors), "setzt dich aufs Sofa und spielst mit dem Nutzer Last Card (Karten in vier Farben, manche sagen Uno dazu)", "sit down on the sofa and play Last Card with the user (cards in four colors, some call it Uno)"),
+    game("play_mau_mau", Game::Cards(CardGame::MauMau), "spielst mit dem Nutzer Mau-Mau (Karten)", "play Mau-Mau with the user (cards)"),
+    game("play_blackjack", Game::Cards(CardGame::Blackjack), "spielst mit dem Nutzer Blackjack um Kekse (Karten)", "play blackjack for cookies with the user (cards)"),
+    game("play_last_card", Game::Cards(CardGame::Colors), "spielst mit dem Nutzer Last Card (Karten in vier Farben, manche sagen Uno dazu)", "play Last Card with the user (cards in four colors, some call it Uno)"),
     shows("act_sulky", Move::Pose(Posture::Sulky), "schmollst eine Weile mit verschränkten Armen", "sulk for a while with your arms crossed"),
     shows("act_confident", Move::Pose(Posture::Confident), "stehst eine Weile übermütig da, die Hände in den Hüften", "stand there full of yourself for a while, hands on your hips"),
     shows("act_proud", Move::Pose(Posture::Proud), "stehst eine Weile stolz da, das Kinn erhoben", "stand there proudly for a while with your chin up"),
@@ -558,6 +561,9 @@ impl Ability {
                 return charades::Game::opening(companion.language()).to_owned();
             }
             (Answer::Soon, _) => Topic::CardsSoon,
+            (Answer::Does, Move::ShowOutfit) => {
+                return companion.asks_opinion(Now::at(&ZonedDateTime::now()));
+            }
             (Answer::Does, _) => return lines::of(companion.language()).will_do.clone(),
             (Answer::Refuses(Excuse::Tired), _) => Topic::RefuseTired,
             (Answer::Refuses(Excuse::Grumpy), _) => Topic::RefuseGrumpy,
@@ -898,6 +904,7 @@ impl Body {
             Move::Game(game) => self.begin(game),
             Move::Close(on) => {
                 if on {
+                    self.pastimes.takes_cards_along();
                     // The stage waits until it is down.
                     self.percher.leave();
                 }
@@ -987,6 +994,19 @@ impl Body {
                 self.plays_on_the_floor(DaemonToStage::PlayRhythm);
                 Ok(())
             }
+            Move::ShowOutfit => {
+                let is_close = self.life.as_ref().is_some_and(|l| l.looks_into_mirror());
+                if !is_close && !self.view().close {
+                    self.on_the_floor(|body| {
+                        let gesture = Gesture::TurnAround;
+                        body.hub.send(DaemonToStage::PlayGesture { gesture });
+                    });
+                }
+                // Also if a language model asks in its own words.
+                let now = Now::at(&ZonedDateTime::now());
+                let _ = life::lock(&self.companion).asks_opinion(now);
+                Ok(())
+            }
             Move::Recess(rests) => {
                 let life = self.life.as_ref().ok_or(NO_LIFE)?;
                 let begins = life.is_asked_for_break(rests);
@@ -1021,6 +1041,11 @@ impl Body {
             Move::Game(Game::Cards(_)) => {
                 let is_alone = !self.life.as_ref().is_some_and(|l| l.has_company());
                 is_alone || self.pastimes.doing() == Some(Activity::Cards)
+            }
+            // A game of cards goes along.
+            Move::Close(_) => {
+                let is_alone = !self.life.as_ref().is_some_and(|l| l.has_company());
+                is_alone && self.pastimes.doing() == Some(Activity::Cards)
             }
             _ => false,
         }
@@ -1624,9 +1649,11 @@ const fn works_close(what: Move) -> bool {
             Game::Hands
                 | Game::Guessing
                 | Game::Charades
+                | Game::Cards(_)
                 | Game::OnStage(StageGame::TicTacToe | StageGame::FourInARow)
         ),
-        Move::Recess(_) => true,
+        Move::Pastime(activity) => pastimes::works_close(activity),
+        Move::Recess(_) | Move::ShowOutfit => true,
         Move::Close(_) | Move::Pose(_) | Move::Face(_) | Move::Noise(_) | Move::Tidy => true,
         _ => false,
     }
@@ -2783,7 +2810,7 @@ mod tests {
             "dance",
             "walk_left",
             "sit_down",
-            "play_mau_mau",
+            "go_fishing",
         ] {
             let answer = body.asked(get(name));
             assert_eq!(answer, Answer::Cannot(TOO_CLOSE), "{name}");
@@ -2791,7 +2818,16 @@ mod tests {
         body.works_along(Duration::from_secs(60));
         assert_eq!(body.pastimes.doing(), None);
         assert_eq!(body.asked(get("play_rock_paper_scissors")), Answer::Does);
-        for name in ["nod", "breathe_glass", "move_together", "play_charades"] {
+        for name in [
+            "nod",
+            "breathe_glass",
+            "move_together",
+            "play_charades",
+            "play_mau_mau",
+            "drink_tea",
+            "read_a_book",
+            "show_outfit",
+        ] {
             assert_ne!(body.asked(get(name)), Answer::Cannot(TOO_CLOSE), "{name}");
         }
         assert_eq!(body.asked(get("step_back")), Answer::Does);

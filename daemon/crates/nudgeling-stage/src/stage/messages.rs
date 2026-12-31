@@ -268,6 +268,10 @@ impl Stage {
             M::LandCatch { catch } => self.pastime.lands(catch),
             #[allow(clippy::cast_precision_loss)]
             M::MoveSeat { by } => self.seat_moves(by as f32),
+            M::HoldClose { thing } => {
+                let is_close = self.closeup.is_to_talk();
+                self.pastime.hold_close(thing.filter(|_| is_close));
+            }
             M::StopActivity => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);

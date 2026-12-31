@@ -231,6 +231,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `request_portrait` | the stage is to draw the figure alone, whole and its face, without the desktop; answered with `portrait` once it stands calmly, or not at all |
 | `take_photo` | the same for the album, small, with what it holds and after `after_ms`, in the middle of what it does; answered with `photo` if the figure can be seen in full within a few seconds |
 | `keepsakes` | up to three things at its favourite place and where that is on the floor; on every change |
+| `hold_close` | face to face it takes this into its hands (`tea`, `book`, `mirror`) or, without a `thing`, puts it away; the mirror goes by itself. Cards it holds while there is a `card_table`. Ignored at its usual place |
 | `show_find` | it found this `find` (button, acorn, feather, pebble, marble, snail, clip, leaf, clover, coin, gem, star): the stage holds it out to the user on its open hand for seven seconds, also face to face; not while it plays |
 | `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
 | `packs` | the content folders with maker, license and how much is in them, which are on and which are broken; after connecting and on change |
@@ -991,6 +992,16 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Practice** (`progress.rs`): fishing, dancing, reading, games, climbing and ball get better in six levels; every fishing trip
   brings something for the collection; first times go into an album with their day. The page "Album" shows all of it.
   Every level of the bond brings something to wear (`accessory.rs` in `nudgeling-figure`, measured on the head of each figure).
+* **Hands full face to face** (`pastime/close.rs` in the stage, `Pastimes::is_close` in the daemon): tea, reading and cards run as the same
+  pastimes as elsewhere, but without a seat (`hold_close` instead of `start_activity`). Everything is lifted until it is right below the chin.
+  On its way to the user it takes a game of cards along, and back at its place it sits down on the sofa with it again. New clothes make it take
+  a mirror; for 45 s after its question the next words are taken as the opinion (`outfit.rs`).
+* **Diary as a book** (`companion/book.rs`, `menu/book.rs`): the pages with pictures of the same days, leafed through on the screen. A page that stays
+  open gets a remark, not every one.
+* **Every day** (`companion/daily.rs`): once a day a question, whose answer goes into the diary, or an early find; anniversaries and the look back
+  at a month as well. Days without the user are never mentioned.
+* **Own place** (`companion/nook.rs`, `menu/nook.rs`, `furniture.rs` in the stage): finds count towards nine pieces, one a day at most, and stay. The
+  user puts pieces into five spots and says where the place is.
 * **Photos** (`photos.rs` in daemon and stage, `app/photo.rs`): a first time one can see (`First::photo_after_ms`) becomes a picture in the album.
   The stage draws the figure and what it holds a second time, 360×480 before a plain wall, so nothing of the desktop can be on it; a thread
   fetches it from the card and packs it. The daemon keeps it as `<data>/photos/<first>.png`, some 20 to 60 KB. These files are never part of the

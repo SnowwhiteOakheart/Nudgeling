@@ -53,6 +53,7 @@ finds|what did you find|show me your finds|what have you found so far|did you fi
 diary|show me your diary|open your diary|may I read your diary
 diary_aloud|read to me from your diary|read your diary aloud|what is in your diary
 nook|show me the things at your place|let us arrange your place|I want to furnish your place
+show_outfit|show me your outfit|show me what you are wearing|look in the mirror
 meeting_over|the meeting is over|the meeting has ended|my meeting is finished|you may talk again|end meeting mode
 stay_here|stay on this monitor|stay on this screen|do not change the monitor any more|do not go to the other monitor|only move on this screen|move only on the current screen|stay on the current screen
 stay_free|you may go to other monitors again|you may change monitors again|you do not have to stay on this monitor any more|you may go everywhere again|you may move everywhere again|you can move on all screens again|you may use all screens again
