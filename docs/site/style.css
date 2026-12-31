@@ -191,6 +191,14 @@ details p { color: var(--soft); margin-bottom: 1.25rem; }
 .requirements { grid-template-columns: 1fr 1fr; color: var(--soft); padding-block: 2rem; border-bottom: 1px solid var(--edge); }
 .requirements strong { display: block; color: white; margin-bottom: .4rem; }
 #get details + p { margin-top: 1.5rem; }
+/* Pages that are only read: privacy.html and report.html. */
+.plain { max-width: 50rem; padding-block: 1.5rem 3rem; }
+.plain h1 { font-size: clamp(2.2rem,5vw,3.4rem); }
+.plain h2 { font-size: 1.55rem; letter-spacing: -.02em; margin: 2.4rem 0 .7rem; }
+.plain p + p,.plain ul,.plain ul + p,.plain .table + p { margin-top: .8rem; }
+.plain ul { padding-left: 1.2rem; }
+.plain li + li { margin-top: .5rem; }
+.plain td,.plain th { padding: .6rem .7rem .6rem 0; vertical-align: top; }
 footer { padding-block: 2.5rem; }
 footer p + p { margin-top: .8rem; }
 

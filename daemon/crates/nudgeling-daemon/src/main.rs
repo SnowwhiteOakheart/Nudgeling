@@ -407,6 +407,7 @@ async fn main() -> anyhow::Result<()> {
                 tray: false,
                 watches_keys: false,
                 updates_itself: None,
+                kept_dir: None,
             })
             .await?;
             if ending == Ending::Restart {

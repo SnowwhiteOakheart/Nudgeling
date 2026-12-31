@@ -27,6 +27,7 @@ pub(crate) mod raw_microphone;
 pub(crate) mod reading;
 mod readings;
 pub(crate) mod start_menu;
+pub(crate) mod store;
 mod test_window;
 pub(crate) mod tray;
 

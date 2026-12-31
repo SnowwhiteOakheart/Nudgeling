@@ -377,6 +377,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         notepad: model.notepad.clone(),
         dropped: model.dropped.clone(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
+        is_from_store: model.is_from_store,
     }
 }
 
@@ -454,6 +455,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         }),
         E::OpenFiguresFolder => UiEvent::OpenFigureFolder,
         E::OpenDataFolder => UiEvent::OpenDataFolder,
+        E::ReportWanted => UiEvent::ReportWanted,
         E::QuitRequested => UiEvent::QuitWanted,
         E::MenuClosed => UiEvent::MenuClosed,
         E::MenuGrabbed => UiEvent::MenuGrabbed,

@@ -97,6 +97,9 @@ pub struct DaemonConfig {
     pub ipc_addr: SocketAddr,
     /// Directory for `memory.sqlite3`.
     pub data_dir: PathBuf,
+    /// Directory for the copies of the memory if they are to outlive
+    /// `data_dir`; `None`: in there.
+    pub kept_dir: Option<PathBuf>,
     /// Read developer commands from stdin.
     pub console: bool,
     /// Character traits.
@@ -783,6 +786,11 @@ async fn watch_for_updates(
         tokio::task::spawn_blocking(move || updates::clean_up(&config, &data_dir));
     }
     ctx.has_models.store(has_programs, Ordering::Relaxed);
+    if nudgeling_desktop::store_package().is_some() {
+        // The Store updates this edition, and only programs that were named
+        // when it was checked are loaded: new ones come with a new version.
+        std::future::pending::<()>().await;
+    }
     let mut not_before = None;
     loop {
         let is_wanted = tokio::select! {
@@ -1388,6 +1396,13 @@ impl Ctx {
             .and_then(|this| Ok(entry.set(on.then_some(this.as_path()))?));
         if let Err(err) = done {
             tracing::warn!(on, "start with the system not changed: {err:#}");
+            if entry.is_task() {
+                self.note((
+                    "Das lässt Windows mich nicht ändern. Du findest es in den Windows-Einstellungen unter Apps, Autostart.",
+                    "Windows does not let me change that. You find it in the settings of Windows under Apps, Startup.",
+                    "Windows 不允许我更改这一项。你可以在 Windows 设置的“应用”>“启动”中找到它。",
+                ));
+            }
         }
     }
 
@@ -2034,10 +2049,14 @@ impl Ctx {
         } else {
             Ok(known)
         };
-        let offers = offers.unwrap_or_else(|err| {
+        let mut offers = offers.unwrap_or_else(|err| {
             tracing::warn!("no list of figures: {err}");
             Vec::new()
         });
+        if nudgeling_desktop::store_package().is_some() {
+            // The Store wants the consent of those who hold the rights.
+            offers.retain(|offer| !offer.is_fan_made());
+        }
         self.hub.send(DaemonToStage::OnlineFigures {
             items: offers.iter().map(Offer::shown).collect(),
             failed: offers.is_empty(),
@@ -2565,9 +2584,13 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         .await?
         .with_console(console);
     let guests = server.guests();
-    let repair = backup::look_after(&config.data_dir, &config.data_dir.join(MEMORY_FILE));
+    let copies = config
+        .kept_dir
+        .as_deref()
+        .map_or_else(|| backup::folder_in(&config.data_dir), backup::folder_in);
+    let repair = backup::look_after(&copies, &config.data_dir.join(MEMORY_FILE));
     let memory = open_memory(&config.data_dir);
-    let backups = Backups::new(&config.data_dir, memory.clone());
+    let backups = Backups::new(copies, memory.clone());
     let packs_off = memory
         .as_ref()
         .and_then(|m| m.get_fact(PACKS_OFF_KEY).ok().flatten())

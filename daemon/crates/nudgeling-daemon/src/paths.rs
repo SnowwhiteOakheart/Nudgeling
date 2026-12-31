@@ -9,10 +9,14 @@ const APP_DIR: &str = "Nudgeling";
 /// * Windows: `%LOCALAPPDATA%\Nudgeling`
 /// * Linux: `$XDG_DATA_HOME/nudgeling` or `~/.local/share/nudgeling`
 /// * macOS: `~/Library/Application Support/Nudgeling`
+/// * In the package of the Microsoft Store: the folder of the package
 ///
 /// Falls back to `./data` if nothing is set.
 #[must_use]
 pub fn default_data_dir() -> PathBuf {
+    if let Some(package) = nudgeling_desktop::store_package() {
+        return package.data_dir.clone();
+    }
     let env = |key: &str| {
         std::env::var_os(key)
             .filter(|v| !v.is_empty())

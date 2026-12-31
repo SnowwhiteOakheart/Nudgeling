@@ -52,7 +52,10 @@ pub fn run(options: Options) -> anyhow::Result<()> {
                     let rig = super::load(&path).ok().map(|a| Box::new(a) as _);
                     stage.model_loaded(&path, rig);
                 }
-                Request::OpenFolder(_) | Request::MovePointer(_) | Request::TakeFace => {}
+                Request::OpenFolder(_)
+                | Request::OpenPage(_)
+                | Request::MovePointer(_)
+                | Request::TakeFace => {}
                 // Without a window nobody waits for the menu.
                 Request::Inspect(job) => stage.inspected(crate::inspecting::run(&job)),
                 Request::TakePhoto(id) => {

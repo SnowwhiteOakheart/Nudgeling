@@ -391,6 +391,9 @@ texts! {
     LookNow: "Neue Versionen", "New versions", "新版本";
     LookNowHelp: "Sieht sofort nach.", "Checks right now.", "立即检查。";
     LookNowDo: "Nachsehen", "Check", "检查";
+    Report: "Antwort melden", "Report an answer", "举报回答";
+    ReportHelp: "Hat die KI etwas gesagt, das sie nicht sagen sollte?\nÖffnet eine Seite, auf der steht, wie du es meldest. Von selbst wird nichts gesendet.", "Did the AI say something it should not?\nOpens a page that tells how to report it. Nothing is sent by itself.", "AI 说了不该说的话吗？\n会打开一个网页，说明如何举报。不会自动发送任何内容。";
+    ReportDo: "Melden", "Report", "举报";
     Wardrobe: "Garderobe", "Wardrobe", "衣柜";
     WardrobeHelp: "Das bringt die Datei der Figur mit. Die Namen stehen so darin.", "This comes with the file of the figure. The names are those in it.", "这些来自角色文件，名称也是文件里的原名。";
     WardrobeNeeded: "Bleibt an, darunter ist nichts.", "Stays on, there is nothing below it.", "不能脱，下面什么都没有。";

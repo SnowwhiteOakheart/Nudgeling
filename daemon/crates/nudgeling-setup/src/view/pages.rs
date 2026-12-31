@@ -197,6 +197,10 @@ impl Assistant {
                 self.provider_fields(ui);
             }
         }
+        if self.is_from_store {
+            self.memory_needed(ui);
+            return;
+        }
         ui.add_space(12.0);
         text(
             ui,

@@ -116,6 +116,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         installation,
         is_running,
         has_libraries: nudgeling_desktop::has_cpp_runtime,
+        is_from_store: nudgeling_desktop::store_package().is_some(),
     })
 }
 
@@ -238,6 +239,11 @@ fn without_window(
     ensure!(
         cli.brain != Some(Brain::Provider),
         "a provider needs the window, for its key"
+    );
+    ensure!(
+        !(cli.brain.is_some_and(Brain::is_uncensored)
+            && nudgeling_desktop::store_package().is_some()),
+        "the edition of the Microsoft Store has no uncensored models"
     );
     let backend = cli.backend.unwrap_or(hardware.backend);
     let best = Plan::recommended(hardware.memory(), backend);

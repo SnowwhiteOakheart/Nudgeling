@@ -58,6 +58,12 @@ folder above it (examples and tests of a checkout). `package-linux.sh` packs the
 a desktop entry and `add-to-menu.sh` (files in `packaging/linux/`) into a `tar.gz`. There is no AppImage: its program runs from a
 mount that changes with every start, which the autostart entry cannot name.
 
+**The Microsoft Store edition** is the same program in an MSIX package (`package-msix.ps1`, manifest in `packaging/windows/`, checked by
+`test-msix.ps1`). It notices that at run time (`nudgeling_desktop::store_package`, only for a program inside the folder of the package): data goes into the
+`LocalState` of the package, copies of the memory into `%USERPROFILE%\Nudgeling\backups`, because Windows deletes the first with the package; it starts with
+the session through the startup task `NudgelingStartup`; it looks for no updates, and leaves out uncensored models and fan-made figures. The daemon tells
+the stage with `NUDGELING_STORE_DATA`. What the Store wants and why: [docs/store/SUBMISSION.md](docs/store/SUBMISSION.md).
+
 ### Everyday running
 
 * **Icon beside the clock** (`nudgeling-desktop::Tray`, menu in `tray.rs` of the daemon; Windows only, elsewhere the daemon goes

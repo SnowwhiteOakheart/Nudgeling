@@ -133,6 +133,8 @@ pub enum Request {
     LoadModel(PathBuf),
     /// Show this folder in the file manager.
     OpenFolder(PathBuf),
+    /// Show this page of our website in the browser.
+    OpenPage(&'static str),
     /// Look into files on a thread and answer with [`Stage::inspected`].
     Inspect(Job),
     /// Put the mouse pointer there (desktop pixels).
@@ -273,6 +275,7 @@ impl Stage {
         controller.ragdoll_falls = options.ragdoll_falls;
         let ui = UiModel {
             wardrobe: controller.rig().wardrobe(),
+            is_from_store: crate::paths::store_data().is_some(),
             ..UiModel::default()
         };
         let mut stage = Self {
@@ -888,6 +891,17 @@ impl Stage {
                 self.requests.push(Request::OpenFolder(folder));
             }
             UiEvent::OpenDataFolder => self.requests.push(Request::OpenFolder(data_dir())),
+            UiEvent::ReportWanted => {
+                let page = match self.language() {
+                    UiLanguage::De => {
+                        "https://snowwhiteoakheart.github.io/Nudgeling/de/report.html"
+                    }
+                    UiLanguage::En | UiLanguage::Zh => {
+                        "https://snowwhiteoakheart.github.io/Nudgeling/report.html"
+                    }
+                };
+                self.requests.push(Request::OpenPage(page));
+            }
             UiEvent::QuitWanted => self.beg_to_stay(),
         }
     }

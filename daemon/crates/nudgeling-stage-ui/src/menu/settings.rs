@@ -945,13 +945,20 @@ impl Menu {
         shortcut(&mut self.search, ui, view, KeyUse::Hide, events);
 
         self.search.group(Page::System, T::FilesAndVersions);
-        let looks = (T::LooksForUpdates, T::LooksForUpdatesHelp);
-        self.toggle(ui, view, events, looks, settings.looks_for_updates, |c| {
-            &mut c.looks_for_updates
-        });
-        if self.deed(ui, view, (T::LookNow, T::LookNowHelp), T::LookNowDo) {
-            self.close(events);
-            events.push(UiEvent::UpdatesRequested);
+        if view.input.is_from_store {
+            if self.deed(ui, view, (T::Report, T::ReportHelp), T::ReportDo) {
+                self.close(events);
+                events.push(UiEvent::ReportWanted);
+            }
+        } else {
+            let looks = (T::LooksForUpdates, T::LooksForUpdatesHelp);
+            self.toggle(ui, view, events, looks, settings.looks_for_updates, |c| {
+                &mut c.looks_for_updates
+            });
+            if self.deed(ui, view, (T::LookNow, T::LookNowHelp), T::LookNowDo) {
+                self.close(events);
+                events.push(UiEvent::UpdatesRequested);
+            }
         }
         if self.deed(ui, view, (T::DataFolder, T::DataFolderHelp), T::Open) {
             self.close(events);

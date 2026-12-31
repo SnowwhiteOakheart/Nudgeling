@@ -612,6 +612,9 @@ pub struct UiInput {
     pub offers_dances: bool,
     /// Version of the program, shown under System.
     pub version: String,
+    /// The edition of the Microsoft Store: the Store brings new versions, and
+    /// there is a way to report answers.
+    pub is_from_store: bool,
     /// Names of the content folders.
     pub packs: Vec<String>,
     /// The content folders the daemon knows, with what they hold.
@@ -683,6 +686,7 @@ impl Default for UiInput {
             online_figures: None,
             offers_dances: false,
             version: String::new(),
+            is_from_store: false,
             packs: Vec::new(),
             gallery: Vec::new(),
             inspecting: None,
@@ -852,6 +856,8 @@ pub enum UiEvent {
     OpenPacksFolder,
     /// Open the data folder.
     OpenDataFolder,
+    /// Wants to tell the makers about an answer that should not have been given.
+    ReportWanted,
     /// End the whole program; the figure asks back first.
     QuitRequested,
     /// The menu closed, however it happened.

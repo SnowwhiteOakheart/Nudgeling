@@ -2,9 +2,21 @@
 
 use std::path::PathBuf;
 
+/// The folder of the data in the edition of the Microsoft Store. The daemon says
+/// so when it starts the stage; `None` for every other edition.
+#[must_use]
+pub fn store_data() -> Option<PathBuf> {
+    std::env::var_os("NUDGELING_STORE_DATA")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+}
+
 /// The daemon's data directory.
 #[must_use]
 pub fn data_dir() -> PathBuf {
+    if let Some(dir) = store_data() {
+        return dir;
+    }
     let env = |key: &str| {
         std::env::var_os(key)
             .filter(|v| !v.is_empty())

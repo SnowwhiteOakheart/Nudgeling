@@ -100,6 +100,20 @@ pub fn menu_language() -> UiLanguage {
 pub fn has_cpp_runtime() -> bool {
     #[cfg(windows)]
     {
+        const NAMES: [&str; 4] = [
+            "vcruntime140.dll",
+            "vcruntime140_1.dll",
+            "msvcp140.dll",
+            "vcomp140.dll",
+        ];
+        // The package of the Store brings them along, see
+        // [`crate::bring_cpp_runtime`].
+        if crate::store_package().is_some()
+            && let Ok(this) = std::env::current_exe()
+            && NAMES.iter().all(|name| this.with_file_name(name).is_file())
+        {
+            return true;
+        }
         let Ok(key) = windows_registry::LOCAL_MACHINE
             .open(r"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64")
         else {
@@ -108,14 +122,7 @@ pub fn has_cpp_runtime() -> bool {
         let number = |name| key.get_u32(name).unwrap_or(0);
         let folder = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
         let folder = std::path::Path::new(&folder).join("System32");
-        let is_there = [
-            "vcruntime140.dll",
-            "vcruntime140_1.dll",
-            "msvcp140.dll",
-            "vcomp140.dll",
-        ]
-        .iter()
-        .all(|name| folder.join(name).is_file());
+        let is_there = NAMES.iter().all(|name| folder.join(name).is_file());
         is_there && number("Installed") == 1 && is_new_enough(number("Major"), number("Minor"))
     }
     #[cfg(not(windows))]

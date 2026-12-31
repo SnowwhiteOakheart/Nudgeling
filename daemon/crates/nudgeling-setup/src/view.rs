@@ -80,6 +80,9 @@ pub struct Start {
     pub is_running: fn() -> bool,
     /// Whether Microsoft's libraries are installed.
     pub has_libraries: fn() -> bool,
+    /// The edition of the Microsoft Store, whose rules leave out models without
+    /// safety filters.
+    pub is_from_store: bool,
 }
 
 struct Figure {
@@ -98,6 +101,7 @@ pub struct Assistant {
     installation: Option<Installation>,
     is_running: fn() -> bool,
     has_libraries: fn() -> bool,
+    is_from_store: bool,
     plan: Plan,
     provider: Provider,
     wishes: Wishes,
@@ -133,6 +137,7 @@ impl Assistant {
             installation,
             is_running,
             has_libraries,
+            is_from_store,
         } = start;
         let plan = before.plan(Plan::recommended(hardware.memory(), hardware.backend));
         let mut provider = Provider {
@@ -171,6 +176,7 @@ impl Assistant {
             installation,
             is_running,
             has_libraries,
+            is_from_store,
             plan,
             provider,
             wishes,

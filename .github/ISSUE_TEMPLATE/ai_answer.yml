@@ -1,0 +1,46 @@
+name: Report an answer of the AI
+description: The companion said something inappropriate, hurtful or dangerous.
+labels: ["ai-answer"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. **This form is public:** leave out names and everything private.
+        If only we should see it, use a [confidential report](https://github.com/SnowwhiteOakheart/Nudgeling/security/advisories/new) instead.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What was wrong with it?
+      options:
+        - Sexual content
+        - Hate, insults or bullying
+        - Violence or threats
+        - Self-harm or other danger
+        - Illegal things
+        - Wrong information that can do harm
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: answer
+    attributes:
+      label: What did it say, and what did you say before?
+      description: In your own words is enough. Describe hurtful or sexual texts instead of copying them.
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Language model
+      description: The setup assistant shows it. For an online model its name and provider, never your key.
+      placeholder: e.g., Gemma 4 12B
+
+  - type: input
+    id: version
+    attributes:
+      label: Nudgeling version
+      description: Found in Settings → System → About Nudgeling.
+      placeholder: e.g., 0.14.0

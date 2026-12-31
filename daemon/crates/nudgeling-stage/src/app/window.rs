@@ -382,6 +382,12 @@ impl Running {
                         tracing::warn!(%err, path = %path.display(), "folder not opened");
                     }
                 }
+                Request::OpenPage(page) => {
+                    // The same programs open both.
+                    if let Err(err) = platform::open_folder(page.as_ref()) {
+                        tracing::warn!(%err, page, "page not opened");
+                    }
+                }
                 // Pressed beside the figure, where the stage does not see it.
                 Request::MovePointer(_) if platform::is_button_down() => {
                     self.stage.let_go_of_pointer();

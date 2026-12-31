@@ -30,6 +30,7 @@ fn window(
         installation: None,
         is_running,
         has_libraries: || false,
+        is_from_store: false,
     });
     let mut harness = Harness::builder()
         .with_size(vec2(720.0, 1000.0))
@@ -188,6 +189,7 @@ fn uncensored_model_warns_in_summary() {
         installation: None,
         is_running: || false,
         has_libraries: || true,
+        is_from_store: false,
     });
     let mut window = Harness::builder()
         .with_size(vec2(720.0, 1200.0))
@@ -222,4 +224,36 @@ fn uncensored_model_warns_in_summary() {
             .is_some()
     );
     assert!(!folder.exists(), "nothing before the user agrees");
+}
+
+#[test]
+fn the_store_edition_has_no_uncensored_models() {
+    let assistant = Assistant::new(Start {
+        hardware: Hardware {
+            card: None,
+            backend: Backend::Vulkan,
+            is_driver_old: false,
+        },
+        data_dir: folder("store"),
+        before: Before::default(),
+        language: UiLanguage::En,
+        installation: None,
+        is_running: || false,
+        has_libraries: || true,
+        is_from_store: true,
+    });
+    let mut window = Harness::builder()
+        .with_size(vec2(720.0, 1200.0))
+        .build_ui_state(
+            |ui, assistant: &mut Assistant| {
+                nudgeling_stage_ui::style::apply(ui.ctx());
+                assistant.show(ui);
+            },
+            assistant,
+        );
+    window.run();
+    window.state_mut().open(Page::Mind);
+    window.run();
+    assert!(window.query_all_by_label("Qwen3.5 4B").count() > 0);
+    assert!(window.query_all_by_label_contains("ncensored").count() == 0);
 }

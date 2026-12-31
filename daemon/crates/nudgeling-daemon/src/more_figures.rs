@@ -160,7 +160,8 @@ impl Offer {
     }
 
     /// The collection has a note about the rights exactly for those.
-    fn is_fan_made(&self) -> bool {
+    #[must_use]
+    pub fn is_fan_made(&self) -> bool {
         !self.note.is_empty()
     }
 

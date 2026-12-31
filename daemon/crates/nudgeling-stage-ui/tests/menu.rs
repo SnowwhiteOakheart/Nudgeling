@@ -2072,6 +2072,19 @@ fn a_key_is_chosen_and_removed() {
 }
 
 #[test]
+fn from_the_store_it_leaves_updates_to_the_store() {
+    let mut input = input();
+    input.is_from_store = true;
+    let mut h = open(input, Page::System);
+    assert!(h.query_by_label("Nach neuen Versionen sehen").is_none());
+    assert!(h.query_by_label("Nachsehen").is_none());
+    click(&mut h, "Melden");
+    assert_eq!(events(&mut h), [UiEvent::MenuClosed, UiEvent::ReportWanted]);
+    let h = open(self::input(), Page::System);
+    assert!(h.query_by_label("Melden").is_none());
+}
+
+#[test]
 fn about_tells_the_version_and_what_is_new() {
     let mut input = input();
     input.version = "0.5.0".into();

@@ -77,6 +77,10 @@ pub enum End {
     GaveUp,
 }
 
+/// Tells the stage that it belongs to the edition of the Microsoft Store, and
+/// where the data is then (`paths.rs` of the stage).
+const STORE_DATA: &str = "NUDGELING_STORE_DATA";
+
 impl StageCommand {
     /// The stage program `program`, told to connect to `port`.
     #[must_use]
@@ -174,6 +178,10 @@ impl StageCommand {
             .args(&self.args)
             // Says in its log where it crashed.
             .env("RUST_BACKTRACE", "1")
+            .envs(
+                nudgeling_desktop::store_package()
+                    .map(|package| (STORE_DATA, package.data_dir.as_os_str())),
+            )
             .stdin(Stdio::null())
             .stdout(Stdio::from(log.try_clone()?))
             .stderr(Stdio::from(log));

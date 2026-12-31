@@ -31,6 +31,7 @@ mod keys;
 mod location;
 mod mock;
 mod start_menu;
+mod store;
 mod tray;
 mod types;
 
@@ -67,6 +68,7 @@ pub use picture::Picture;
 pub use raw_microphone::RawMicrophone;
 pub use reading::{ReadingError, read_picture, reads_pictures};
 pub use start_menu::{StartMenuEntry, has_start_menu, start_entry, start_menu};
+pub use store::{StorePackage, bring_cpp_runtime, store_package};
 pub use tray::{OnTrayEvent, Tray, TrayEntry, TrayEvent};
 pub use types::{
     BackendKind, Capabilities, DesktopIcon, Hit, Playing, Power, ProcessorTime, WindowInfo,

@@ -62,6 +62,13 @@ impl Backup {
     }
 }
 
+/// Where the copies of the memory are below `dir`: the data directory, or the
+/// one for what is kept longer.
+#[must_use]
+pub fn folder_in(dir: &Path) -> PathBuf {
+    dir.join(FOLDER)
+}
+
 /// All copies in `folder`, newest first.
 fn list(folder: &Path) -> Vec<Backup> {
     let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
@@ -120,10 +127,9 @@ pub struct Backups {
 }
 
 impl Backups {
-    /// For the memory in `data_dir`.
+    /// Those in `folder`, see [`folder_in`].
     #[must_use]
-    pub fn new(data_dir: &Path, memory: Option<Arc<dyn MemoryStore>>) -> Self {
-        let folder = data_dir.join(FOLDER);
+    pub fn new(folder: PathBuf, memory: Option<Arc<dyn MemoryStore>>) -> Self {
         let all = list(&folder);
         Self {
             folder,
@@ -364,11 +370,10 @@ fn put_back(file: &Path, folder: &Path) -> anyhow::Result<Option<Backup>> {
     Ok(Some(backup))
 }
 
-/// Sees to the memory `file` in `data_dir` before it is opened: puts a copy back
+/// Sees to the memory `file` before it is opened: puts a copy from `folder` back
 /// if the user wants it or if the memory is damaged. Blocks.
-pub fn look_after(data_dir: &Path, file: &Path) -> Option<Repair> {
-    let folder = data_dir.join(FOLDER);
-    match put_back(file, &folder) {
+pub fn look_after(folder: &Path, file: &Path) -> Option<Repair> {
+    match put_back(file, folder) {
         Ok(Some(backup)) => {
             tracing::info!(name = backup.name, "an older memory is put back");
             return Some(Repair::PutBack(backup));
@@ -388,7 +393,7 @@ pub fn look_after(data_dir: &Path, file: &Path) -> Option<Repair> {
         tracing::error!(%err, "the damaged memory stays where it is");
         return None;
     }
-    for backup in list(&folder) {
+    for backup in list(folder) {
         let copy = folder.join(&backup.name);
         let done = SqliteMemoryStore::check(&copy)
             .and_then(|()| replace(file, &copy).map_err(MemoryError::from));
@@ -442,7 +447,7 @@ mod tests {
         }
 
         fn look_after(&self) -> Option<Repair> {
-            look_after(&self.0, &self.file())
+            look_after(&folder_in(&self.0), &self.file())
         }
 
         fn damage(&self) {
@@ -502,7 +507,7 @@ mod tests {
         home.write("old");
         let old = home.copy("2026-12-01_100000");
         home.write("new");
-        let backups = Backups::new(&home.0, None);
+        let backups = Backups::new(folder_in(&home.0), None);
         assert!(backups.put_back("../memory.sqlite3").await.is_err());
         backups.put_back(&old.name).await.expect("wish");
         assert_eq!(home.read().as_deref(), Some("new"), "not while it runs");
@@ -522,7 +527,7 @@ mod tests {
         home.write("secret");
         home.copy("2026-12-01_100000");
         let store = Arc::new(SqliteMemoryStore::open(home.file()).expect("open"));
-        let backups = Backups::new(&home.0, Some(store.clone()));
+        let backups = Backups::new(folder_in(&home.0), Some(store.clone()));
         let mut all = backups.all();
         let shutdown = CancellationToken::new();
         let task = tokio::spawn(backups.clone().run(shutdown.clone()));

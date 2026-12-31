@@ -312,7 +312,13 @@ impl Worker {
         runtime: &'static Runtime,
     ) -> anyhow::Result<bool> {
         let data_dir = self.order.data_dir.clone();
-        if runtime.program(&data_dir).is_file() {
+        let program = runtime.program(&data_dir);
+        let bring_libraries = || {
+            nudgeling_desktop::bring_cpp_runtime(program.parent().unwrap_or(&data_dir))
+                .context(LIBRARIES_TITLE)
+        };
+        if program.is_file() {
+            bring_libraries()?;
             return Ok(true);
         }
         let downloads = data_dir.join("downloads");
@@ -335,6 +341,7 @@ impl Worker {
         if !unpack::into_new_folder(&archives, &runtime.folder(&data_dir), &self.cancel)? {
             return Ok(false);
         }
+        bring_libraries()?;
         for archive in archives {
             let _ = std::fs::remove_file(archive);
         }

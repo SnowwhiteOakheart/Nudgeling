@@ -13,6 +13,8 @@ pub struct Autostart {
     name: String,
     /// Key of the registry or folder of the entries.
     place: Option<PathBuf>,
+    /// The entry is a task in the manifest of our package, `name` its id.
+    is_task: bool,
 }
 
 /// Where Windows looks.
@@ -30,7 +32,25 @@ impl Autostart {
         Self {
             name: name.into(),
             place,
+            is_task: false,
         }
+    }
+
+    /// The startup task with this id in the manifest of our package. The
+    /// registry is no way there: Windows does not see what a package writes.
+    #[must_use]
+    pub fn of_package(id: &str) -> Self {
+        Self {
+            name: id.into(),
+            place: None,
+            is_task: true,
+        }
+    }
+
+    /// Whether the settings of Windows have the last word about it.
+    #[must_use]
+    pub const fn is_task(&self) -> bool {
+        self.is_task
     }
 
     /// An entry where the system does not look, for trying it out. `name` has
@@ -45,6 +65,7 @@ impl Autostart {
         Self {
             name: name.into(),
             place: Some(place),
+            is_task: false,
         }
     }
 
@@ -66,6 +87,13 @@ impl Autostart {
     #[must_use]
     pub fn program(&self) -> Option<PathBuf> {
         #[cfg(windows)]
+        if self.is_task {
+            // It can only name the program of the package.
+            return std::env::current_exe()
+                .ok()
+                .filter(|_| crate::windows::store::starts(&self.name));
+        }
+        #[cfg(windows)]
         let command = crate::windows::installed::autostart(self.place.as_ref()?, &self.name)?;
         #[cfg(not(windows))]
         let command = std::fs::read_to_string(self.file()?)
@@ -78,10 +106,14 @@ impl Autostart {
     /// Starts `program` with every session from now on, or nothing any more.
     ///
     /// # Errors
-    /// [`DesktopError::Unsupported`], or if the entry cannot be written.
+    /// [`DesktopError::Unsupported`], or if the entry cannot be written. In a
+    /// package also if the user switched it off in the settings of Windows.
     pub fn set(&self, program: Option<&Path>) -> Result<()> {
         #[cfg(windows)]
         {
+            if self.is_task {
+                return crate::windows::store::set_starts(&self.name, program.is_some());
+            }
             let place = self.place.as_deref().unwrap_or(Path::new(RUN));
             crate::windows::installed::set_autostart(place, &self.name, program)?;
             if program.is_none() && place != Path::new(RUN) {

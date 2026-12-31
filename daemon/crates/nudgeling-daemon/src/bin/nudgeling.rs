@@ -20,7 +20,7 @@ use nudgeling_daemon::crash;
 use nudgeling_daemon::paths::default_data_dir;
 use nudgeling_daemon::stage_process::StageCommand;
 use nudgeling_daemon::updates::itself::{self, Way};
-use nudgeling_desktop::Autostart;
+use nudgeling_desktop::{Autostart, store_package};
 use nudgeling_protocol::DEFAULT_IPC_PORT;
 use tracing_subscriber::EnvFilter;
 
@@ -29,6 +29,8 @@ const SETUP: &str = if cfg!(windows) {
 } else {
     "nudgeling-setup"
 };
+/// Its id in `packaging/windows/AppxManifest.xml`.
+const STARTUP_TASK: &str = "NudgelingStartup";
 /// A log larger than this starts afresh.
 const LOG_LIMIT: u64 = 5 * 1024 * 1024;
 
@@ -141,7 +143,9 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<Ending
     let exe = std::env::current_exe()?;
     let stage = StageCommand::find(&exe, cli.port, logs)
         .context("`nudgeling-stage` is missing beside the program")?;
-    let updates_itself = if cli.unattended {
+    let package = store_package();
+    // From the Store only the Store replaces it.
+    let updates_itself = if cli.unattended || package.is_some() {
         None
     } else if is_usual && cli.port == DEFAULT_IPC_PORT && is_installed() {
         Some(Way::Installs)
@@ -156,13 +160,19 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<Ending
     app::run(DaemonConfig {
         ipc_addr: SocketAddr::from((Ipv4Addr::LOCALHOST, cli.port)),
         data_dir,
+        kept_dir: package
+            .filter(|_| is_usual)
+            .map(|package| package.kept_dir.clone()),
         console: false,
         personality: Personality::default(),
         temperament: Temperament::Curious,
         voice: !cli.no_voice,
         stage: Some(stage),
         needs_stage: true,
-        autostart: is_usual.then(|| Autostart::new("Nudgeling")),
+        autostart: is_usual.then(|| match package {
+            Some(_) => Autostart::of_package(STARTUP_TASK),
+            None => Autostart::new("Nudgeling"),
+        }),
         tray: !cli.unattended,
         watches_keys: !cli.unattended,
         updates_itself,

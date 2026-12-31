@@ -15,4 +15,32 @@
     <xhtml:link rel="alternate" hreflang="de" href="https://snowwhiteoakheart.github.io/Nudgeling/de/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://snowwhiteoakheart.github.io/Nudgeling/"/>
   </url>
+  <url>
+    <loc>https://snowwhiteoakheart.github.io/Nudgeling/privacy.html</loc>
+    <lastmod>2026-12-31</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snowwhiteoakheart.github.io/Nudgeling/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://snowwhiteoakheart.github.io/Nudgeling/de/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snowwhiteoakheart.github.io/Nudgeling/privacy.html"/>
+  </url>
+  <url>
+    <loc>https://snowwhiteoakheart.github.io/Nudgeling/de/privacy.html</loc>
+    <lastmod>2026-12-31</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snowwhiteoakheart.github.io/Nudgeling/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://snowwhiteoakheart.github.io/Nudgeling/de/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snowwhiteoakheart.github.io/Nudgeling/privacy.html"/>
+  </url>
+  <url>
+    <loc>https://snowwhiteoakheart.github.io/Nudgeling/report.html</loc>
+    <lastmod>2026-12-31</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snowwhiteoakheart.github.io/Nudgeling/report.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://snowwhiteoakheart.github.io/Nudgeling/de/report.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snowwhiteoakheart.github.io/Nudgeling/report.html"/>
+  </url>
+  <url>
+    <loc>https://snowwhiteoakheart.github.io/Nudgeling/de/report.html</loc>
+    <lastmod>2026-12-31</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snowwhiteoakheart.github.io/Nudgeling/report.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://snowwhiteoakheart.github.io/Nudgeling/de/report.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snowwhiteoakheart.github.io/Nudgeling/report.html"/>
+  </url>
 </urlset>

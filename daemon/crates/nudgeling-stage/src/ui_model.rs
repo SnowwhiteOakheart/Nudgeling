@@ -80,6 +80,8 @@ pub struct UiModel {
     pub chosen_name: Option<String>,
     /// Those on the internet, once the daemon looked; empty if it failed.
     pub online_figures: Option<Vec<OnlineFigure>>,
+    /// The edition of the Microsoft Store.
+    pub is_from_store: bool,
     /// The daemon can load more dances.
     pub offers_dances: bool,
     /// It is face to face with the user, or on its way there.
@@ -324,6 +326,8 @@ pub enum UiEvent {
     OpenFigureFolder,
     /// Open the folder with settings and logs.
     OpenDataFolder,
+    /// Tell the makers about an answer that should not have been given.
+    ReportWanted,
     /// Opens the folder with the content folders.
     OpenPacksFolder,
     /// End the whole program.

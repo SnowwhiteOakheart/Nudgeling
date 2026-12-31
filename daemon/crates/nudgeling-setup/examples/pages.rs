@@ -59,6 +59,7 @@ fn main() -> anyhow::Result<()> {
                 is_running: || false,
                 // As on a fresh Windows.
                 has_libraries: || false,
+                is_from_store: false,
             });
             assistant.open(page);
             let mut harness = Harness::builder()
