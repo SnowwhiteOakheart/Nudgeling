@@ -17,10 +17,8 @@ const ELBOW: Vec3 = Vec3::new(0.7, -0.6, -0.8);
 const KNEE: Vec3 = Vec3::new(0.25, 0.1, 1.0);
 /// An arm is pulled out, or a leg is up, from and to this share of its length.
 const PULLED: (f32, f32) = (0.8, 1.25);
-/// How far a foot can be lifted (share of the shin) and pulled aside (share of
-/// the leg).
-const FOOT_HIGHEST: f32 = 0.9;
-const FOOT_OUT: f32 = 0.25;
+/// How far a foot can be lifted (share of the leg).
+const FOOT_HIGHEST: f32 = 0.62;
 /// How close a hand may come to the middle of the body, and how far it stays
 /// in front of it there (body heights).
 const BODY: (f32, f32) = (0.1, 0.17);
@@ -173,20 +171,14 @@ impl Pull {
         let out = side(is_left);
         let (rest, turn) = (skeleton.at(foot), skeleton.turn(foot));
         let (stood, flat) = (skeleton.at(stands), skeleton.turn(stands));
-        let shin = skeleton.at(knee).distance(rest);
-        let leg = skeleton.at(hip).distance(skeleton.at(knee)) + shin;
+        let leg = skeleton.at(hip).distance(skeleton.at(knee)) + skeleton.at(knee).distance(rest);
         let mut to = rest.lerp(at, self.weight);
-        let lift = (to.y - rest.y).clamp(0.0, shin * FOOT_HIGHEST);
-        to.y = rest.y + lift;
-        let up = smoothstep(0.0, 0.3, lift / leg);
-        // Neither through the leg it stands on nor far out to the side.
-        let beside = ((to.x - stood.x) * out).max(0.04 * height);
-        to.x = stood.x + beside.min((rest.x - stood.x) * out + FOOT_OUT * leg) * out;
+        to.y = to.y.clamp(rest.y, rest.y + leg * FOOT_HIGHEST);
+        let up = smoothstep(0.0, 0.3, (to.y - rest.y) / leg);
         let aside = smoothstep(0.0, 0.5, (to.x - rest.x) * out / leg);
-        // The heel goes up behind it and the knee stays down, and with it
-        // whatever skirt it wears.
-        let folds = (1.0 - lift / shin).acos();
-        to.z = rest.z - shin * folds.sin();
+        // Not through the leg it stands on.
+        to.x = stood.x + ((to.x - stood.x) * out).max(0.04 * height) * out;
+        to.z = to.z.max(rest.z + 0.07 * height * up);
         let raised = up.max(aside);
 
         let over = stood.x - skeleton.at(hips).x;
@@ -197,10 +189,10 @@ impl Pull {
         skeleton.set_turn(stands, flat);
         let pole = KNEE * Vec3::new(out, 1.0, 1.0);
         solve_limb(skeleton, bones, to, 1.0, pole);
-        // The foot goes along with the shin.
-        skeleton.set_turn(foot, Quat::from_rotation_x(0.9 * folds) * turn);
+        // The toes hang.
+        skeleton.set_turn(foot, Quat::from_rotation_x(0.5 * up) * turn);
         skeleton.rotate_bone(B::Spine, Vec3::Z, 0.1 * raised * out);
-        skeleton.rotate_bone(B::Spine, Vec3::X, 0.07 * up);
+        skeleton.rotate_bone(B::Spine, Vec3::X, -0.05 * up);
     }
 }
 

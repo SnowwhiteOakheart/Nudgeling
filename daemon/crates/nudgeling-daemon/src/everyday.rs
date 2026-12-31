@@ -206,6 +206,16 @@ impl Everyday {
         }
     }
 
+    /// The appointments of today that have begun, as it says them.
+    #[must_use]
+    pub fn day_back(&self, now: &ZonedDateTime) -> Vec<String> {
+        let language = self.language();
+        let list = self.lock();
+        list.earlier(now)
+            .map(|a| a.summary(now, language))
+            .collect()
+    }
+
     /// The appointment that begins soon and its reminder, once.
     pub fn take_reminder(&self, now: &ZonedDateTime) -> Option<(u32, String)> {
         let now_ms = now.timestamp().as_millisecond();

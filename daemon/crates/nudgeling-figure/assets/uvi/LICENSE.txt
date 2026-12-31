@@ -1,0 +1,7 @@
+Uvi - "Wrist Glance", an idle animation
+Source: https://github.com/uviapp/uvi (resources/animations/idle/Uvi-WristGlance-v3.vrma)
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Changed for Nudgeling: only the left arm and hand, only the 4.6 seconds of the
+glance, 30 keys a second.

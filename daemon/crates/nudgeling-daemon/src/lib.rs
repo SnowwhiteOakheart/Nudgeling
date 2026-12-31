@@ -43,6 +43,7 @@ pub mod closet;
 pub mod confirm;
 pub mod console;
 pub mod conversation;
+mod cooking;
 pub mod crash;
 pub mod dance_pack;
 mod datebook;

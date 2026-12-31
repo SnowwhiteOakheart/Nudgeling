@@ -99,6 +99,18 @@ impl Journal {
         notes.guests.push(guest);
     }
 
+    /// How often `what` happened on `day`, until that is in the diary.
+    pub(super) fn count(&self, what: First, day: Date) -> u32 {
+        let notes = self.notes.as_ref().filter(|notes| notes.day == day);
+        notes.map_or(0, |notes| notes.counts.get(&what).copied().unwrap_or(0))
+    }
+
+    /// The page about `day`, if it is written.
+    pub(super) fn page(&self, day: Date) -> Option<&str> {
+        let page = self.pages.iter().find(|page| page.day == day)?;
+        Some(&page.text)
+    }
+
     /// What happened on `day`.
     pub(super) fn of_day(&self, day: Date) -> impl Iterator<Item = First> {
         self.past.get(&day).into_iter().flatten().copied()
@@ -174,6 +186,13 @@ impl Journal {
             all.sort_by_key(|what| std::cmp::Reverse(rarity(*what)));
             all.into_iter().map(|what| (*day, what))
         })
+    }
+
+    /// What happened on `day`, what is worth most first.
+    pub(super) fn of_day_by_worth(&self, day: Date) -> impl Iterator<Item = First> {
+        let mut all: Vec<First> = self.of_day(day).collect();
+        all.sort_by_key(|what| std::cmp::Reverse(rarity(*what)));
+        all.into_iter()
     }
 
     /// Its pages, newest first.

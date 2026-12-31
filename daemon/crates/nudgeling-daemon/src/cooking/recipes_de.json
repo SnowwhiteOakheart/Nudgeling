@@ -1,0 +1,110 @@
+[
+  {
+    "title": "Pfannkuchen", "names": ["pfannkuchen", "eierkuchen", "pfannenkuchen", "crêpes", "pancakes"], "serves": 2,
+    "needs": [[200, "Gramm Mehl"], [400, "Milliliter Milch"], [2, "Ei/Eier"], [1, "Prise Salz/Prisen Salz"], [2, "Esslöffel Öl zum Braten"]],
+    "steps": [
+      {"text": "Verrühre Mehl und Salz mit der Hälfte der Milch, bis nichts mehr klumpt. Rühr dann die Eier und den Rest der Milch unter."},
+      {"text": "Lass den Teig stehen, damit das Mehl quillt.", "minutes": 15, "rings": "Der Teig hat genug geruht!"},
+      {"text": "Mach etwas Öl in der Pfanne heiß, mittlere Hitze reicht. Gib eine Kelle Teig hinein und schwenk die Pfanne, bis der Boden bedeckt ist."},
+      {"text": "Wende den Pfannkuchen, sobald die Oberseite fest und der Rand goldbraun ist. Die zweite Seite braucht nur etwa eine Minute."},
+      {"text": "Back so den restlichen Teig aus, jedes Mal mit einem Tropfen Öl. Dazu passen Marmelade, Zimt und Zucker oder Käse."}
+    ]
+  },
+  {
+    "title": "Rührei", "names": ["rührei", "rühreier"], "serves": 2,
+    "needs": [[4, "Ei/Eier"], [4, "Esslöffel Milch"], [1, "Esslöffel Butter"], [0, "Salz und Pfeffer"]],
+    "steps": [
+      {"text": "Verquirl die Eier mit Milch, Salz und Pfeffer."},
+      {"text": "Lass die Butter bei kleiner bis mittlerer Hitze in der Pfanne schmelzen. Braun werden soll sie nicht."},
+      {"text": "Gib die Eier hinein, warte kurz und schieb die Masse dann langsam vom Rand in die Mitte. Nicht wild rühren!"},
+      {"text": "Nimm die Pfanne vom Herd, sobald das Ei gestockt ist und noch leicht glänzt."}
+    ]
+  },
+  {
+    "title": "Gekochte Eier", "names": ["gekochte eier", "gekochtes ei", "frühstücksei", "frühstückseier", "weiche eier", "weichgekochte eier", "eier kochen", "ei kochen", "eier", "ei"], "serves": 2,
+    "needs": [[2, "Ei/Eier"]],
+    "steps": [
+      {"text": "Bring in einem Topf so viel Wasser zum Kochen, dass die Eier ganz bedeckt sind."},
+      {"text": "Leg die Eier mit einem Löffel vorsichtig ins kochende Wasser. Nach sechs Minuten sind sie weich, nach zehn hart. Für harte Eier sag einfach: Timer zehn Minuten.", "minutes": 6, "rings": "Die Eier sind jetzt weich gekocht!"},
+      {"text": "Schreck die Eier unter kaltem Wasser ab, dann garen sie nicht nach."}
+    ]
+  },
+  {
+    "title": "Spaghetti mit Tomatensoße", "names": ["spaghetti mit tomatensoße", "nudeln mit tomatensoße", "spaghetti", "tomatensoße", "tomatensauce", "nudeln", "pasta"], "serves": 2,
+    "needs": [[250, "Gramm Spaghetti"], [1, "Dose gehackte Tomaten/Dosen gehackte Tomaten"], [1, "Zwiebel/Zwiebeln"], [1, "Knoblauchzehe/Knoblauchzehen"], [2, "Esslöffel Olivenöl"], [0, "Salz, Pfeffer, etwas Zucker und Basilikum"]],
+    "steps": [
+      {"text": "Schneid Zwiebel und Knoblauch in feine Würfel."},
+      {"text": "Dünste beides im Olivenöl bei mittlerer Hitze an, bis die Zwiebel glasig ist."},
+      {"text": "Gib die Tomaten dazu, würz mit Salz, Pfeffer und einer Prise Zucker und lass die Soße leise köcheln.", "minutes": 15, "rings": "Die Soße hat genug geköchelt!"},
+      {"text": "Bring inzwischen einen großen Topf Wasser zum Kochen, salz es kräftig und gib die Spaghetti hinein. Schau zur Sicherheit auf die Packung, meist sind es neun Minuten.", "minutes": 9, "rings": "Die Nudeln müssten jetzt al dente sein. Probier eine!"},
+      {"text": "Gieß die Nudeln ab und heb eine halbe Tasse vom Kochwasser auf. Misch alles mit der Soße, und wenn es zu dick ist, kommt ein Schluck Kochwasser dazu."},
+      {"text": "Verteil alles auf die Teller und streu Basilikum darüber, wenn du welches hast."}
+    ]
+  },
+  {
+    "title": "Reis", "names": ["reis", "basmatireis"], "serves": 2,
+    "needs": [[150, "Gramm Reis"], [300, "Milliliter Wasser"], [1, "Prise Salz/Prisen Salz"]],
+    "steps": [
+      {"text": "Wasch den Reis in einem Sieb, bis das Wasser fast klar bleibt."},
+      {"text": "Gib Reis, Wasser und Salz in einen Topf und bring alles einmal zum Kochen."},
+      {"text": "Deckel drauf und die Hitze ganz klein stellen. Nicht umrühren und nicht hineinschauen!", "minutes": 12, "rings": "Der Reis ist gar. Nimm ihn vom Herd!"},
+      {"text": "Lass den Reis ohne Hitze mit Deckel nachziehen.", "minutes": 5, "rings": "Der Reis hat genug gezogen!"},
+      {"text": "Lockere den Reis mit einer Gabel auf."}
+    ]
+  },
+  {
+    "title": "Kartoffelsuppe", "names": ["kartoffelsuppe"], "serves": 4,
+    "needs": [[800, "Gramm Kartoffeln"], [2, "Karotte/Karotten"], [1, "Stange Lauch/Stangen Lauch"], [1, "Zwiebel/Zwiebeln"], [1000, "Milliliter Gemüsebrühe"], [100, "Milliliter Sahne"], [1, "Esslöffel Butter"], [0, "Salz, Pfeffer und Muskat"]],
+    "steps": [
+      {"text": "Schäl Kartoffeln, Karotten und Zwiebel und schneid sie in kleine Würfel. Wasch den Lauch gründlich und schneid ihn in Ringe."},
+      {"text": "Dünste Zwiebel und Lauch in der Butter an, bis sie weich sind."},
+      {"text": "Gib Kartoffeln, Karotten und Brühe dazu und bring alles zum Kochen. Dann mit Deckel leise köcheln lassen.", "minutes": 20, "rings": "Die Kartoffeln müssten jetzt weich sein. Stich mal hinein!"},
+      {"text": "Nimm den Topf vom Herd und pürier die Suppe, ganz oder nur zur Hälfte, wenn du Stücke magst."},
+      {"text": "Rühr die Sahne unter und schmeck mit Salz, Pfeffer und Muskat ab."}
+    ]
+  },
+  {
+    "title": "Gemüsecurry", "names": ["gemüsecurry", "curry"], "serves": 4,
+    "needs": [[400, "Milliliter Kokosmilch"], [2, "Esslöffel Currypaste"], [1, "Paprika"], [2, "Karotte/Karotten"], [1, "Brokkoli"], [1, "Zwiebel/Zwiebeln"], [1, "Esslöffel Öl"], [0, "Salz und etwas Limettensaft"]],
+    "steps": [
+      {"text": "Schneid die Zwiebel in Streifen, die Karotten in dünne Scheiben, die Paprika in Stücke und den Brokkoli in kleine Röschen."},
+      {"text": "Brat die Zwiebel im heißen Öl an, gib dann die Currypaste dazu und rühr eine Minute, bis es duftet."},
+      {"text": "Gieß die Kokosmilch an, gib die Karotten hinein und lass alles köcheln.", "minutes": 5, "rings": "Jetzt kommt das restliche Gemüse in den Topf!"},
+      {"text": "Gib Paprika und Brokkoli dazu und lass alles weiter leise köcheln.", "minutes": 7, "rings": "Das Curry ist fertig geköchelt!"},
+      {"text": "Schmeck mit Salz und Limettensaft ab. Reis passt gut dazu."}
+    ]
+  },
+  {
+    "title": "Ofengemüse", "names": ["ofengemüse", "backofengemüse"], "serves": 2,
+    "needs": [[400, "Gramm Kartoffeln"], [2, "Karotte/Karotten"], [1, "Paprika"], [1, "Zucchini"], [3, "Esslöffel Olivenöl"], [0, "Salz, Pfeffer und Rosmarin"]],
+    "steps": [
+      {"text": "Heiz den Backofen auf 200 Grad Ober- und Unterhitze vor."},
+      {"text": "Schneid die Kartoffeln in Spalten und das übrige Gemüse in etwas größere Stücke, denn es ist schneller gar."},
+      {"text": "Misch alles in einer Schüssel mit Olivenöl, Salz, Pfeffer und Rosmarin und verteil es auf einem Blech mit Backpapier."},
+      {"text": "Schieb das Blech in den Ofen. Nach der Hälfte der Zeit einmal wenden.", "minutes": 35, "rings": "Das Ofengemüse müsste fertig sein. Vorsicht, heiß!"},
+      {"text": "Schau, ob die Kartoffeln weich sind, und richte alles an. Ein Klecks Kräuterquark passt gut dazu."}
+    ]
+  },
+  {
+    "title": "Milchreis", "names": ["milchreis"], "serves": 2,
+    "needs": [[125, "Gramm Milchreis"], [500, "Milliliter Milch"], [1, "Esslöffel Zucker"], [1, "Prise Salz/Prisen Salz"], [0, "Zimt und Zucker"]],
+    "steps": [
+      {"text": "Bring die Milch mit Zucker und Salz langsam zum Kochen. Bleib dabei, Milch kocht schnell über!"},
+      {"text": "Rühr den Reis ein und stell die Hitze ganz klein. Deckel drauf, und alle paar Minuten umrühren.", "minutes": 30, "rings": "Der Milchreis müsste jetzt weich sein. Probier mal!"},
+      {"text": "Lass ihn kurz ohne Hitze stehen, dann wird er cremig. Streu Zimt und Zucker darüber."}
+    ]
+  },
+  {
+    "title": "Bananenbrot", "names": ["bananenbrot"], "serves": 8,
+    "needs": [[3, "reife Banane/reife Bananen"], [250, "Gramm Mehl"], [100, "Gramm Zucker"], [100, "Gramm weiche Butter"], [2, "Ei/Eier"], [2, "Teelöffel Backpulver"], [1, "Prise Salz/Prisen Salz"]],
+    "steps": [
+      {"text": "Heiz den Backofen auf 180 Grad Ober- und Unterhitze vor und fette eine Kastenform ein."},
+      {"text": "Zerdrück die Bananen mit einer Gabel zu Mus."},
+      {"text": "Rühr Butter und Zucker cremig, dann die Eier und das Bananenmus unter."},
+      {"text": "Misch Mehl, Backpulver und Salz und rühr alles nur kurz unter, bis kein Mehl mehr zu sehen ist."},
+      {"text": "Füll den Teig in die Form und schieb sie in den Ofen.", "minutes": 50, "rings": "Das Bananenbrot müsste durch sein. Mach die Stäbchenprobe!"},
+      {"text": "Stich mit einem Holzstäbchen hinein: Bleibt kein Teig hängen, ist es fertig. Sonst noch fünf Minuten backen."},
+      {"text": "Lass das Brot erst in der Form abkühlen, dann lässt es sich gut herauslösen."}
+    ]
+  }
+]

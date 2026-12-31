@@ -88,6 +88,10 @@ you talked about only gets in if it may remember conversations.
 * chasing a firefly that you lead around with the mouse pointer, and clicking to the beat of the music that is playing
 * timer ("Timer 30 seconds", "Timer 10 minutes"), pomodoro (with a goal, if you like) and a list of tasks ("Add buy milk to my list", "Buy milk is done")
 * reminders that come back ("Remind me every two hours to drink", "Remind me every Monday at 8 to take out the bins")
+* cooking together, in German and English: "Let's make pancakes for four people", "What should I cook today?". Say "next", "back", "again",
+  "ingredients" or "how much milk?", "timer" when something is on the stove, and "put the ingredients on my list" to go shopping.
+  It knows ten recipes; with a language model you can ask for any other dish. "Stop cooking" ends it.
+* your day: "What's on today?" tells you the weather, appointments, alarms and tasks, "How was our day?" looks back at it
 * appointments ("I have a meeting tomorrow at 14:00 for an hour"). During a meeting your companion is silent and stands behind your windows;
   reminders only show up as a silent bubble. "The meeting is over" ends that early.
 * reading, tea, fishing, working along, dancing, watching television on the sofa ("Watch TV")

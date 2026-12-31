@@ -617,6 +617,14 @@ impl Gesture {
         }
     }
 
+    /// How far it looks at its left wrist.
+    pub(crate) fn watches_wrist(self, t: f32) -> f32 {
+        match self {
+            Self::CheckTime => smoothstep(0.8, 1.5, t) * (1.0 - smoothstep(3.1, 3.8, t)),
+            _ => 0.0,
+        }
+    }
+
     /// How far it looks at what catches its eye, instead of where the head goes.
     pub(crate) fn gaze(self, t: f32) -> f32 {
         let away = match self {

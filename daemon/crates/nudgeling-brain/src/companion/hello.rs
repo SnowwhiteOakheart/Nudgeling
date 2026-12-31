@@ -208,6 +208,24 @@ impl Companion {
         }
     }
 
+    /// What they did today, at most `most` sentences.
+    pub(super) fn did_today(&mut self, now: Now, most: usize) -> Vec<String> {
+        let mut topics: Vec<Topic> = Vec::new();
+        let journal = &self.state.journal;
+        for topic in journal.of_day_by_worth(now.day).filter_map(memory_of) {
+            // Tasks and pomodoros are counted instead.
+            if !matches!(topic, Topic::PastTask | Topic::PastWorked) && !topics.contains(&topic) {
+                topics.push(topic);
+            }
+        }
+        topics.truncate(most);
+        let when = &lines::of(self.language).when_today;
+        topics
+            .into_iter()
+            .map(|topic| fill(&self.words(topic), &[("{when}", when)]))
+            .collect()
+    }
+
     /// A word about the weather or the season.
     fn outside(&mut self, now: Now, weather: Option<Topic>) -> Option<String> {
         let season = season(now.day.month());

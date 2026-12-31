@@ -34,6 +34,7 @@ use crate::body::{self, Ability, Answer, Body};
 use crate::card_table::Cards;
 use crate::charades::{self, Heard as CharadesHeard};
 use crate::closet::Closet;
+use crate::cooking::Kitchen;
 use crate::datebook;
 use crate::dice::Throw;
 use crate::errands::{self, Errands, Outcome};
@@ -68,7 +69,7 @@ const ASKED_WITHIN: Duration = Duration::from_secs(90);
 const OFFERS: &[&str] = &[
     "time", "date", "weather", "song", "needs", "can_do", "joke", "story", "sing", "encourage", "pomodoro_on",
     "pomodoro_off", "coin", "dice", "guess", "number", "rps", "ball", "games_are", "play_hide_and_seek",
-    "play_tic_tac_toe", "play_four_in_a_row", "tasks_are", "appointments_are", "stay_here", "stay_free",
+    "play_tic_tac_toe", "play_four_in_a_row", "tasks_are", "appointments_are", "day_ahead", "day_back", "stay_here", "stay_free",
     "next_screen", "work_along", "about_user", "wave", "dance", "jump", "clap", "turn_around", "stretch",
     "heart", "cheer", "sit_down", "get_down", "come_here", "jump_to_next_window", "read_a_book", "drink_tea",
     "go_fishing", "sleep",
@@ -184,6 +185,7 @@ pub struct Reflexes {
     /// What came of an errand, since [`Self::listen`].
     errand: Arc<Mutex<Option<String>>>,
     parlour: Arc<Mutex<Parlour>>,
+    kitchen: Kitchen,
     question: Arc<Mutex<Option<Question>>>,
     gist: Arc<Mutex<Option<Gist>>>,
 }
@@ -220,6 +222,7 @@ impl Reflexes {
             errands: Errands::default(),
             errand: Arc::default(),
             parlour: Arc::new(Mutex::new(Parlour::new(seed()))),
+            kitchen: Kitchen::default(),
             question: Arc::default(),
             gist: Arc::default(),
         }
@@ -379,6 +382,11 @@ impl Reflexes {
             .or_else(|| body.pastimes.note(prompts))
     }
 
+    /// The recipe that is being cooked, for the model.
+    pub(crate) fn cooking_note(&self, prompts: PromptLanguage) -> Option<String> {
+        self.kitchen.note(prompts, Instant::now())
+    }
+
     /// The game of cards that is going on, for the model.
     pub(crate) fn card_note(&self) -> Option<String> {
         let cards = self.games().cards.clone();
@@ -453,6 +461,10 @@ impl Reflexes {
         if let Some(gist) = gist {
             meaning = self.resembles(&gist, text).await;
         }
+        if let Some(day) = self.day(meaning, text).await {
+            *guard(&self.errand) = Some(day);
+            return;
+        }
         if order == Some(Order::Weather) || meaning == Some("weather") {
             let report = self.weather.report().await;
             let tomorrow = is_about_tomorrow(text);
@@ -474,11 +486,63 @@ impl Reflexes {
         *self.song() = song.as_ref().and_then(songs::name);
     }
 
+    /// What today brings or how it was, if that is what `meaning` stands for.
+    async fn day(&self, meaning: Option<&str>, text: &str) -> Option<String> {
+        let meaning = meaning.filter(|m| matches!(*m, "day_ahead" | "day_back"))?;
+        let line = self.answer_to(meaning, text, &ZonedDateTime::now())?;
+        let is_today = meaning == "day_ahead" && !is_about_tomorrow(text);
+        if !is_today || !self.weather.has_place() || !self.everyday.discretion().may_tell_private()
+        {
+            return Some(line);
+        }
+        Some(match self.weather.report().await {
+            Ok(report) => format!("{} {line}", self.about_weather(Ok(report), false)),
+            Err(err) => {
+                tracing::warn!("no weather for the day: {err}");
+                line
+            }
+        })
+    }
+
+    /// What the user has to hear about the day if `text` asks for that, for a
+    /// language model.
+    pub async fn tells_day(&self, text: &str) -> Option<Handled> {
+        if hear(text).is_some_and(|order| order.is_about_clocks()) {
+            return None;
+        }
+        let line = self.day(self.meaning(text), text).await?;
+        let label = self.language().of_prompts().pick(
+            "Das weißt du dazu. Sag es dem Nutzer vollständig in deinen Worten",
+            "This is what you know. Tell the user all of it in your words",
+        );
+        Some(Handled {
+            for_model: ForModel::Note(format!("[{label}: {line}]")),
+            line,
+        })
+    }
+
+    /// It looks at its wrist if `text` asks for the time.
+    pub fn checks_time(&self, text: &str) {
+        let asks = hear(text) == Some(Order::Time) || self.meaning(text) == Some("time");
+        if asks {
+            self.looks_at_wrist();
+        }
+    }
+
+    fn looks_at_wrist(&self) {
+        if let Some(body) = &self.body {
+            body.feels(Gesture::CheckTime);
+        }
+    }
+
     /// Whether [`Self::obey`] can answer without looking anything up.
     fn is_settled(&self, text: &str) -> bool {
         let now = ZonedDateTime::now();
         datebook::hear(text, &now).is_some()
             || parlour::is_wanted(text)
+            || self
+                .spoken()
+                .is_some_and(|language| Kitchen::is_missing(text, language))
             || self
                 .spoken()
                 .is_some_and(|language| reckon::answer(text, language, now.date()).is_some())
@@ -700,6 +764,56 @@ impl Reflexes {
         }
     }
 
+    /// Where the two cook, for the tools of the model.
+    pub(crate) const fn kitchen(&self) -> &Kitchen {
+        &self.kitchen
+    }
+
+    /// Goes on with the recipe, or begins one.
+    fn cooks(&self, text: &str) -> Option<Handled> {
+        let language = self.spoken()?;
+        let (now, order) = (Instant::now(), hear(text));
+        // "Timer!" is the one of the recipe, "Timer zehn Minuten" is not.
+        let is_its_timer = order == Some(Order::UnclearAlarm) && self.kitchen.waits_for_timer(now);
+        if !is_its_timer && order.as_ref().is_some_and(Order::is_about_clocks) {
+            return None;
+        }
+        let turn = self.kitchen.goes_on(text, now).or_else(|| {
+            let is_else =
+                hear_task(text).is_some() || datebook::hear(text, &ZonedDateTime::now()).is_some();
+            let begun = (!is_else).then(|| self.kitchen.begins(text, language, now));
+            begun.flatten()
+        })?;
+        let mut line = turn.line;
+        if let Some((minutes, rings)) = turn.timer {
+            let (wish, now) = (AlarmWish::in_minutes(minutes), ZonedDateTime::now());
+            let mut companion = life::lock(&self.companion);
+            if let Err(err) = companion.add_alarm(wish, &rings, &now) {
+                tracing::info!(%err, "no timer for the recipe");
+                line = companion.words(Topic::AlarmFailed);
+            }
+        }
+        for task in turn.shopping {
+            let mut companion = life::lock(&self.companion);
+            companion.add_task(&task);
+        }
+        if turn.is_done
+            && let Some(body) = &self.body
+        {
+            body.feels(Gesture::Cheer);
+        }
+        let label = language.pick(
+            "Ihr kocht zusammen, das Programm führt durch das Rezept und stellt die Timer selbst. Sag \
+             dem Nutzer jetzt genau das, vollständig und ohne weitere Schritte",
+            "You are cooking together; the program goes through the recipe and sets the timers \
+             itself. Tell the user exactly this now, all of it and no further steps",
+        );
+        Some(Handled {
+            for_model: ForModel::Note(format!("[{label}: {line}]")),
+            line,
+        })
+    }
+
     fn invites_to_hands(&self) -> String {
         self.games().hands.invite();
         if let Some(body) = &self.body {
@@ -712,6 +826,9 @@ impl Reflexes {
     /// Plays along or moves if `text` asks for it.
     pub fn play_or_move(&self, text: &str) -> Option<Handled> {
         if let Some(handled) = self.answers_door(text) {
+            return Some(handled);
+        }
+        if let Some(handled) = self.cooks(text) {
             return Some(handled);
         }
         if let Some(handled) = self.changes_cards(text) {
@@ -1263,6 +1380,11 @@ impl Reflexes {
         if let Some(wish) = datebook::hear(text, &now) {
             return Some(self.appointment(wish, &now));
         }
+        if let Some(line) =
+            spoken.and_then(|language| self.kitchen.knows_not(text, language, Instant::now()))
+        {
+            return Some(line);
+        }
         let game =
             spoken.and_then(|language| guard(&self.parlour).begin(text, language, Instant::now()));
         if let Some(turn) = game {
@@ -1323,7 +1445,10 @@ impl Reflexes {
     fn answer_to(&self, meaning: &str, text: &str, now: &ZonedDateTime) -> Option<String> {
         // Others hear it as well.
         if !self.everyday.discretion().may_tell_private()
-            && matches!(meaning, "tasks_are" | "know_name" | "about_user")
+            && matches!(
+                meaning,
+                "tasks_are" | "know_name" | "about_user" | "day_ahead" | "day_back"
+            )
         {
             return Some(self.words(Topic::NotInPublic));
         }
@@ -1356,6 +1481,18 @@ impl Reflexes {
             }
             "ball" => return Some(self.asked(body::ability("play_ball")?)?.line),
             "appointments_are" => return Some(self.everyday.says_appointments(now)),
+            "day_ahead" if is_about_tomorrow(text) => {
+                return Some(self.everyday.says_appointments(now));
+            }
+            "day_ahead" => {
+                let mut day = self.everyday.day_ahead(now);
+                day.yesterday = None;
+                return Some(life::lock(&self.companion).says_day_ahead(&day, now));
+            }
+            "day_back" => {
+                let over = self.everyday.day_back(now);
+                return Some(life::lock(&self.companion).says_day_back(&over, moment));
+            }
             "tasks_are" => return Some(life::lock(&self.companion).says_tasks()),
             "know_name" => return Some(life::lock(&self.companion).says_name()),
             "about_user" => return Some(life::lock(&self.companion).says_profile()),
@@ -1392,6 +1529,7 @@ impl Reflexes {
             }
             Order::Pomodoro(on) => self.pomodoro(on),
             Order::Time => {
+                self.looks_at_wrist();
                 let time = format!("{:02}:{:02}", now.hour(), now.minute());
                 fill(&lines::of(self.language()).clock, &[("{time}", &time)])
             }
@@ -2706,6 +2844,56 @@ mod tests {
             let line = line.unwrap_or_default();
             assert!(!line.is_empty() && !line.contains('{'), "{meaning}: {line}");
         }
+    }
+
+    #[tokio::test]
+    async fn tells_what_the_day_brings_and_how_it_was() {
+        let it = reflexes();
+        it.answer("Setz Müll rausbringen auf die Liste");
+        let line = it.reply("Was steht heute an?").await.line;
+        assert!(line.contains("Müll") && !line.contains('{'), "{line}");
+        let line = it.reply("Gib mir einen Tagesrückblick").await.line;
+        assert!(line.contains("ruhig"), "{line}");
+        it.answer("Der Müll ist erledigt");
+        let now = Now::at(&ZonedDateTime::now());
+        life::lock(&it.companion).played(now);
+        let line = it.reply("Wie war unser Tag?").await.line;
+        assert!(
+            line.contains("Aufgaben: 1") && line.contains("Heute"),
+            "{line}"
+        );
+        let handled = it.tells_day("Wie war unser Tag?").await;
+        assert!(handled.is_some_and(|h| matches!(h.for_model, ForModel::Note(_))));
+        assert!(it.tells_day("Erzähl mir einen Witz").await.is_none());
+        assert!(it.tells_day("Welche Termine habe ich?").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn cooks_with_the_user_and_sets_the_timers() {
+        let it = reflexes();
+        let alarms = || life::lock(&it.companion).state().alarms.iter().count();
+        let line = it.reply("Rezept für Lasagne").await.line;
+        assert!(line.contains("kenne ich leider nicht"), "{line}");
+        let line = it.reply("Lass uns Pfannkuchen machen").await.line;
+        assert!(line.contains("Gramm Mehl"), "{line}");
+        it.reply("Setz die Zutaten auf die Liste").await;
+        assert!(
+            it.reply("Was muss ich noch machen?")
+                .await
+                .line
+                .contains("Mehl")
+        );
+        it.reply("weiter").await;
+        let line = it.reply("weiter").await.line;
+        assert!(line.contains("15 Minuten") && alarms() == 0, "{line}");
+        it.reply("Timer 3 Minuten").await;
+        assert_eq!(alarms(), 1, "one of the user's own");
+        it.reply("Timer!").await;
+        assert_eq!(alarms(), 2);
+        assert!(it.reply("Wie spät ist es?").await.line.contains("Uhr"));
+        let handled = it.play_or_move("Und weiter!").expect("the next step");
+        assert!(matches!(&handled.for_model, ForModel::Note(n) if n.contains("Schritt 3")));
+        assert!(it.cooking_note(PromptLanguage::De).is_some());
     }
 
     #[test]

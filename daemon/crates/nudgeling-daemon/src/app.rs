@@ -563,6 +563,7 @@ fn makes_tools(ctx: &Ctx, data_dir: &Path, reader: &Eyes, can_see: bool) -> Arc<
     .with_settings(ctx.settings.clone())
     .with_weather(ctx.weather.clone())
     .with_everyday(ctx.everyday.clone())
+    .with_kitchen(ctx.reflexes.kitchen().clone())
     .with_notepad(orders)
     .with_sheets(ctx.notepad.clone())
     .with_companion(Arc::clone(ctx.life.companion()))

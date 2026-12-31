@@ -90,6 +90,8 @@ struct Layer {
 pub(crate) struct Body {
     /// In the order of [`ROLES`].
     clips: Vec<Arc<Clip>>,
+    /// The left arm of somebody who looks at their wrist.
+    glance: Arc<Clip>,
     dances: Vec<(PathBuf, Arc<Clip>)>,
     /// The dance chosen for the next time; `None`: it dances by itself.
     dance: Option<usize>,
@@ -123,6 +125,7 @@ impl Body {
         ];
         Ok(Self {
             clips,
+            glance: full(include_bytes!("../assets/uvi/wrist_glance.vrma"))?,
             dances: Vec::new(),
             dance: None,
             layers: vec![Layer {
@@ -245,6 +248,11 @@ impl Body {
                 now.translation = before.translation.lerp(now.translation, layer.share);
             }
         }
+    }
+
+    /// The arm that shows the time, over whatever the body does.
+    pub(crate) fn glance(&self, skeleton: &mut Skeleton, time: f32, weight: f32) {
+        self.glance.write_over(skeleton, time, weight);
     }
 
     /// Height of the hips in the sitting clip.

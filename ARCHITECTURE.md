@@ -235,7 +235,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `leave` | only for a visitor: goes out through its door, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg (raising a leg and arms one right after the other, or arms while it stands on one leg, the stage does both at once), push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, touch_arm, touch_hands, touch_neck, touch_thighs, rub_bottom (the stage does it by itself after a fall on it), hands_on_hips, thumbs_up, victory |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg (raising a leg and arms one right after the other, or arms while it stands on one leg, the stage does both at once), push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, touch_arm, touch_hands, touch_neck, touch_thighs, rub_bottom (the stage does it by itself after a fall on it), hands_on_hips, thumbs_up, victory, check_time (looks at its left wrist) |
 | `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
 | `friend_board` | the board between two figures after every move, or `null`: goes to both stages, and the one whose figure moves draws it |
 | `friend_ball` | a throw between two figures, or `null`: goes to both stages, each with its own role; the one of the host draws the ball |
@@ -590,6 +590,8 @@ More of it stands in modules of its own, all in German and English and only for 
 - `showing.rs`, `watching.rs`: see "Inside windows" below.
 - `reckon.rs`: sums, percentages, units, days until a date and weekdays.
 - `parlour.rs`: quiz, riddles and stories in which the user decides; the texts lie in `parlour/`.
+- `cooking.rs`: goes through a recipe step by step (`Kitchen`), with timers as ordinary alarms; ten recipes lie in `cooking/`, the model hands over
+  others with the tool `cook_along`. While they cook, the recipe and the step stand in the context note.
 - One alarm can be cancelled by its time, its words or its place; if several fit, it asks which one.
 - If a sentence is only near a known one (`hearing::near`), it asks "Do you mean …?" and takes "yes", "the second" or the words themselves.
 - `gist.rs`: with an embedding model it also understands by meaning. All example phrases and some sentences about other things get their
@@ -760,7 +762,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Tool calls** (`voice_tools.rs`, all `safe` tier): `move_window` (target `focused` or a title
   part, left/right, small/medium/large, push/pull → `ActionRunner` in the background, so the buddy
   talks while walking over), `list_windows`, `show_control`, `watch_window`, `now_playing` (name of the song or video), `remember` (long-term memory), `set_alarm`, `list_alarms`,
-  `cancel_alarm`, `add_appointment`, `list_appointments`, `cancel_appointment`, `pomodoro`, `use_body`. llama-server streams
+  `cancel_alarm`, `add_appointment`, `list_appointments`, `cancel_appointment`, `pomodoro`, `cook_along`, `use_body`. llama-server streams
   OpenAI-style `delta.tool_calls`; `sse::StreamDecoder` assembles them, the conversation runs up to
   2 tool rounds per turn and speaks a short acknowledgement ("Okay, mach ich!") as soon as a call
   arrives. Tool calls and results stay in the history, trimmed by whole turns: with only the spoken
@@ -861,6 +863,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   about the diary and the talks of those days (`recollection::picks_up`, 10 s at most), otherwise a fixed line about what they did. It is
   looked up in the background; a start shortly after the last one gets a few words only. In the quiet hours there is just the bubble.
   With `morning_summary` the first greeting of a day also tells appointments and open tasks (`News::day`), so nobody is greeted twice.
+  Asked for it, `says_day_ahead` tells the same with the weather and today's alarms, and `says_day_back` how the day was: past
+  appointments, tasks and pomodoros done, what they did, or its diary page once that is written. A model gets the line as a note.
 * **Evening chat** (`routine.rs`, only with `evening_chat`): asks once in the evening how the day was; the answer is a fact for the diary page.
 * **Habits**: usual arrival time, favourite spot on the floor, favourite thing to do.
 * **Needs**: rest, curiosity, closeness, play, food grow over time and pick what it does by itself
@@ -880,8 +884,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   letters about who it is; these stand in the system prompt after the persona (`story_prompt`), where they cost nothing from turn to turn.
   `reset_character` takes both back.
 * **Pulled by the hand** (`controller/pull.rs` in the stage, `pulled.rs` in the figure crate): dragging a hand or foot of a figure that stands moves
-  only that. The upper body leans after an arm and the free arm goes out; with a foot up the hips go over the other leg and the heel goes
-  up behind, so a skirt stays down. Pulled aside beyond its reach it walks along (`step_along`), pulled up or tugged hard it is carried as usual.
+  only that. The upper body leans after an arm and the free arm goes out; with a foot up the hips go over the other leg and the knee comes
+  up, whatever the figure wears. Pulled aside beyond its reach it walks along (`step_along`), pulled up or tugged hard it is carried as usual.
 * **Bearing** (`grudge.rs`, `set_posture`): sulky, confident, proud, tender or shy, out of its mood and traits, a grudge or on request
   (`act_…` of `use_body`, ten minutes). The figure crate poses it (`mood.rs`), the stage adds gaze, pace and the face that stays below all
   others. A grudge ends with the second petting, a favourite snack, an apology or by itself after 3 to 12 minutes.

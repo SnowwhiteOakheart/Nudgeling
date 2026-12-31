@@ -29,7 +29,7 @@ commands:
            pirouette|backflip|frontflip|handstand|handstand_front|handstand_side|cartwheel|
            touch_nose|finger_to_lips|touch_cheeks|touch_ears|cover_eyes|touch_head|
            touch_belly|touch_shoulders|touch_knees|touch_arm|touch_hands|touch_neck|
-           touch_thighs|rub_bottom|hands_on_hips|thumbs_up|victory>
+           touch_thighs|rub_bottom|hands_on_hips|thumbs_up|victory|check_time>
   sit [title...]                            sit down on a window
   ladder                                    climb onto a window with a ladder
   rest <belly|ground|floor|beside>          lie on a window or the floor, or sit or stand against its side

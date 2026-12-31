@@ -288,6 +288,7 @@ pub(crate) const fn leaves_the_legs(gesture: Gesture) -> bool {
             | G::TouchArm
             | G::TouchHands
             | G::TouchNeck
+            | G::CheckTime
     )
 }
 

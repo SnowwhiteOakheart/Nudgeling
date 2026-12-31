@@ -46,6 +46,8 @@ play_tic_tac_toe|let's play tic tac toe|start tic tac toe
 play_four_in_a_row|let's play four in a row|start connect four
 tasks_are|what's on my list|what do i still have to do|show me my tasks|which tasks are left|read me the list|what is left on my list|what is still to do
 appointments_are|which appointments do i have|what is in my calendar|do i have an appointment tomorrow|show me my appointments|what appointments are coming up
+day_ahead|what's on today|what is planned for today|what does my day look like|give me an overview of the day|day overview|what do i have today
+day_back|how was our day|what did we do today|look back on the day|give me a review of the day|sum up the day|what did i get done today
 meeting_over|the meeting is over|the meeting has ended|my meeting is finished|you may talk again|end meeting mode
 stay_here|stay on this monitor|stay on this screen|do not change the monitor any more|do not go to the other monitor|only move on this screen|move only on the current screen|stay on the current screen
 stay_free|you may go to other monitors again|you may change monitors again|you do not have to stay on this monitor any more|you may go everywhere again|you may move everywhere again|you can move on all screens again|you may use all screens again

@@ -469,6 +469,15 @@ impl Clip {
         out
     }
 
+    /// Turns the bones it knows from the pose they are in to that at `time`.
+    pub(crate) fn write_over(&self, skeleton: &mut Skeleton, time: f32, weight: f32) {
+        for (node, keys) in &self.turns {
+            let (a, b, share) = keys.around(time);
+            let turn = &mut skeleton.locals[*node].rotation;
+            *turn = turn.slerp(a.slerp(b, share), weight);
+        }
+    }
+
     /// Writes the pose at `time` over the rest pose in `skeleton.locals`.
     pub(crate) fn write(&self, skeleton: &mut Skeleton, time: f32) {
         for (node, keys) in &self.turns {

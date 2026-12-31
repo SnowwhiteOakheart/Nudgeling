@@ -25,7 +25,7 @@ const LEG: f32 = 0.5;
 const LIFTS: f32 = 0.16;
 const TUG: f32 = 0.75;
 /// A foot as high as this lifts it too.
-const FOOT_LIFTS: f32 = 0.42;
+const FOOT_LIFTS: f32 = 0.6;
 /// Led by the hand it goes this much faster per body height that is missing,
 /// and at most so fast (body heights per second).
 const HURRIES: f32 = 5.0;

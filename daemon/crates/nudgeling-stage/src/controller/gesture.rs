@@ -181,6 +181,7 @@ pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::HandsOnHips => Gesture::HandsOnHips,
         P::ThumbsUp => Gesture::ThumbsUp,
         P::Victory => Gesture::Victory,
+        P::CheckTime => Gesture::CheckTime,
         // Choose once, before the controller starts the motion.
         P::Handstand if Rng::default().share() < 0.5 => Gesture::HandstandFront,
         P::Handstand | P::HandstandSide => Gesture::Handstand,

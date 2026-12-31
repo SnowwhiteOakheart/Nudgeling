@@ -24,6 +24,9 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - If your companion has several outfits, you can now change them in the wheel around it under “Clothes”.
 - Take your companion by the hand or by a foot and pull gently: it stays standing and gives way, balances on one leg or walks along with you. Pull harder or upwards, and you lift it as before.
 - If you do not like the character of your companion, shape it yourself under Settings → Figure → Character: with six sliders, from cheeky to shy, and with a text of your own about who it is and how it talks. The text needs a language model, the sliders always work.
+- Cook together: say “Let's make pancakes” or ask “What should I cook today?”. Your companion lists the ingredients, reckons them for as many people as you like, goes through the recipe step by step when you say “next”, and sets the timers. It knows ten recipes in German and English without a language model; with one it guides you through others, too.
+- Ask “What's on today?”, and your companion tells you the weather, your appointments, alarms and tasks. Ask “How was our day?”, and it looks back: what was in the calendar, what you got done and what you did together. Both also work without a language model and in all ten languages.
+- When you ask for the time, your companion looks at its wrist, as if it wore a watch there.
 
 ### Changed
 

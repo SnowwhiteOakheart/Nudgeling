@@ -1,0 +1,110 @@
+[
+  {
+    "title": "Pancakes", "names": ["pancakes", "pancake", "crepes", "crêpes"], "serves": 2,
+    "needs": [[200, "grams of flour"], [400, "milliliters of milk"], [2, "egg/eggs"], [1, "pinch of salt/pinches of salt"], [2, "tablespoons of oil for frying"]],
+    "steps": [
+      {"text": "Whisk the flour and salt with half of the milk until there are no lumps. Then stir in the eggs and the rest of the milk."},
+      {"text": "Let the batter rest so that the flour can swell.", "minutes": 15, "rings": "The batter has rested long enough!"},
+      {"text": "Heat a little oil in the pan, medium heat is enough. Pour in a ladle of batter and tilt the pan until the bottom is covered."},
+      {"text": "Flip the pancake when the top is set and the edge is golden. The second side only takes about a minute."},
+      {"text": "Fry the rest of the batter the same way, each time with a drop of oil. Jam, cinnamon sugar or cheese go well with it."}
+    ]
+  },
+  {
+    "title": "Scrambled eggs", "names": ["scrambled eggs", "scrambled egg"], "serves": 2,
+    "needs": [[4, "egg/eggs"], [4, "tablespoons of milk"], [1, "tablespoon of butter/tablespoons of butter"], [0, "salt and pepper"]],
+    "steps": [
+      {"text": "Whisk the eggs with milk, salt and pepper."},
+      {"text": "Melt the butter in the pan over low to medium heat. It should not turn brown."},
+      {"text": "Pour in the eggs, wait a moment, then slowly push them from the edge to the middle. No wild stirring!"},
+      {"text": "Take the pan off the heat when the eggs are set and still a little shiny."}
+    ]
+  },
+  {
+    "title": "Boiled eggs", "names": ["boiled eggs", "boiled egg", "soft boiled eggs", "hard boiled eggs", "eggs", "egg"], "serves": 2,
+    "needs": [[2, "egg/eggs"]],
+    "steps": [
+      {"text": "Bring enough water to the boil in a pot to cover the eggs completely."},
+      {"text": "Lower the eggs into the boiling water with a spoon. After six minutes they are soft, after ten they are hard. For hard ones just say: timer ten minutes.", "minutes": 6, "rings": "The eggs are soft-boiled now!"},
+      {"text": "Rinse the eggs under cold water so that they stop cooking."}
+    ]
+  },
+  {
+    "title": "Spaghetti with tomato sauce", "names": ["spaghetti with tomato sauce", "pasta with tomato sauce", "spaghetti", "tomato sauce", "pasta", "noodles"], "serves": 2,
+    "needs": [[250, "grams of spaghetti"], [1, "can of chopped tomatoes/cans of chopped tomatoes"], [1, "onion/onions"], [1, "clove of garlic/cloves of garlic"], [2, "tablespoons of olive oil"], [0, "salt, pepper, a little sugar and basil"]],
+    "steps": [
+      {"text": "Finely chop the onion and the garlic."},
+      {"text": "Soften both in the olive oil over medium heat until the onion is translucent."},
+      {"text": "Add the tomatoes, season with salt, pepper and a pinch of sugar and let the sauce simmer gently.", "minutes": 15, "rings": "The sauce has simmered long enough!"},
+      {"text": "Meanwhile bring a large pot of water to the boil, salt it well and add the spaghetti. Check the packet to be sure, it is mostly nine minutes.", "minutes": 9, "rings": "The pasta should be al dente now. Try a piece!"},
+      {"text": "Drain the pasta and keep half a cup of the water. Mix everything with the sauce, and add a splash of the water if it is too thick."},
+      {"text": "Serve it, with some basil on top if you have any."}
+    ]
+  },
+  {
+    "title": "Rice", "names": ["rice", "basmati rice"], "serves": 2,
+    "needs": [[150, "grams of rice"], [300, "milliliters of water"], [1, "pinch of salt/pinches of salt"]],
+    "steps": [
+      {"text": "Rinse the rice in a sieve until the water stays almost clear."},
+      {"text": "Put rice, water and salt in a pot and bring it to the boil once."},
+      {"text": "Put the lid on and turn the heat down very low. No stirring and no peeking!", "minutes": 12, "rings": "The rice is cooked. Take it off the heat!"},
+      {"text": "Leave the rice to rest off the heat with the lid on.", "minutes": 5, "rings": "The rice has rested long enough!"},
+      {"text": "Fluff the rice with a fork."}
+    ]
+  },
+  {
+    "title": "Potato soup", "names": ["potato soup"], "serves": 4,
+    "needs": [[800, "grams of potatoes"], [2, "carrot/carrots"], [1, "leek/leeks"], [1, "onion/onions"], [1000, "milliliters of vegetable stock"], [100, "milliliters of cream"], [1, "tablespoon of butter/tablespoons of butter"], [0, "salt, pepper and nutmeg"]],
+    "steps": [
+      {"text": "Peel the potatoes, carrots and onion and cut them into small cubes. Wash the leek well and slice it into rings."},
+      {"text": "Soften the onion and leek in the butter."},
+      {"text": "Add potatoes, carrots and stock and bring it to the boil. Then let it simmer gently with the lid on.", "minutes": 20, "rings": "The potatoes should be soft now. Try one with a fork!"},
+      {"text": "Take the pot off the heat and blend the soup, all of it or only half if you like it chunky."},
+      {"text": "Stir in the cream and season with salt, pepper and nutmeg."}
+    ]
+  },
+  {
+    "title": "Vegetable curry", "names": ["vegetable curry", "veggie curry", "curry"], "serves": 4,
+    "needs": [[400, "milliliters of coconut milk"], [2, "tablespoons of curry paste"], [1, "bell pepper/bell peppers"], [2, "carrot/carrots"], [1, "head of broccoli/heads of broccoli"], [1, "onion/onions"], [1, "tablespoon of oil/tablespoons of oil"], [0, "salt and a little lime juice"]],
+    "steps": [
+      {"text": "Slice the onion, cut the carrots into thin rounds, the bell pepper into pieces and the broccoli into small florets."},
+      {"text": "Fry the onion in the hot oil, then add the curry paste and stir for a minute until it smells good."},
+      {"text": "Pour in the coconut milk, add the carrots and let it simmer.", "minutes": 5, "rings": "Time for the other vegetables to go into the pot!"},
+      {"text": "Add the bell pepper and broccoli and keep it simmering gently.", "minutes": 7, "rings": "The curry is done simmering!"},
+      {"text": "Season with salt and lime juice. Rice goes well with it."}
+    ]
+  },
+  {
+    "title": "Roasted vegetables", "names": ["roasted vegetables", "roast vegetables", "oven vegetables"], "serves": 2,
+    "needs": [[400, "grams of potatoes"], [2, "carrot/carrots"], [1, "bell pepper/bell peppers"], [1, "zucchini"], [3, "tablespoons of olive oil"], [0, "salt, pepper and rosemary"]],
+    "steps": [
+      {"text": "Preheat the oven to 200 degrees Celsius, that is about 400 Fahrenheit."},
+      {"text": "Cut the potatoes into wedges and the other vegetables into somewhat bigger pieces, because they cook faster."},
+      {"text": "Toss everything in a bowl with olive oil, salt, pepper and rosemary and spread it on a tray lined with baking paper."},
+      {"text": "Put the tray in the oven. Turn everything once halfway through.", "minutes": 35, "rings": "The vegetables should be done. Careful, hot!"},
+      {"text": "Check that the potatoes are soft, then serve. A spoonful of herb yogurt goes well with it."}
+    ]
+  },
+  {
+    "title": "Rice pudding", "names": ["rice pudding"], "serves": 2,
+    "needs": [[125, "grams of pudding rice"], [500, "milliliters of milk"], [1, "tablespoon of sugar/tablespoons of sugar"], [1, "pinch of salt/pinches of salt"], [0, "cinnamon and sugar"]],
+    "steps": [
+      {"text": "Slowly bring the milk to the boil with the sugar and salt. Stay with it, milk boils over quickly!"},
+      {"text": "Stir in the rice and turn the heat down very low. Put the lid on, and stir every few minutes.", "minutes": 30, "rings": "The rice pudding should be soft now. Try some!"},
+      {"text": "Let it stand off the heat for a moment, that makes it creamy. Sprinkle cinnamon and sugar on top."}
+    ]
+  },
+  {
+    "title": "Banana bread", "names": ["banana bread"], "serves": 8,
+    "needs": [[3, "ripe banana/ripe bananas"], [250, "grams of flour"], [100, "grams of sugar"], [100, "grams of soft butter"], [2, "egg/eggs"], [2, "teaspoons of baking powder"], [1, "pinch of salt/pinches of salt"]],
+    "steps": [
+      {"text": "Preheat the oven to 180 degrees Celsius, that is about 350 Fahrenheit, and grease a loaf tin."},
+      {"text": "Mash the bananas with a fork."},
+      {"text": "Beat butter and sugar until creamy, then stir in the eggs and the mashed bananas."},
+      {"text": "Mix flour, baking powder and salt and stir them in only briefly, until no flour is left to see."},
+      {"text": "Pour the batter into the tin and put it in the oven.", "minutes": 50, "rings": "The banana bread should be done. Try it with a wooden stick!"},
+      {"text": "Poke it with a wooden stick: if no batter sticks to it, it is done. Otherwise bake it for another five minutes."},
+      {"text": "Let the bread cool in the tin first, then it comes out easily."}
+    ]
+  }
+]

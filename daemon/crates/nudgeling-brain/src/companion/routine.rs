@@ -2,6 +2,7 @@
 //! the first greeting, the chat in the evening, and what it keeps to itself
 //! while others watch.
 
+use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use nudgeling_protocol::{Expression, Gesture};
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,8 @@ const CHECK_AFTER_MS: i64 = 60_000;
 const DONE_WITHIN_MS: i64 = 5 * 60_000;
 /// It reads out so many tasks or appointments in the morning.
 const MOST_NAMED: usize = 3;
+/// So much of what they did it tells about a day.
+const MOST_DEEDS: usize = 2;
 /// So long it waits in the evening for an answer.
 const EVENING_MS: i64 = 5 * 60_000;
 /// Longest answer it keeps, in characters.
@@ -195,6 +198,62 @@ impl Companion {
             .into_iter()
             .reduce(|all, part| joined(&all, &part))
             .unwrap_or_default()
+    }
+
+    /// What today still brings, for a user who asks: `day` and what rings.
+    pub fn says_day_ahead(&mut self, day: &DayAhead, now: &ZonedDateTime) -> String {
+        let language = self.language;
+        let rings: Vec<String> = self
+            .state
+            .alarms
+            .iter()
+            .filter(|alarm| {
+                crate::dates::local(alarm.at_ms, now.time_zone())
+                    .is_some_and(|at| at.date() == now.date())
+            })
+            .take(MOST_NAMED)
+            .map(|alarm| {
+                let when = alarm.when(now, language);
+                if alarm.text.is_empty() {
+                    when
+                } else {
+                    format!("{when} ({})", alarm.text)
+                }
+            })
+            .collect();
+        let line = self.looks_ahead(day);
+        if rings.is_empty() {
+            return line;
+        }
+        let alarms = self.words(Topic::DayAlarms);
+        joined(&line, &fill(&alarms, &[("{list}", &rings.join(", "))]))
+    }
+
+    /// How the day was so far, for a user who asks. `appointments`: those of
+    /// today that are over, as it says them.
+    pub fn says_day_back(&mut self, appointments: &[String], now: Now) -> String {
+        if let Some(page) = self.state.journal.page(now.day).map(str::to_owned) {
+            return fill(&self.words(Topic::DayBackDiary), &[("{list}", &page)]);
+        }
+        let mut parts = Vec::new();
+        if !appointments.is_empty() {
+            let line = self.words(Topic::DayBackAppointments);
+            parts.push(fill(&line, &[("{list}", &appointments.join(", "))]));
+        }
+        for (what, topic) in [
+            (First::Task, Topic::DayBackDone),
+            (First::Worked, Topic::DayBackWork),
+        ] {
+            let count = self.state.journal.count(what, now.day);
+            if count > 0 {
+                parts.push(fill(&self.words(topic), &[("{n}", &count.to_string())]));
+            }
+        }
+        parts.extend(self.did_today(now, MOST_DEEDS));
+        parts
+            .into_iter()
+            .reduce(|all, part| joined(&all, &part))
+            .unwrap_or_else(|| self.words(Topic::DayBackQuiet))
     }
 
     /// Asks in the evening how the day was, once, half an hour before it

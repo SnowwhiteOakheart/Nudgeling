@@ -1579,6 +1579,10 @@ impl Conversation {
             note.push(' ');
             note.push_str(&doing);
         }
+        if let Some(cooking) = self.reflexes.cooking_note(prompts) {
+            note.push(' ');
+            note.push_str(&cooking);
+        }
         if let Some(game) = self.reflexes.card_note() {
             note.push(' ');
             note.push_str(&game);
@@ -1864,9 +1868,12 @@ impl Conversation {
             _ => self.user_message(user_text).await,
         };
         let mut moved = None;
-        let handled = self.reflexes.play_or_move(user_text);
+        let mut handled = self.reflexes.play_or_move(user_text);
         if handled.is_some() {
             self.until_shown(&cancel).await;
+        } else {
+            self.reflexes.checks_time(user_text);
+            handled = self.reflexes.tells_day(user_text).await;
         }
         if let Some(handled) = &handled {
             match &handled.for_model {

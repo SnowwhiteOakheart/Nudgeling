@@ -1634,6 +1634,7 @@ fn play_gesture_and_bubble() {
         (Gesture::HandsOnHips, "hands_on_hips"),
         (Gesture::ThumbsUp, "thumbs_up"),
         (Gesture::Victory, "victory"),
+        (Gesture::CheckTime, "check_time"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },

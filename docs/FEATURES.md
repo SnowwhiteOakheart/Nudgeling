@@ -90,6 +90,8 @@ climbs with a ladder, which had better have something to lean on.
 * **Appointments:** "I have a meeting tomorrow at 14:00 for an hour". It reminds you, and during a meeting it is silent and out of the way.
 * **For streams and presentations** it keeps private things to itself when you switch on "Others are watching".
 * **A to-do list:** "Add buy milk to my list", "Buy milk is done".
+* **Cooks with you:** "Let's make pancakes". It goes through the recipe step by step and sets the timers, also without a language model.
+* **Knows your day:** "What's on today?" and "How was our day?".
 * **Weather** for today and tomorrow, after you name your town. It also acts it out: it shivers in frost and cheers about snow.
 * **Starting programs and games** from your start menu: "Open the calculator".
 * **A shared notepad:** write drafts, letters or scripts together. Both of you change the same text, even at the same time, and you can take back what your companion wrote.

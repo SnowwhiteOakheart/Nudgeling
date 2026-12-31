@@ -998,6 +998,11 @@ impl Rig for Avatar {
 
         self.skeleton.reset();
         self.body.update(&mut self.skeleton, delta, tempo);
+        if self.ik.gesture == Some(Gesture::CheckTime) {
+            let time = self.ik.gesture_time;
+            let weight = Gesture::CheckTime.weight(time);
+            self.body.glance(&mut self.skeleton, time, weight);
+        }
         self.skeleton.update();
         let (yaw, pitch) = self.ik.apply(&mut self.skeleton, &root.inverse());
         let to_ground = self.on_ground(&root);

@@ -136,6 +136,7 @@ gestures! {
     HandsOnHips "hands_on_hips" 4.0,
     ThumbsUp "thumbs_up" 3.0,
     Victory "victory" 3.0,
+    CheckTime "check_time" 4.6,
     Shoes "shoes" 3.6,
     CatchBreath "catch_breath" 6.0,
     EatApple "eat_apple" 11.8,
@@ -354,6 +355,7 @@ impl Gesture {
                 | Self::HandsOnHips
                 | Self::ThumbsUp
                 | Self::Victory
+                | Self::CheckTime
         ) || self.touches_itself()
             || self.is_on_one_leg()
     }
@@ -501,7 +503,9 @@ impl Gesture {
             | Self::LookLeft
             | Self::LookRight
             | Self::CircleHead
-            | Self::CircleShoulders => false,
+            | Self::CircleShoulders
+            // A clip moves its arm, see `Body::glance`.
+            | Self::CheckTime => false,
             Self::RaiseLeftArm | Self::PointRight | Self::PushAwayRight | Self::FlingAwayRight => {
                 is_left
             }

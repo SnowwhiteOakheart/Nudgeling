@@ -224,7 +224,7 @@ cargo test --workspace
 * All five [bundled figures](avatars/README.md) by Snowwhite Oakheart. The idle wing animation is a Rust port
   of the same author's [OtakuSoul wing motion](https://github.com/SnowwhiteOakheart/OtakuSoul/blob/main/src/components/avatar/wingIdle.ts).
 * Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Its free service is for non-commercial use.
-* Animations by Quaternius (CC0). The toon shading follows the MToon specification of the VRM Consortium; earlier
+* Animations by Quaternius (CC0), the look at the wrist by [Uvi](https://github.com/uviapp/uvi) (CC0). The toon shading follows the MToon specification of the VRM Consortium; earlier
   versions used godot-vrm and the MToon shader by V-Sekai (MIT).
 
 ## License

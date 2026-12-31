@@ -279,6 +279,14 @@ impl Appointments {
             .filter(move |a| a.day(now) == Some(today))
     }
 
+    /// Those of today that have begun.
+    pub fn earlier<'a>(&'a self, now: &'a ZonedDateTime) -> impl Iterator<Item = &'a Appointment> {
+        let (today, now_ms) = (now.date(), now.timestamp().as_millisecond());
+        self.0
+            .iter()
+            .filter(move |a| a.starts_ms <= now_ms && a.day(now) == Some(today))
+    }
+
     /// The last one of the day before, if it has a title to ask about.
     #[must_use]
     pub fn yesterday(&self, now: &ZonedDateTime) -> Option<&Appointment> {

@@ -46,6 +46,8 @@ play_tic_tac_toe|lass uns tic tac toe spielen|starte tic tac toe
 play_four_in_a_row|lass uns vier gewinnt spielen|starte vier gewinnt
 tasks_are|was steht auf meiner liste|was muss ich noch machen|zeig mir meine aufgaben|welche aufgaben habe ich noch|lies mir die liste vor|was ist noch auf der liste|was ist noch zu tun
 appointments_are|welche termine habe ich|was steht in meinem kalender|habe ich morgen einen termin|zeig mir meine termine|welche termine stehen an
+day_ahead|was steht heute an|was steht heute alles an|was liegt heute an|wie sieht mein tag aus|gib mir einen tagesüberblick|tagesüberblick|was habe ich heute vor
+day_back|wie war unser tag|was war heute alles|was haben wir heute gemacht|gib mir einen tagesrückblick|tagesrückblick|fass den tag zusammen|was habe ich heute geschafft
 meeting_over|das meeting ist vorbei|die besprechung ist zu ende|das meeting ist zu ende|du darfst wieder reden|beende den besprechungsmodus|das meeting ist aus
 stay_here|bleib auf diesem monitor|bleib auf diesem bildschirm|wechsle nicht mehr den monitor|geh nicht auf den anderen monitor|beweg dich nur auf diesem bildschirm|bewege dich nur auf dem jetzigen bildschirm|du sollst nur auf diesem bildschirm bleiben|bleib nur auf dem aktuellen bildschirm|bleib auf dem bildschirm
 stay_free|du darfst wieder auf andere monitore|du darfst den monitor wieder wechseln|du musst nicht mehr auf diesem monitor bleiben|du darfst wieder überall hin|du darfst dich wieder überall bewegen|du kannst wieder überall hingehen|beweg dich wieder auf allen bildschirmen|du darfst wieder auf alle bildschirme

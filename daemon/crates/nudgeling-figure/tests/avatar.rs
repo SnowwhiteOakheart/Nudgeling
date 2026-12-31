@@ -931,6 +931,36 @@ fn finds_its_arm_its_hand_its_neck_its_thighs_and_its_bottom() {
     }
 }
 
+/// The clip moves only the left arm, whatever the figure.
+#[test]
+fn holds_its_wrist_where_it_can_see_it() {
+    for (name, mut avatar) in avatars() {
+        let at = |a: &Avatar, bone| a.bone_position(bone);
+        run(&mut avatar, 0.5);
+        let (Some(rest), Some(other)) = (at(&avatar, B::LeftHand), at(&avatar, B::RightHand))
+        else {
+            continue;
+        };
+        let h = avatar.height();
+        for _ in 0..40 {
+            avatar.set_gesture("check_time", 2.2);
+            avatar.update(FRAME);
+        }
+        let hand = at(&avatar, B::LeftHand).expect("a hand");
+        let (Some(hips), Some(head)) = (at(&avatar, B::Hips), at(&avatar, B::Head)) else {
+            continue;
+        };
+        assert!(hand.y > hips.y && hand.y < head.y, "{name}: {hand}");
+        assert!(hand.z > hips.z + 0.05 * h, "{name}: in front of it");
+        let moved = at(&avatar, B::RightHand).expect("a hand").distance(other);
+        assert!(moved < 0.06 * h, "{name}: the other arm hangs, {moved}");
+        avatar.set_gesture("", 0.0);
+        run(&mut avatar, 1.0);
+        let back = at(&avatar, B::LeftHand).expect("a hand").distance(rest);
+        assert!(back < 0.06 * h, "{name}: down again, {back}");
+    }
+}
+
 /// In the middle of a gesture.
 fn hold(avatar: &mut Avatar, how: &str) {
     avatar.set_gesture("", 0.0);

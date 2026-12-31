@@ -44,6 +44,7 @@ use crate::backup::Backups;
 use crate::body::{self, Body};
 use crate::closet::{self, Closet};
 use crate::confirm::Lasting;
+use crate::cooking::{self, Kitchen};
 use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
 use crate::files::{self, Files};
@@ -85,6 +86,7 @@ pub struct DesktopTools {
     settings: SharedSettings,
     weather: Weather,
     everyday: Option<Everyday>,
+    kitchen: Option<Kitchen>,
     library: Library,
     notepad: Option<UnboundedSender<NotepadOrder>>,
     /// What is on it.
@@ -225,6 +227,7 @@ impl DesktopTools {
             settings: SharedSettings::default(),
             weather: Weather::default(),
             everyday: None,
+            kitchen: None,
             library: Library::default(),
             notepad: None,
             sheets: None,
@@ -255,6 +258,19 @@ impl DesktopTools {
     pub fn with_everyday(mut self, everyday: Everyday) -> Self {
         self.everyday = Some(everyday);
         self
+    }
+
+    /// It cooks with the user there.
+    #[must_use]
+    pub(crate) fn with_kitchen(mut self, kitchen: Kitchen) -> Self {
+        self.kitchen = Some(kitchen);
+        self
+    }
+
+    /// The recipe is told in German or English.
+    fn cooks_in(&self) -> Option<PromptLanguage> {
+        let language = self.languages().1;
+        matches!(language, Language::De | Language::En).then(|| language.of_prompts())
     }
 
     /// Others watch: nothing private for the model.
@@ -1857,6 +1873,9 @@ impl ToolBox for DesktopTools {
         if self.everyday.is_some() {
             tools.extend(Self::appointment_tools());
         }
+        if self.kitchen.is_some() && self.cooks_in().is_some() {
+            tools.push(Tool::safe(Kitchen::spec()));
+        }
         if self.percher.is_some() {
             tools.push(Tool::safe(Self::sit_spec()));
         }
@@ -1942,6 +1961,12 @@ impl ToolBox for DesktopTools {
                 None => "error: you cannot take a name".into(),
             },
             (identity::MIRROR_TOOL, _) => self.look_in_mirror(args).await,
+            (cooking::TOOL, _) => match (&self.kitchen, self.cooks_in()) {
+                (Some(kitchen), Some(language)) => {
+                    kitchen.takes(args, language, std::time::Instant::now())
+                }
+                _ => "error: you cannot cook along".into(),
+            },
             (body::TOOL, _) => match &self.body {
                 Some(body) => Self::use_body(body, args),
                 None => "error: you have no body".into(),

@@ -1772,6 +1772,8 @@ pub enum Gesture {
     ThumbsUp,
     /// Shows the user two fingers.
     Victory,
+    /// Looks at its left wrist, as if it wore a watch there.
+    CheckTime,
     /// Pulls its left foot away, ticklish.
     PullLeftFoot,
     /// Pulls its right foot away, ticklish.
@@ -1830,6 +1832,7 @@ impl Gesture {
                 | Self::TouchNeck
                 | Self::ThumbsUp
                 | Self::Victory
+                | Self::CheckTime
         )
     }
 }

@@ -23,6 +23,9 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Hat deine Figur mehrere Outfits, kannst du sie jetzt auch im Rad um sie herum unter „Umziehen“ wechseln.
 - Nimm deine Figur an der Hand oder am Fuß und zieh sanft: Sie bleibt stehen und gibt nach, balanciert auf einem Bein oder läuft mit dir mit. Ziehst du fester oder nach oben, hebst du sie wie bisher hoch.
 - Gefällt dir der Charakter deiner Figur nicht, bestimmst du ihn jetzt selbst unter Einstellungen → Figur → Charakter: mit sechs Reglern von frech bis schüchtern und mit einem eigenen Text darüber, wer sie ist und wie sie redet. Der Text braucht ein Sprachmodell, die Regler wirken immer.
+- Kocht zusammen: Sag „Lass uns Pfannkuchen machen“ oder frag „Was soll ich heute kochen?“. Deine Figur nennt die Zutaten, rechnet sie auf so viele Personen um, wie du willst, geht mit dir Schritt für Schritt durch das Rezept, wenn du „weiter“ sagst, und stellt die Timer. Zehn Rezepte kennt sie auf Deutsch und Englisch ohne Sprachmodell, mit einem führt sie dich auch durch andere.
+- Frag „Was steht heute an?“, und deine Figur nennt dir das Wetter, deine Termine, Wecker und Aufgaben. Frag „Wie war unser Tag?“, und sie blickt zurück: was im Kalender stand, was du geschafft hast und was ihr zusammen gemacht habt. Beides geht auch ohne Sprachmodell und in allen zehn Sprachen.
+- Fragst du nach der Uhrzeit, schaut deine Figur auf ihr Handgelenk, als trüge sie dort eine Uhr.
 
 ### Changed
 

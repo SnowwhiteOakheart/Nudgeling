@@ -246,17 +246,23 @@ impl Ik {
         }
         self.breathe(skeleton);
         self.lift_shoulders(skeleton);
-        let looks = self.look_weight
+        let watches = self.gesture.map_or(0.0, |g| g.watches_wrist(t));
+        let looks = self.look_weight.max(watches)
             * self.gesture.map_or(1.0, |g| g.gaze(t))
             * (1.0 - self.lounge.averts())
             // Turned away it looks where it goes.
             * self
                 .dance
                 .map_or(1.0, |(posed, _)| smoothstep(-0.4, 0.5, posed.turn.cos()));
-        let target = to_model.transform_point3(self.look_target);
-        let head_to = self
+        let mut target = to_model.transform_point3(self.look_target);
+        let mut head_to = self
             .head_target
             .map_or(target, |at| to_model.transform_point3(at));
+        if let Some(wrist) = skeleton.bone(B::LeftHand).filter(|_| watches > 0.0) {
+            target = turned_to(skeleton, target, skeleton.at(wrist), watches);
+            // The eyes do the rest, so the face can be seen.
+            head_to = turned_to(skeleton, head_to, skeleton.at(wrist), 0.45 * watches);
+        }
         let gaze = if let Some(gaze) = self.lounge.look(skeleton, target, head_to, looks) {
             turn_head(skeleton, self.talk_turn());
             gaze
@@ -1014,6 +1020,16 @@ impl Ik {
         }
         seen
     }
+}
+
+/// Where it looks on the way from `from` to `to`, as far from the head as `to`.
+fn turned_to(skeleton: &Skeleton, from: Vec3, to: Vec3, share: f32) -> Vec3 {
+    let Some(head) = skeleton.bone(B::Head).map(|b| skeleton.at(b)) else {
+        return from;
+    };
+    let far = to.distance(head);
+    let way = |at: Vec3| (at - head).normalize_or(Vec3::Z);
+    head + way(from).lerp(way(to), share).normalize_or(Vec3::Z) * far
 }
 
 fn turn_head(skeleton: &mut Skeleton, by: Quat) {

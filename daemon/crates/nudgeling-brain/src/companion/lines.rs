@@ -127,6 +127,18 @@ topics! {
     DayYesterday,
     /// After the greeting in the morning: nothing is planned.
     DayFree,
+    /// Asked what is on today: the `{list}` of what rings.
+    DayAlarms,
+    /// Asked how the day was, and it is in the diary: `{list}` is the page.
+    DayBackDiary,
+    /// Asked how the day was: the `{list}` of appointments that are over.
+    DayBackAppointments,
+    /// Asked how the day was: `{n}` tasks were ticked off.
+    DayBackDone,
+    /// Asked how the day was: `{n}` pomodoros.
+    DayBackWork,
+    /// Asked how the day was: nothing happened.
+    DayBackQuiet,
     /// Asks in the evening how the day was, for its diary.
     EveningAsk,
     /// The user told it about the day; it goes into the diary.
@@ -689,6 +701,8 @@ pub struct Lines {
     pub skies: Vec<String>,
     /// `{when}` of a memory: yesterday, a few days ago, last week.
     pub when: Vec<String>,
+    /// The same for today.
+    pub when_today: String,
     topics: BTreeMap<Topic, Vec<String>>,
 }
 
