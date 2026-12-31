@@ -36,6 +36,15 @@ const ROWS: usize = 73;
 const CELL: f32 = 0.1;
 /// The first row is so far above the eyes.
 const ABOVE: f32 = 2.4;
+/// Places across a stream where the lid is measured, and half its width.
+const LID: usize = 9;
+const STREAM: f32 = 0.36;
+/// The middle of a shut lid is so far outside of the middle of the eye.
+const OUTWARDS: f32 = 0.17;
+/// Corners that the lids move less than this share of the most are no lid.
+const MOVES: f32 = 0.35;
+/// Without lids a stream begins so far below the middle of the eye.
+const NO_LID: f32 = -0.45;
 /// In front of the skin (radii).
 const GAP: f32 = 0.04;
 
@@ -74,7 +83,13 @@ pub(crate) struct Comic {
     relief: Relief,
     /// From the middle to an eye.
     apart: f32,
+    /// The edge of the shut lids, left and right.
+    lids: [Lid; 2],
 }
+
+/// How high the edge of a shut lid is from side to side, under a stream of
+/// tears (radii from between the eyes).
+type Lid = [f32; LID];
 
 impl Relief {
     fn measure(middle: Vec2, unit: f32, triangles: &[[Vec3; 3]]) -> Self {
@@ -167,12 +182,19 @@ impl Comic {
                 }
             })
         });
+        let apart = (left.x - right.x) * 0.5 / unit;
+        let moved = shut(model, skeleton, head.node, blink);
+        let moved: Vec<Vec2> = moved
+            .iter()
+            .map(|at| (at.truncate() - middle) / unit)
+            .collect();
         Some(Self {
             head: head.node,
             into,
             eyes,
             relief,
-            apart: (left.x - right.x) * 0.5 / unit,
+            apart,
+            lids: [1.0, -1.0].map(|side| lid(&moved, side * (apart + OUTWARDS))),
         })
     }
 
@@ -245,14 +267,16 @@ impl Comic {
     fn tears(&self, side: f32, out: f32, time: f32) -> PropMesh {
         const ACROSS: usize = 8;
         const DOWN: usize = 40;
+        let lid = &self.lids[usize::from(side < 0.0)];
+        let highest = lid.iter().copied().fold(f32::MIN, f32::max);
         // They run out softly before the chin ends.
         let chin = (0..=DOWN)
             .map(|row| row as f32 / DOWN as f32)
             .take_while(|v| {
-                let x = side * (self.apart + 0.06 * v);
+                let x = side * (self.apart + OUTWARDS + 0.06 * v);
                 [-0.47, 0.0, 0.47]
                     .iter()
-                    .all(|by| self.relief.at(x + by, -0.3 - v * 3.6).is_some())
+                    .all(|by| self.relief.at(x + by, highest - v * 3.6).is_some())
             })
             .last()
             .unwrap_or(0.0);
@@ -260,16 +284,16 @@ impl Comic {
         self.sheet(ACROSS, DOWN, |u, v| {
             let down = v * 3.6;
             let waves = 0.05 * (down * 5.0 - time * 14.0).sin();
-            let wide = 0.36 + 0.06 * v + waves;
+            let wide = STREAM + 0.06 * v + waves * smoothstep(0.0, 0.1, v);
             let across = 2.0 * u - 1.0;
-            let x = side * (self.apart + 0.06 * v) + across * wide;
+            let x = side * (self.apart + OUTWARDS + 0.06 * v) + across * wide;
             // Bright stripes run down in it.
             let stripe = (across * 7.0 + (down * 1.4 - time * 9.0).sin() * 0.8).sin();
             let share = smoothstep(0.1, 0.8, stripe);
             let color = std::array::from_fn(|i| WATER[0][i] + (WATER[1][i] - WATER[0][i]) * share);
             let ends = 1.0 - smoothstep(out - 0.12, out, v);
-            let begins = smoothstep(0.0, 0.05, v);
-            (vec2(x, -0.3 - down), color, 0.92 * ends * begins)
+            let from = lid[((u * (LID - 1) as f32).round() as usize).min(LID - 1)];
+            (vec2(x, from - down), color, 0.92 * ends)
         })
     }
 
@@ -306,6 +330,48 @@ impl Comic {
         }
         mesh
     }
+}
+
+/// Where the corners of the lids are when they are shut, in rest.
+fn shut(model: &Model, skeleton: &Skeleton, head: NodeId, blink: &[MorphBind]) -> Vec<Vec3> {
+    let mut moved: Vec<(Vec3, f32)> = Vec::new();
+    for primitive in &model.primitives {
+        for bind in blink.iter().filter(|b| b.instance == primitive.instance) {
+            let Some(morph) = primitive.morphs.get(bind.morph) else {
+                continue;
+            };
+            let Some(corners) = rest_corners(model, skeleton, primitive, head) else {
+                continue;
+            };
+            for (corner, way) in morph.vertices.iter().zip(&morph.positions) {
+                if let Some(at) = corners.get(*corner as usize) {
+                    let way = *way * bind.weight;
+                    moved.push((*at + way, way.length()));
+                }
+            }
+        }
+    }
+    let most = moved.iter().map(|(_, way)| *way).fold(0.0, f32::max);
+    let lids = moved.into_iter().filter(|(_, way)| *way > most * MOVES);
+    lids.map(|(at, _)| at).collect()
+}
+
+/// The lower edge of the shut lid around `x`.
+fn lid(moved: &[Vec2], x: f32) -> Lid {
+    let edge = |at: f32, around: f32| {
+        let near = moved.iter().filter(|m| (m.x - at).abs() < around);
+        near.map(|m| m.y).reduce(f32::min)
+    };
+    let usual = edge(x, STREAM).unwrap_or(NO_LID);
+    let rough: Lid = std::array::from_fn(|i| {
+        let across = 2.0 * i as f32 / (LID - 1) as f32 - 1.0;
+        edge(x + across * STREAM, 0.12).unwrap_or(usual)
+    });
+    // Without the points of single lashes.
+    std::array::from_fn(|i| {
+        let around = &rough[i.saturating_sub(1)..(i + 2).min(LID)];
+        around.iter().sum::<f32>() / around.len() as f32
+    })
 }
 
 /// What moves with the bone of an eye and is not white: its middle and front.
@@ -574,6 +640,19 @@ mod tests {
             }
             assert!(mesh.positions.iter().all(|at| at.truncate().length() < 1.4));
         }
+    }
+
+    #[test]
+    fn tears_begin_at_the_edge_of_the_lid() {
+        // Lashes above, the edge as a bow that is lowest in the middle.
+        let moved: Vec<Vec2> = (-20..=20_i8)
+            .map(|i| f32::from(i) * 0.05)
+            .flat_map(|x| [vec2(1.0 + x, 0.2), vec2(1.0 + x, -0.3 + x * x)])
+            .collect();
+        let found = lid(&moved, 1.0);
+        assert!((found[LID / 2] + 0.3).abs() < 0.03, "{found:?}");
+        assert!(found[0] > found[LID / 2] && found[LID - 1] > found[LID / 2]);
+        assert!(lid(&[], 1.0).iter().all(|y| (y - NO_LID).abs() < 1e-5));
     }
 
     #[test]
