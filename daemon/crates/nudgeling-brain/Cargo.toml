@@ -6,18 +6,31 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = ["models"]
+# Language models and the long-term memory. The phone goes without them
+# (`nudgeling-mobile`): companion and mood need neither.
+models = [
+    "dep:async-trait",
+    "dep:futures-core",
+    "dep:futures-util",
+    "dep:reqwest",
+    "dep:rusqlite",
+    "dep:tokio",
+]
+
 [dependencies]
 nudgeling-protocol.workspace = true
-async-trait.workspace = true
+async-trait = { workspace = true, optional = true }
 jiff.workspace = true
-futures-core.workspace = true
-futures-util.workspace = true
-reqwest.workspace = true
-rusqlite.workspace = true
+futures-core = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, optional = true }
 tracing.workspace = true
 
 [lints]

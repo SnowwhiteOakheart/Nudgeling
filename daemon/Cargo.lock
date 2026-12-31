@@ -2878,10 +2878,13 @@ name = "nudgeling-mobile"
 version = "0.14.0"
 dependencies = [
  "anyhow",
+ "egui",
  "glam",
+ "jiff",
  "jni",
  "ndk",
  "ndk-sys",
+ "nudgeling-brain",
  "nudgeling-figure",
  "nudgeling-protocol",
  "nudgeling-render",

@@ -391,6 +391,30 @@ impl Stage {
         self.controller.space.window_px()
     }
 
+    /// Without a window that follows the figure ([`Options::moves_window`]): the
+    /// picture shows this part of the desktop from the next [`Self::update`] on.
+    pub fn show_only(&mut self, part: Rect) {
+        self.controller.space.show_only(part);
+    }
+
+    /// What belongs into the picture although it is wider than the figure that
+    /// stands there: its bed, the sofa, itself when it lies on the floor
+    /// (desktop pixels).
+    #[must_use]
+    pub fn scene(&self) -> Option<Rect> {
+        let c = &self.controller;
+        let sofa = (self.pastime.area(c)).map(|area| self.pastime.extent(c).union(&area));
+        let lies = (c.seated_on() == Some(WindowId::FLOOR)).then(|| c.screen_bounds().into());
+        let scenes = [self.bedtime.scene(c), sofa, lies];
+        scenes.into_iter().flatten().reduce(|a, b| a.union(&b))
+    }
+
+    /// The user holds a snack in the hand.
+    #[must_use]
+    pub fn is_holding_food(&self) -> bool {
+        self.treat.is_held()
+    }
+
     /// The spot between its feet, desktop pixels.
     #[must_use]
     pub fn anchor(&self) -> Vec2 {

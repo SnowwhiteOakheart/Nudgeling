@@ -152,6 +152,8 @@ const REGULAR: &[&str] = &[
     "C:/Windows/Fonts/segoeui.ttf",
     "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+    // Android
+    "/system/fonts/Roboto-Regular.ttf",
 ];
 const SEMIBOLD: &[&str] = &[
     "C:/Windows/Fonts/seguisb.ttf",
@@ -172,6 +174,8 @@ const ASIAN: &[&str] = &[
     "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    // Android
+    "/system/fonts/NotoSansCJK-Regular.ttc",
 ];
 
 fn read(path: &str) -> Option<FontData> {

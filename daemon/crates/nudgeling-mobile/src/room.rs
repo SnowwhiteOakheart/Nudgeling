@@ -1,31 +1,63 @@
 //! The stage in a room of fixed size.
 //!
-//! For the behaviour the screen is a small monitor of [`HEIGHT`] pixels without
-//! any windows. The picture is drawn as finely as the real screen is.
+//! For the behaviour the room is a monitor without any windows, wide enough for
+//! bed and sofa. The screen shows the middle of it, where the figure stands and
+//! may walk with room for wings and arms; for its furniture the picture steps
+//! back. It is drawn as finely as the real screen is.
 
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
+use egui::{Event, PointerButton, RawInput, pos2};
 use glam::{Vec2, vec2};
+use jiff::ZonedDateTime;
+use nudgeling_brain::companion::Now;
 use nudgeling_figure::avatar::Avatar;
-use nudgeling_protocol::{DaemonToStage, Locomotion, MouseButton, ScreenPoint, ScreenRect};
+use nudgeling_protocol::{
+    DaemonToStage, Food, Locomotion, MouseButton, ScreenPoint, ScreenRect, UiLanguage,
+};
 use nudgeling_render::backdrop::{Backdrop, Look};
 use nudgeling_render::gpu::{Card, Gpu, GpuError};
 use nudgeling_render::offscreen::{self, Offscreen, Picture};
+use nudgeling_stage::app::front::{Fine, Front};
 use nudgeling_stage::app::painter::{Painter, UiPicture};
+use nudgeling_stage::geom::{Rect, follow};
+use nudgeling_stage::ui_model::UiEvent;
 use nudgeling_stage::{Monitor, Options, PointerEvent, Stage};
 use wgpu::{
     CommandEncoderDescriptor, PowerPreference, SurfaceTarget, TextureFormat, TextureView,
     TextureViewDescriptor,
 };
 
+use crate::life::{Care, Ground, Life};
 use crate::pace::{Pace, Report};
 
-/// Of the room in pixels of the behaviour, whatever the screen has. An adult
-/// fills about two thirds of it.
-const HEIGHT: i32 = 480;
-/// Where it stands, from the top.
-const FLOOR: f32 = 0.9;
+/// The room in pixels of the behaviour, whatever the screen has: bed and sofa
+/// with television fit in, wherever the figure stands in the middle.
+const ROOM: Vec2 = vec2(900.0, 1000.0);
+const FLOOR: f32 = 840.0;
+/// Of that the screen shows at least so much: an adult with spread wings, and
+/// enough above its head for a jump and a bubble.
+const SHOWN: Vec2 = vec2(280.0, 480.0);
+/// Where the floor is on the screen, from the top. Below are the buttons.
+const FLOOR_SHARE: f32 = 0.82;
+/// The figure stands at least so far from the side of the picture, furniture
+/// so far.
+const ARMS: f32 = 78.0;
+const BESIDE: f32 = 28.0;
+/// How quickly the picture steps back (1/s).
+const STEPS_BACK: f32 = 2.2;
+/// So wide is the picture in points of the UI, without furniture: sets how large
+/// the letters in the bubble are.
+const POINTS: f32 = 300.0;
+/// A finger that rests for so long (s) takes hold of the figure; one that moves
+/// before, so many pixels, strokes it.
+const HOLDS_AFTER: Duration = Duration::from_millis(350);
+const STROKES_FROM: f32 = 5.0;
+/// Something to eat comes beside the figure, seen from its feet in body heights.
+const FOOD_AT: Vec2 = vec2(0.22, -0.62);
+/// Where nobody touches anything.
+const NOWHERE: Vec2 = vec2(0.0, -1.6);
 /// A longer pause (another app in front) is no movement.
 const LONGEST_STEP: Duration = Duration::from_millis(100);
 
@@ -66,6 +98,32 @@ pub enum Touch {
     Up,
 }
 
+/// What the finger that is down does.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Finger {
+    /// Nothing yet, since so long; it went down there.
+    Rests(Vec2, Duration),
+    Strokes,
+    /// Holds the figure, or its hand.
+    Holds,
+    /// Moves what it has to eat.
+    Feeds,
+    /// It was meant for the bubble.
+    Nothing,
+}
+
+/// Who lives in the room.
+#[derive(Debug, Clone, Copy)]
+pub struct Resident<'a> {
+    /// The bytes of a GLB or VRM file.
+    pub figure: &'a [u8],
+    /// Its name: each figure has a character of its own.
+    pub file: &'a str,
+    /// What [`Room::take_saved`] gave.
+    pub saved: Option<&'a str>,
+    pub language: UiLanguage,
+}
+
 /// Draws the stage onto its background.
 struct Easel {
     painter: Painter,
@@ -86,11 +144,12 @@ impl Easel {
         target: &TextureView,
         size: (u32, u32),
         stage: &Stage,
+        ui: &UiPicture,
         view: View,
     ) {
         let picture = self.backdrop.picture(card, size);
-        self.painter
-            .paint(card, &picture, size, stage, &UiPicture::default());
+        self.painter.take_textures(card, &ui.textures);
+        self.painter.paint(card, &picture, size, stage, ui);
         let mut encoder = card
             .device
             .create_command_encoder(&CommandEncoderDescriptor::default());
@@ -103,7 +162,19 @@ impl Easel {
 #[allow(missing_debug_implementations)]
 pub struct Room {
     stage: Stage,
+    life: Life,
+    front: Front,
+    ui: UiPicture,
     view: View,
+    /// The part of the room that the screen shows: its middle and its width.
+    middle: f32,
+    width: f32,
+    clock: fn() -> Now,
+    finger: Option<Finger>,
+    /// Where it is or was last, in the room.
+    pointer: Vec2,
+    /// For the bubble.
+    clicks: Vec<Event>,
     /// Of the screen, pixels.
     size: (u32, u32),
     is_lean: bool,
@@ -114,22 +185,50 @@ pub struct Room {
 }
 
 impl Room {
-    /// `figure`: the bytes of a GLB or VRM file.
-    ///
     /// # Errors
     /// If the file cannot be read as a figure.
-    pub fn new(figure: &[u8], size: (u32, u32), is_lean: bool) -> anyhow::Result<Self> {
-        let model = nudgeling_figure::load_bytes(figure).context("the figure cannot be read")?;
+    pub fn new(resident: Resident<'_>, size: (u32, u32), is_lean: bool) -> anyhow::Result<Self> {
+        Self::with_clock(resident, size, is_lean, now)
+    }
+
+    fn with_clock(
+        resident: Resident<'_>,
+        size: (u32, u32),
+        is_lean: bool,
+        clock: fn() -> Now,
+    ) -> anyhow::Result<Self> {
+        let model =
+            nudgeling_figure::load_bytes(resident.figure).context("the figure cannot be read")?;
         let rig = Box::new(Avatar::new(model)?);
         let options = Options {
-            // The whole room is always in sight.
             moves_window: false,
+            ragdoll_falls: false,
             lean_graphics: is_lean,
             ..Options::default()
         };
+        let now = clock();
+        let mut stage = Stage::new(options, vec![monitor(size)], rig);
+        // Without that it would neither tell anything nor ask for food.
+        stage.on_connected();
         let mut room = Self {
-            stage: Stage::new(options, vec![monitor(size)], rig),
+            stage,
+            life: Life::new(
+                resident.saved,
+                resident.file,
+                resident.language,
+                ground(size),
+                now.ms.unsigned_abs(),
+                now,
+            ),
+            front: Front::new(),
+            ui: UiPicture::default(),
             view: View::default(),
+            middle: middle(size),
+            width: shown(size).x,
+            clock,
+            finger: None,
+            pointer: Vec2::ZERO,
+            clicks: Vec::new(),
             size,
             is_lean,
             screen: None,
@@ -142,9 +241,8 @@ impl Room {
     }
 
     fn center(&mut self) {
-        let room = monitor(self.size);
         #[allow(clippy::cast_possible_truncation)]
-        let target = ScreenPoint::new(room.rect.width / 2, room.floor as i32);
+        let target = ScreenPoint::new(middle(self.size) as i32, FLOOR as i32);
         self.stage.on_message(DaemonToStage::MoveAvatar {
             action_id: 0,
             target,
@@ -168,6 +266,11 @@ impl Room {
         let gpu = Gpu::new(screen, size.0, size.1)?;
         let easel = Easel::new(&gpu.card, gpu.format(), self.is_lean);
         self.screen = Some((gpu, easel));
+        // The new card has no letters yet.
+        self.front = Front::new();
+        self.ui.textures.clear();
+        self.ui.shapes.clear();
+        self.life.opened((self.clock)());
         // The time without a screen is no slow picture.
         self.last = Instant::now();
         Ok(())
@@ -176,12 +279,17 @@ impl Room {
     /// The screen is gone, as when the user leaves the app.
     pub fn detach(&mut self) {
         self.screen = None;
+        self.lift_finger();
     }
 
     /// The screen was turned or has another size.
     pub fn resize(&mut self, size: (u32, u32)) {
-        self.size = size;
-        self.stage.set_monitors(vec![monitor(size)]);
+        if size != self.size {
+            self.size = size;
+            self.stage.set_monitors(vec![monitor(size)]);
+            self.life.set_ground(ground(size));
+            (self.middle, self.width) = (middle(size), shown(size).x);
+        }
         if let Some((gpu, _)) = &mut self.screen {
             gpu.resize(size.0, size.1);
         }
@@ -196,21 +304,135 @@ impl Room {
         self.view = view;
     }
 
-    /// The first finger, `at` in pixels of the screen.
+    /// The first finger, `at` in pixels of the screen: a tap touches the figure,
+    /// sliding strokes it, and after resting on it for a moment it holds on.
     pub fn touch(&mut self, touch: Touch, at: Vec2) {
-        let at = to_room(at, self.size, self.view);
+        let at = self.point_at(at);
         match touch {
+            Touch::Down if self.finger.is_some() => {}
             Touch::Down => {
-                // The figure has to know where the finger is before it is down.
-                self.stage.on_pointer(PointerEvent::Moved, at);
-                self.stage
-                    .on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+                let begins = self.begins(at);
+                self.finger = Some(begins);
             }
-            Touch::Moved => self.stage.on_pointer(PointerEvent::Moved, at),
-            Touch::Up => self
-                .stage
-                .on_pointer(PointerEvent::Released(MouseButton::Left), at),
+            Touch::Moved => match self.finger {
+                Some(Finger::Rests(from, _)) if from.distance(at) < STROKES_FROM => {}
+                Some(Finger::Rests(..)) => {
+                    self.finger = Some(Finger::Strokes);
+                    self.stage.on_pointer(PointerEvent::Moved, at);
+                }
+                Some(Finger::Strokes | Finger::Holds | Finger::Feeds) => {
+                    self.stage.on_pointer(PointerEvent::Moved, at);
+                }
+                Some(Finger::Nothing) | None => {}
+            },
+            Touch::Up => self.lift_finger(),
         }
+    }
+
+    fn begins(&mut self, at: Vec2) -> Finger {
+        let local = at - self.shown().min;
+        if self.front.catches(local) {
+            let points = local / self.front.points();
+            let pos = pos2(points.x, points.y);
+            let button = |pressed| Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let click = [Event::PointerMoved(pos), button(true), button(false)];
+            self.clicks.extend(click);
+            self.clicks.push(Event::PointerGone);
+            return Finger::Nothing;
+        }
+        self.stage.on_pointer(PointerEvent::Moved, at);
+        if self.stage.is_holding_food() {
+            Finger::Feeds
+        } else {
+            Finger::Rests(at, Duration::ZERO)
+        }
+    }
+
+    fn lift_finger(&mut self) {
+        let left = MouseButton::Left;
+        match self.finger.take() {
+            Some(Finger::Rests(at, _)) => {
+                self.stage.on_pointer(PointerEvent::Pressed(left), at);
+                self.stage.on_pointer(PointerEvent::Released(left), at);
+            }
+            Some(Finger::Holds) => {
+                let at = self.pointer;
+                self.stage.on_pointer(PointerEvent::Released(left), at);
+            }
+            Some(Finger::Strokes) => {}
+            // The snack stays where it is.
+            Some(Finger::Feeds | Finger::Nothing) | None => return,
+        }
+        self.point_nowhere();
+    }
+
+    /// There is no pointer without a finger.
+    fn point_nowhere(&mut self) {
+        let at = self.stage.anchor() + NOWHERE * self.stage.height_px();
+        self.stage.on_pointer(PointerEvent::Moved, at);
+    }
+
+    /// The user has this for it: what it likes it takes by itself, the rest has
+    /// to be brought to its mouth.
+    pub fn give(&mut self, food: Food) {
+        if self.life.is_asleep() || self.finger.is_some() {
+            return;
+        }
+        let feet = self.stage.anchor();
+        // Where there is more room.
+        let side = if feet.x > self.middle { -1.0 } else { 1.0 };
+        let at = feet + FOOD_AT * vec2(side, 1.0) * self.stage.height_px();
+        self.stage.on_pointer(PointerEvent::Moved, at);
+        self.stage.on_ui(UiEvent::FoodChosen(food));
+    }
+
+    /// The user does something for it with a button.
+    pub fn care(&mut self, care: Care) {
+        self.life.cares(care, (self.clock)());
+        self.pass_on();
+    }
+
+    /// A button of the app by its name: something to eat (`apple`, `cake`, ...),
+    /// `bed`, `wake` or `dance`. `false`: there is no such thing.
+    pub fn act(&mut self, what: &str) -> bool {
+        let care = match what {
+            "bed" => Care::Bed,
+            "wake" => Care::Wake,
+            "dance" => Care::Dance,
+            _ => {
+                let food = serde_json::from_value::<Food>(what.into());
+                return food.map(|food| self.give(food)).is_ok();
+            }
+        };
+        self.care(care);
+        true
+    }
+
+    /// See [`Life::has_lost_state`].
+    #[must_use]
+    pub const fn has_lost_state(&self) -> bool {
+        self.life.has_lost_state()
+    }
+
+    /// Something the daemon would tell the stage.
+    pub fn tell(&mut self, message: DaemonToStage) {
+        self.stage.on_message(message);
+    }
+
+    /// See [`Life::news`].
+    #[must_use]
+    pub fn news(&self) -> String {
+        self.life.news((self.clock)())
+    }
+
+    /// Its state to be kept by the app, if it changed. See [`Resident::saved`].
+    pub fn take_saved(&mut self) -> Option<String> {
+        self.life.take_saved()
     }
 
     /// Plays a gesture by its name in the protocol (`wave`); `false`: there is none.
@@ -226,11 +448,120 @@ impl Room {
 
     /// Goes on by so much time, without drawing.
     pub fn update(&mut self, delta: Duration) {
+        if let Some(Finger::Rests(at, since)) = &mut self.finger {
+            *since += delta;
+            if *since >= HOLDS_AFTER {
+                let press = PointerEvent::Pressed(MouseButton::Left);
+                self.stage.on_pointer(press, *at);
+                self.finger = Some(Finger::Holds);
+            }
+        }
+        self.look(delta);
         self.stage.update(delta.as_secs_f32(), None);
-        // Nobody is there to hear or do it yet.
-        drop(self.stage.take_outgoing());
+        // Loading files and the like is for the desktop.
         drop(self.stage.take_requests());
-        drop(self.stage.take_ui_commands());
+        let happened = self.stage.take_outgoing();
+        let is_due = self.life.pass(delta);
+        if is_due || !happened.is_empty() {
+            let now = (self.clock)();
+            for message in &happened {
+                self.life.hears(message, now);
+            }
+            if is_due {
+                self.life.tick(now);
+            }
+        }
+        self.pass_on();
+        self.write(delta);
+    }
+
+    fn pass_on(&mut self) {
+        for message in self.life.take_messages() {
+            self.stage.on_message(message);
+        }
+    }
+
+    /// The bubble and everything else that is not the figure.
+    fn write(&mut self, delta: Duration) {
+        let home = shown(self.size).x;
+        #[allow(clippy::cast_precision_loss)]
+        let wide = self.size.0.max(1) as f32;
+        let fine = Fine {
+            per_pixel: wide / self.width,
+            per_point: wide / POINTS * (SHOWN.x / home),
+        };
+        self.front.fine = Some(fine);
+        let size = self.shown().size() * fine.per_pixel / fine.per_point;
+        let input = RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                pos2(0.0, 0.0),
+                egui::vec2(size.x, size.y),
+            )),
+            events: std::mem::take(&mut self.clicks),
+            predicted_dt: delta.as_secs_f32(),
+            ..RawInput::default()
+        };
+        let output = self.front.frame(&mut self.stage, input);
+        self.ui.shapes = (self.front.ctx).tessellate(output.shapes, output.pixels_per_point);
+        self.ui.textures.append(output.textures_delta);
+        self.ui.pixels_per_point = output.pixels_per_point;
+    }
+
+    /// Follows what belongs into the picture. Not while the finger is down: the
+    /// figure would slip away below it.
+    fn look(&mut self, delta: Duration) {
+        if self.finger.is_none() {
+            let (middle, width) = self.wanted();
+            let share = follow(STEPS_BACK, delta.as_secs_f32());
+            let goes = |from: f32, to: f32| {
+                let next = from + (to - from) * share;
+                if (next - to).abs() < 0.05 { to } else { next }
+            };
+            self.middle = goes(self.middle, middle);
+            self.width = goes(self.width, width);
+        }
+        self.stage.show_only(self.shown());
+    }
+
+    fn wanted(&self) -> (f32, f32) {
+        let home = shown(self.size).x;
+        let room = room(self.size);
+        let (middle, width) = if let Some(scene) = self.stage.scene() {
+            let width = home.max(scene.size().x + 2.0 * BESIDE).min(room);
+            (scene.center().x, width)
+        } else {
+            // Still, unless it stands somewhere else.
+            let ground = ground(self.size);
+            let feet = self.stage.anchor().x;
+            let beyond = feet - feet.clamp(ground.from, ground.to);
+            (middle(self.size) + beyond, home)
+        };
+        let half = width * 0.5;
+        (middle.clamp(half, room - half), width)
+    }
+
+    /// The part of the room on the screen.
+    fn shown(&self) -> Rect {
+        let height = self.width * aspect(self.size);
+        let min = vec2(self.middle - self.width * 0.5, FLOOR - FLOOR_SHARE * height);
+        Rect {
+            min,
+            max: min + vec2(self.width, height),
+        }
+    }
+
+    /// The finger is at this pixel of the screen; gives the pixel of the room.
+    #[allow(clippy::cast_precision_loss)]
+    fn point_at(&mut self, at: Vec2) -> Vec2 {
+        let size = vec2(self.size.0.max(1) as f32, self.size.1.max(1) as f32);
+        let look = self.view.look();
+        let turned = vec2(
+            if look.flips_x { size.x - at.x } else { at.x },
+            if look.flips_y { size.y - at.y } else { at.y },
+        );
+        let shown = self.shown();
+        self.pointer = shown.min + turned / size * shown.size();
+        self.pointer
     }
 
     /// One frame: moves and draws. Without a screen nothing happens.
@@ -260,7 +591,15 @@ impl Room {
         };
         let drawing = Instant::now();
         let size = gpu.size();
-        easel.paint(&gpu.card, &target.view, size, &self.stage, self.view);
+        easel.paint(
+            &gpu.card,
+            &target.view,
+            size,
+            &self.stage,
+            &self.ui,
+            self.view,
+        );
+        self.ui.textures.clear();
         gpu.present(target);
         self.pace.add(between, moved + drawing.elapsed());
         Ok(())
@@ -285,34 +624,70 @@ impl Room {
             &view,
             self.size,
             &self.stage,
+            &self.ui,
             self.view,
         );
         Ok(Offscreen::read(&card, &texture)?)
     }
 }
 
-/// The screen as the behaviour sees it.
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-fn monitor((width, height): (u32, u32)) -> Monitor {
-    let width = HEIGHT as f32 * width.max(1) as f32 / height.max(1) as f32;
-    Monitor {
-        rect: ScreenRect::new(0, 0, width.round().max(1.0) as i32, HEIGHT),
-        floor: HEIGHT as f32 * FLOOR,
-        scale: 1.0,
-        is_primary: true,
+impl Drop for Room {
+    fn drop(&mut self) {
+        // egui wants to hear that nobody draws them any more.
+        self.ui.textures.clear();
     }
 }
 
-/// Pixel of the screen -> pixel of the room.
+/// `de` or the like; English for those it does not speak.
+#[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
+pub(crate) fn language(tag: &str) -> UiLanguage {
+    serde_json::from_value(tag.into()).unwrap_or(UiLanguage::En)
+}
+
+fn now() -> Now {
+    Now::at(&ZonedDateTime::now())
+}
+
+/// Height of the screen for a width of 1.
 #[allow(clippy::cast_precision_loss)]
-fn to_room(at: Vec2, size: (u32, u32), view: View) -> Vec2 {
-    let size = vec2(size.0.max(1) as f32, size.1.max(1) as f32);
-    let look = view.look();
-    let turned = vec2(
-        if look.flips_x { size.x - at.x } else { at.x },
-        if look.flips_y { size.y - at.y } else { at.y },
-    );
-    turned * (HEIGHT as f32 / size.y)
+fn aspect((width, height): (u32, u32)) -> f32 {
+    height.max(1) as f32 / width.max(1) as f32
+}
+
+/// How much of the room the screen shows as a rule.
+fn shown(size: (u32, u32)) -> Vec2 {
+    let height = SHOWN.y.max(SHOWN.x * aspect(size));
+    vec2(height / aspect(size), height)
+}
+
+/// Width of the room; a screen that lies on its side shows more than usual.
+fn room(size: (u32, u32)) -> f32 {
+    ROOM.x.max(shown(size).x).round()
+}
+
+fn middle(size: (u32, u32)) -> f32 {
+    room(size) * 0.5
+}
+
+fn ground(size: (u32, u32)) -> Ground {
+    let reach = (shown(size).x * 0.5 - ARMS).max(0.0);
+    let middle = middle(size);
+    Ground {
+        from: middle - reach,
+        to: middle + reach,
+        floor: FLOOR,
+    }
+}
+
+/// The room as the behaviour sees it.
+#[allow(clippy::cast_possible_truncation)]
+fn monitor(size: (u32, u32)) -> Monitor {
+    Monitor {
+        rect: ScreenRect::new(0, 0, room(size) as i32, ROOM.y as i32),
+        floor: FLOOR,
+        scale: 1.0,
+        is_primary: true,
+    }
 }
 
 #[cfg(test)]
@@ -320,79 +695,202 @@ mod tests {
     use super::*;
 
     const PHONE: (u32, u32) = (1080, 2400);
+    const STEP: Duration = Duration::from_millis(16);
 
-    #[test]
-    fn the_finger_finds_what_it_sees() {
-        let at = vec2(270.0, 600.0);
-        assert_eq!(to_room(at, PHONE, View::Room), vec2(54.0, 120.0));
-        let pod = View::Pod {
-            flips_x: false,
-            flips_y: true,
-        };
-        assert_eq!(to_room(at, PHONE, pod), vec2(54.0, 360.0));
-        assert_eq!(monitor(PHONE).rect, ScreenRect::new(0, 0, 216, 480));
+    /// At night it would go to bed.
+    fn noon() -> Now {
+        let noon = "2026-06-10T12:00[Europe/Berlin]".parse::<ZonedDateTime>();
+        Now::at(&noon.expect("a time"))
     }
 
-    #[test]
-    fn a_broken_file_is_an_error() {
-        assert!(Room::new(b"no figure", PHONE, false).is_err());
-    }
-
-    #[test]
-    fn it_can_be_carried_and_played_with() {
+    fn room_with_snowwhite() -> Room {
         let file = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../../avatars/snowwhite_oakheart.vrm"
         );
         let figure = std::fs::read(file).expect("the bundled figure");
-        let mut room = Room::new(&figure, PHONE, false).expect("a room");
-        let step = Duration::from_millis(16);
-        for _ in 0..30 {
-            room.update(step);
+        let resident = Resident {
+            figure: &figure,
+            file: "snowwhite_oakheart.vrm",
+            saved: None,
+            language: UiLanguage::De,
+        };
+        let mut room = Room::with_clock(resident, PHONE, false, noon).expect("a room");
+        go_on(&mut room, 30);
+        room
+    }
+
+    fn go_on(room: &mut Room, frames: u32) {
+        for _ in 0..frames {
+            room.update(STEP);
         }
-        assert!(room.play("wave"));
-        assert!(!room.play("nonsense"));
+    }
+
+    /// Pixel of the screen where this is to be seen.
+    fn on_screen(room: &Room, at: Vec2) -> Vec2 {
+        let shown = room.shown();
+        (at - shown.min) / shown.size() * vec2(1080.0, 2400.0)
+    }
+
+    fn chest(room: &Room) -> Vec2 {
+        room.stage.anchor() - vec2(0.0, room.stage.height_px() * 0.7)
+    }
+
+    #[test]
+    fn a_broken_file_is_an_error() {
+        let resident = Resident {
+            figure: b"no figure",
+            file: "",
+            saved: None,
+            language: UiLanguage::En,
+        };
+        assert!(Room::new(resident, PHONE, false).is_err());
+    }
+
+    #[test]
+    fn speaks_the_language_of_the_phone() {
+        assert_eq!(language("de"), UiLanguage::De);
+        assert_eq!(language("tlh"), UiLanguage::En);
+    }
+
+    #[test]
+    fn every_screen_has_room_for_it() {
+        for size in [PHONE, (2400, 1080), (1600, 2560), (1, 1)] {
+            let (shown, ground) = (shown(size), ground(size));
+            assert!(
+                shown.x >= SHOWN.x - 0.1 && shown.y >= SHOWN.y - 0.1,
+                "{size:?}"
+            );
+            assert!((shown.y / shown.x - aspect(size)).abs() < 0.01);
+            assert!(ground.to - ground.from > 40.0, "{size:?} {ground:?}");
+            assert!(shown.x <= room(size) + 1.0);
+        }
+    }
+
+    #[test]
+    fn the_finger_finds_what_it_sees() {
+        let mut room = room_with_snowwhite();
+        let chest = chest(&room);
+        let at = on_screen(&room, chest);
+        assert!(room.point_at(at).distance(chest) < 0.1);
+        room.view = View::Pod {
+            flips_x: false,
+            flips_y: true,
+        };
+        let turned = vec2(at.x, 2400.0 - at.y);
+        assert!(room.point_at(turned).distance(chest) < 0.1);
+    }
+
+    #[test]
+    fn it_can_be_carried_and_walks_back() {
+        let mut room = room_with_snowwhite();
         let feet = room.stage.anchor();
-        assert!((feet.x - 108.0).abs() < 2.0, "in the middle: {feet}");
-        // Head and feet are in the picture.
-        assert!(feet.y <= 480.0 && feet.y - room.stage.height_px() > 0.0);
-        let to_screen = |p: Vec2| p * 5.0;
-        let chest = feet - vec2(0.0, room.stage.height_px() * 0.7);
-        room.touch(Touch::Down, to_screen(chest));
+        assert!((feet.x - 450.0).abs() < 2.0, "in the middle: {feet}");
+        let shown = room.shown();
+        assert!(feet.y < shown.max.y && feet.y - room.stage.height_px() > shown.min.y);
+
+        let from = chest(&room);
+        let touch = |room: &mut Room, touch, at| {
+            let at = on_screen(room, at);
+            room.touch(touch, at);
+        };
+        touch(&mut room, Touch::Down, from);
+        go_on(&mut room, 30);
+        assert_eq!(room.finger, Some(Finger::Holds));
         for i in 0_u8..40 {
-            let at = chest - vec2(0.0, f32::from(i) * 2.0);
-            room.touch(Touch::Moved, to_screen(at));
-            room.update(step);
+            let at = from + vec2(f32::from(i) * 2.5, f32::from(i) * -2.0);
+            touch(&mut room, Touch::Moved, at);
+            go_on(&mut room, 1);
         }
         let carried = room.stage.anchor();
         assert!(carried.y < feet.y - 20.0, "{carried} was {feet}");
-        room.touch(Touch::Up, to_screen(chest));
-        for _ in 0..200 {
-            room.update(step);
-        }
-        assert!((room.stage.anchor().y - feet.y).abs() < 2.0, "it lands");
+        touch(&mut room, Touch::Up, from);
+        go_on(&mut room, 60);
+        let landed = room.stage.anchor();
+        let ground = ground(PHONE);
+        assert!((landed.y - feet.y).abs() < 2.0, "it lands: {landed}");
+        assert!(landed.x > ground.to + 20.0, "at the side: {landed}");
+        go_on(&mut room, 900);
+        let back = room.stage.anchor();
+        assert!(back.x <= ground.to + 2.0, "back in the picture: {back}");
+    }
 
-        let beside = chest + vec2(60.0, 0.0);
-        room.touch(Touch::Down, to_screen(chest));
-        for at in [chest.lerp(beside, 0.5), beside] {
-            room.touch(Touch::Moved, to_screen(at));
-            room.update(step);
+    #[test]
+    fn a_tap_and_a_stroke_are_no_grip() {
+        let mut room = room_with_snowwhite();
+        let head = room.stage.joint_px(nudgeling_figure::Joint::HeadTop) + vec2(0.0, 18.0);
+        let at = on_screen(&room, head);
+        room.touch(Touch::Down, at);
+        for i in 0..150_u8 {
+            let swing = (f32::from(i) * 0.35).sin() * 25.0;
+            room.touch(Touch::Moved, at + vec2(swing * 4.0, 0.0));
+            go_on(&mut room, 1);
         }
-        room.touch(Touch::Up, to_screen(beside));
-        // Nothing moves it before it has landed.
-        for _ in 0..200 {
-            room.update(step);
+        assert_eq!(room.finger, Some(Finger::Strokes));
+        room.touch(Touch::Up, at);
+        assert_eq!(room.finger, None);
+        let saved = room.take_saved().expect("it liked that");
+        assert!(saved.contains("care_points"), "{saved}");
+        room.touch(Touch::Down, at);
+        room.touch(Touch::Up, at);
+        go_on(&mut room, 5);
+        assert!((room.stage.anchor().y - FLOOR).abs() < 2.0, "it stands");
+    }
+
+    #[test]
+    fn it_takes_what_it_likes() {
+        let mut room = room_with_snowwhite();
+        let before = serde_json::from_str::<serde_json::Value>(&room.news()).expect("JSON");
+        assert!(!room.act("stone"));
+        assert!(room.act("cake"));
+        assert!(room.stage.is_holding_food());
+        // It comes, or the user brings it to its mouth.
+        go_on(&mut room, 300);
+        if room.stage.is_holding_food() {
+            let mouth = room.stage.joint_px(nudgeling_figure::Joint::HeadTop) + vec2(0.0, 32.0);
+            let at = on_screen(&room, mouth);
+            room.touch(Touch::Down, at);
+            go_on(&mut room, 200);
+            room.touch(Touch::Up, at);
         }
-        assert!(room.stage.anchor().x > 130.0);
+        go_on(&mut room, 900);
+        let after = serde_json::from_str::<serde_json::Value>(&room.news()).expect("JSON");
+        let food = |news: &serde_json::Value| news["needs"]["food"].as_u64();
+        assert!(food(&after) >= food(&before), "{before} {after}");
+        assert!(!room.stage.is_holding_food(), "eaten");
+    }
+
+    #[test]
+    fn the_picture_steps_back_for_the_bed() {
+        let mut room = room_with_snowwhite();
+        let usual = room.shown();
+        room.care(Care::Bed);
+        let mut widest = 0.0_f32;
+        for _ in 0..2400 {
+            room.update(STEP);
+            widest = widest.max(room.shown().size().x);
+        }
+        let bed = room.stage.scene().expect("a bed");
+        let shown = room.shown();
+        assert!(widest > usual.size().x * 1.5, "{widest}");
+        assert!(shown.min.x <= bed.min.x && shown.max.x >= bed.max.x);
+        room.care(Care::Wake);
+        go_on(&mut room, 1500);
+        assert!((room.shown().size().x - usual.size().x).abs() < 1.0);
+        let feet = room.stage.anchor().x;
+        assert!((feet - 450.0).abs() < 60.0, "back in the middle: {feet}");
+    }
+
+    #[test]
+    fn the_pod_shows_the_middle() {
+        let mut room = room_with_snowwhite();
+        assert!(room.play("wave"));
+        assert!(!room.play("nonsense"));
         room.set_view(View::Pod {
             flips_x: false,
             flips_y: true,
         });
-        room.update(step);
-        let feet = room.stage.anchor();
-        assert!(
-            (feet.x - 108.0).abs() < 2.0,
-            "the pod shows the middle: {feet}"
-        );
+        room.update(STEP);
+        assert!((room.stage.anchor().x - 450.0).abs() < 2.0);
     }
 }

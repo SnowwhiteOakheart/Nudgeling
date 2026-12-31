@@ -850,6 +850,43 @@ pub fn of(language: Language) -> &'static Lines {
     more[language as usize].unwrap_or_else(|| &ALL[language as usize])
 }
 
+/// What it says instead on a phone, where there are neither windows nor a mouse,
+/// and nobody to talk to: by the names in the line files.
+const fn on_phone(language: Language) -> Option<&'static str> {
+    match language {
+        Language::De => Some(include_str!("lines/phone/de.json")),
+        Language::En => Some(include_str!("lines/phone/en.json")),
+        _ => None,
+    }
+}
+
+/// The lines in `language` for a phone; those of the desktop in languages that
+/// have none of their own for it yet.
+#[must_use]
+pub(super) fn of_phone(language: Language) -> &'static Lines {
+    static ALL: LazyLock<[Lines; FILES.len()]> = LazyLock::new(|| {
+        Language::ALL.map(|language| {
+            let instead = on_phone(language).unwrap_or("{}");
+            for_phone(FILES[language as usize], instead).unwrap_or_default()
+        })
+    });
+    &ALL[language as usize]
+}
+
+fn for_phone(json: &str, instead: &str) -> serde_json::Result<Lines> {
+    let mut all: Value = serde_json::from_str(json)?;
+    for (name, lines) in serde_json::from_str::<MoreLines>(instead)? {
+        let is_topic = all["topics"].get(&name).is_some();
+        let place = if is_topic {
+            &mut all["topics"][name]
+        } else {
+            &mut all[name]
+        };
+        *place = lines.into();
+    }
+    serde_json::from_value(all)
+}
+
 /// Places like `{time}` in a line.
 fn places(line: &str) -> Vec<&str> {
     let mut places: Vec<&str> = line
@@ -1168,6 +1205,29 @@ mod tests {
         }
         assert_eq!(of(Language::En).rock, "rock");
         assert_eq!(of(Language::Ko).scissors, "가위");
+    }
+
+    #[test]
+    fn the_phone_has_lines_of_its_own() {
+        for language in Language::ALL {
+            let instead = on_phone(language).unwrap_or("{}");
+            for_phone(FILES[language as usize], instead).expect("lines that fit");
+            let Ok(instead) = serde_json::from_str::<MoreLines>(instead) else {
+                panic!("{language:?}");
+            };
+            for (name, lines) in instead {
+                assert!(lines.iter().all(|line| !line.is_empty()) && !lines.is_empty());
+                if let Some(topic) = Topic::named(&name) {
+                    assert_eq!(of_phone(language).all_about(topic), lines, "{name}");
+                } else {
+                    assert_eq!(name, "back", "a name that nobody knows");
+                    assert_eq!(of_phone(language).back, lines);
+                }
+            }
+            // The others stay as they are.
+            let petted = |lines: &Lines| lines.all_about(Topic::WishPetting).to_vec();
+            assert_eq!(petted(of_phone(language)), petted(of(language)));
+        }
     }
 
     #[test]

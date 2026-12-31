@@ -140,7 +140,7 @@ a mark), written by `nudgeling-setup --pack`.
 | `nudgeling-render` ✅ | Draws it | `Renderer`, `gpu::Gpu`, `offscreen` |
 | `nudgeling-stage-ui` ✅ | Wheel with the text field, menu (album, lists, boards, settings), bubble, games | `Ui`, `UiInput`, `UiEvent` |
 | `nudgeling-stage` ✅ | Behaviour, connection, window | `Stage`, `ipc::Client`, `app` |
-| `nudgeling-mobile` (trial) | The figure on a phone, without a daemon so far | `Room`, `View`, bridges `android`, `ios` |
+| `nudgeling-mobile` (trial) | The figure on a phone, with a small life of its own instead of the daemon | `Room`, `life::Life`, `View`, bridges `android`, `ios` |
 | `nudgeling-setup` ✅ | Setup assistant and installer | `catalog::Plan`, `job::Job`, `view::Assistant`, `install` |
 | `nudgeling-studio` ✅ | Films on a virtual screen; not part of the program | `Story`, commands `props`, `lines`, `shoot`, `words` (see [film/README.md](film/README.md)) |
 
@@ -514,10 +514,21 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   floats, jumps, is carried or works in the air (`Rig::set_airborne`), gliding while it falls, folded while it sits, lies, walks,
   climbs, pushes or hugs, and now and then while it just stands. Files without the clips keep the soft idle stroke.
 * **Without a usable file** a simple figure built in code (`placeholder`) goes through the same clips.
-* **On a phone** (`nudgeling-mobile`, app in `mobile/`): `Room` gives the stage one monitor of 480 px height without windows and draws it
-  as finely as the screen is. The stage is built without its feature `window` (no winit). `backdrop` in `nudgeling-render` lays the
+* **On a phone** (`nudgeling-mobile`, app in `mobile/`): `Room` gives the stage one monitor without windows, wide enough for bed and
+  sofa. The screen shows its middle, as finely as it can; for furniture (`Stage::scene`) the picture steps back, and `Stage::show_only`
+  tells the stage what is in sight. The stage is built without its feature `window` (no winit); bubble, food and hearts are still drawn
+  by `app::front`, not by the app. `backdrop` in `nudgeling-render` lays the
   picture on a background; for the Holo-Pod that is black, and the picture is turned over. Everything runs on one thread, which the
   app owns; the bridge passes no pointers to the room.
+  A finger that taps touches, one that slides strokes, one that rests for 0.35 s takes hold.
+* **Its small life on a phone** (`nudgeling-mobile::life`) does what `life.rs` and `pastimes.rs` of the daemon do, with the same `Companion`
+  and `MoodEngine`, as far as that needs no windows, no language model and no voice. `nudgeling-brain` is used without its feature
+  `models` (providers, memory database, tokio). `Companion::set_on_phone` swaps lines that speak of mouse, menu or windows
+  (`lines/phone/`) and wishes it could not be granted there. The clock is handed in, so tests let a day pass in a moment. The app keeps
+  the `CompanionState` as JSON; one that cannot be read is put aside, not overwritten. This is no second daemon: once the phone is
+  connected, the daemon leads.
+* **Bridge to the app:** a handful of plain functions (JNI, C) that pass numbers, names of buttons and JSON (`Life::news`). A generator
+  such as UniFFI would add a build step and a runtime for a dozen functions of which none passes an object.
 * **Picture** (`nudgeling-render`): forward renderer, one shader for toon (MToon's parameters) and PBR surfaces, outlines as
   a second pass, 4x multisampling, one sample with "Sparsame Grafik". Skinning on the card, face shapes on the processor.
   The result has **premultiplied alpha** in a target without sRGB conversion; egui draws on top of it.

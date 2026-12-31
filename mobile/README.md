@@ -1,7 +1,7 @@
 # Nudgeling on the phone (trial)
 
-Step 1 of the plan in [ROADMAP.md](../ROADMAP.md): does the figure of the desktop run on a phone? It does not talk to the computer yet and
-is in no store. The figure, its behaviour and the drawing are Rust (`daemon/crates/nudgeling-mobile`); the app around it is native.
+Steps 1 and 2 of the plan in [ROADMAP.md](../ROADMAP.md): the figure of the desktop on a phone, with a small life of its own. It does not
+talk to the computer yet, has no voice and is in no store. The figure, its behaviour and the drawing are Rust (`daemon/crates/nudgeling-mobile`); the app around it is native.
 
 ## Android
 
@@ -15,8 +15,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -s nudgeling                                             # a line with the measurements every two seconds
 ```
 
-* **Touch:** hold and pull lifts the figure, letting go drops it.
-* **Measure** shows pictures per second, the longest pause between two, late ones (over 25 ms), the work of the processor per picture,
+* **Touch:** tapping touches it, sliding strokes it, resting on it for a moment and then pulling lifts it; letting go drops it.
+* **Buttons:** apple, cake, onigiri, tea (what it likes it takes by itself, the rest is brought to its mouth with the finger), dancing, bed
+  or waking up. Above are the bond, its needs, how it feels and what it wishes.
+* **By itself** it strolls, reads, drinks tea, watches television, lies on the floor, says something now and then and sleeps from 22 to
+  8 o'clock. Its state is in `files/companion.json` of the app and is written every five seconds and on leaving.
+* The gear opens views and measuring. **Measure** shows pictures per second, the longest pause between two, late ones (over 25 ms), the work of the processor per picture,
   memory, and how close the phone is to slowing down from heat (1.00 = there). For heat let it run for ten minutes, off the charger.
 * **Pod view** shows the figure in the middle, on black and turned over, for the optical test of the Holo-Pod: brightness up, lay the
   phone flat under a clear sheet held at 45°. Which side has to be swapped depends on where the sheet is; both can be chosen before.

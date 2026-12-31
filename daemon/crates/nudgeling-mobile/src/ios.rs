@@ -4,7 +4,7 @@
 //! Swift calls everything on the main thread; the room lives there.
 
 use std::cell::RefCell;
-use std::ffi::c_void;
+use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr::NonNull;
 
 use glam::vec2;
@@ -13,7 +13,8 @@ use raw_window_handle::{
     UiKitWindowHandle, WindowHandle,
 };
 
-use crate::{Room, Touch};
+use crate::room::language;
+use crate::{Resident, Room, Touch};
 
 thread_local! {
     static ROOM: RefCell<Option<Room>> = const { RefCell::new(None) };
@@ -48,23 +49,54 @@ fn with_room<T>(act: impl FnOnce(&mut Room) -> T) -> Option<T> {
     ROOM.with_borrow_mut(|room| room.as_mut().map(act))
 }
 
-/// Reads the figure; `false` if that fails.
+/// `None` for null and for anything that is not UTF-8.
 ///
 /// # Safety
-/// `figure` points to `length` bytes that stay as they are during the call.
+/// `text` is null or a C string that stays as it is for `'a`.
+unsafe fn text<'a>(text: *const c_char) -> Option<&'a str> {
+    if text.is_null() {
+        return None;
+    }
+    // SAFETY: that is what the caller promises.
+    unsafe { CStr::from_ptr(text) }.to_str().ok()
+}
+
+/// For [`nudgeling_free`]; null for nothing.
+fn hand_over(text: Option<String>) -> *mut c_char {
+    text.and_then(|text| CString::new(text).ok())
+        .map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
+/// Reads the figure; `false` if that fails. `file` is its name, `saved` what
+/// [`nudgeling_take_saved`] gave or null, `tag` the language (`de`).
+///
+/// # Safety
+/// `figure` points to `length` bytes, the others are C strings or null; all of
+/// them stay as they are during the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nudgeling_open(
     figure: *const u8,
     length: usize,
+    file: *const c_char,
+    saved: *const c_char,
+    tag: *const c_char,
     width: u32,
     height: u32,
 ) -> bool {
     if figure.is_null() {
         return false;
     }
-    // SAFETY: that is what the caller promises.
+    // SAFETY: that is what the caller promises, here and for the texts.
     let bytes = unsafe { std::slice::from_raw_parts(figure, length) };
-    let room = Room::new(bytes, (width, height), false).ok();
+    // SAFETY: as above.
+    let (file, saved, tag) = unsafe { (text(file), text(saved), text(tag)) };
+    let resident = Resident {
+        figure: bytes,
+        file: file.unwrap_or_default(),
+        saved,
+        language: language(tag.unwrap_or_default()),
+    };
+    let room = Room::new(resident, (width, height), false).ok();
     let is_open = room.is_some();
     ROOM.set(room);
     is_open
@@ -104,4 +136,49 @@ pub extern "C" fn nudgeling_touch(action: u32, x: f32, y: f32) {
         _ => Touch::Up,
     };
     with_room(|room| room.touch(touch, vec2(x, y)));
+}
+
+/// The saved state could not be read: put it aside before writing a new one.
+// SAFETY: as above.
+#[unsafe(no_mangle)]
+pub extern "C" fn nudgeling_has_lost_state() -> bool {
+    with_room(|room| room.has_lost_state()).unwrap_or(false)
+}
+
+/// See [`Room::act`].
+///
+/// # Safety
+/// `what` is null or a C string that stays as it is during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nudgeling_act(what: *const c_char) -> bool {
+    // SAFETY: that is what the caller promises.
+    let what = unsafe { text(what) };
+    what.is_some_and(|what| with_room(|room| room.act(what)).unwrap_or(false))
+}
+
+/// See [`Room::news`]; null: no figure is open. For [`nudgeling_free`].
+// SAFETY: as above.
+#[unsafe(no_mangle)]
+pub extern "C" fn nudgeling_news() -> *mut c_char {
+    hand_over(with_room(|room| room.news()))
+}
+
+/// See [`Room::take_saved`]; null: nothing changed. For [`nudgeling_free`].
+// SAFETY: as above.
+#[unsafe(no_mangle)]
+pub extern "C" fn nudgeling_take_saved() -> *mut c_char {
+    hand_over(with_room(Room::take_saved).flatten())
+}
+
+/// Gives a text back.
+///
+/// # Safety
+/// `text` is null or came from one of the functions above, and is given back
+/// only once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nudgeling_free(text: *mut c_char) {
+    if !text.is_null() {
+        // SAFETY: that is what the caller promises.
+        drop(unsafe { CString::from_raw(text) });
+    }
 }

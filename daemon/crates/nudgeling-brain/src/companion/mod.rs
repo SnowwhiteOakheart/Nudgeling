@@ -320,6 +320,8 @@ pub struct Companion {
     reading: book::Reading,
     /// See [`Self::set_strict`].
     strict: bool,
+    /// See [`Self::set_on_phone`].
+    is_on_phone: bool,
     asleep_since: Option<i64>,
     /// Sent to bed: the user may go on working until then.
     sleeps_until_ms: i64,
@@ -392,6 +394,7 @@ impl Companion {
             snapshots: book::Snapshots::default(),
             reading: book::Reading::default(),
             strict: false,
+            is_on_phone: false,
             asleep_since: None,
             sleeps_until_ms: 0,
             awake_until_ms: now.ms + FIRST_AWAKE_MS,
@@ -492,7 +495,17 @@ impl Companion {
         self.language
     }
 
+    /// It lives on a phone, on its own: without windows, a mouse or anybody who
+    /// understands what the user says. So it wishes only for what they can do
+    /// there and talks about its world.
+    pub fn set_on_phone(&mut self, is_on_phone: bool) {
+        self.is_on_phone = is_on_phone;
+    }
+
     fn lines(&self) -> &'static Lines {
+        if self.is_on_phone {
+            return lines::of_phone(self.language);
+        }
         lines::of(self.language)
     }
 
@@ -666,6 +679,15 @@ impl Companion {
     /// user does not know about yet.
     pub fn take_level_up(&mut self) -> Option<Reaction> {
         let lines = self.lines();
+        if self.is_on_phone {
+            // It is given the blossom in the menu of the desktop, and tells there.
+            return self.level_up.take().map(|_| Reaction {
+                stimulus: Some(Stimulus::UserPraised),
+                face: Some((Expression::Happy, 3500)),
+                gesture: Some(Gesture::Heart),
+                line: Some(lines.level_up.clone()),
+            });
+        }
         let bond = &mut self.state.bond;
         let gifts = bond.gifts();
         let gift = if gifts.blossom && !bond.told_of_blossom {
@@ -1081,6 +1103,12 @@ impl Companion {
             .state
             .wishes
             .think(now.ms, levels, temperament, &mut self.rng)?;
+        let wish = if self.is_on_phone {
+            self.state.wishes.wants(now.ms, wish.on_phone());
+            wish.on_phone()
+        } else {
+            wish
+        };
         self.dirty = true;
         Some(Reaction {
             face: Some((Expression::Happy, 4000)),
@@ -1732,6 +1760,28 @@ mod tests {
             7,
             Now::at(now),
         )
+    }
+
+    #[test]
+    fn on_the_phone_it_wishes_only_for_what_they_can_do_there() {
+        let start = "2026-06-10T12:00[Europe/Berlin]".parse().expect("a time");
+        let mut c = companion(&start);
+        c.set_on_phone(true);
+        c.set_discreet(true);
+        let mut wishes = 0;
+        for minute in 1..=1200_i64 {
+            let now = Now::at(&(&start + jiff::ToSpan::minutes(minute)));
+            c.user_active(now);
+            if c.take_wish(now).is_some() {
+                wishes += 1;
+                let wish = c.wish(now).expect("the wish");
+                assert!(!matches!(wish, Wish::Talk | Wish::Hide), "{wish:?}");
+            }
+            // It would ask, and nobody could answer.
+            let thought = c.take_thought(now).and_then(|t| t.line).unwrap_or_default();
+            assert!(!thought.contains("Mauszeiger") && !thought.contains("Taskleiste"));
+        }
+        assert!(wishes > 5, "{wishes}");
     }
 
     #[test]

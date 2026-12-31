@@ -203,6 +203,22 @@ impl Bedtime {
         }
     }
 
+    /// What has to be in sight for it: the bed, and the edge as long as it
+    /// brings the bed from there.
+    #[must_use]
+    pub fn scene(&self, c: &Controller) -> Option<Rect> {
+        let mut scene = self.extent(c);
+        match self.phase {
+            Phase::Off | Phase::Leaves => return None,
+            Phase::Vanishes | Phase::Away | Phase::Pushes | Phase::WalksAround => {
+                scene.min.x = scene.min.x.min(self.edge);
+                scene.max.x = scene.max.x.max(self.edge);
+            }
+            Phase::LiesDown | Phase::Sleeps | Phase::GetsUp | Phase::BedGoes => {}
+        }
+        Some(scene)
+    }
+
     /// The user pushes the bed so many pixels to the right, and it sleeps on.
     pub fn slide(&mut self, by: f32, c: &mut Controller) {
         self.bed.x += by;

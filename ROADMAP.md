@@ -84,7 +84,7 @@ told by abilities (shows the figure, plays sound, hears, sees, controls, has lig
 remote control while the figure is in the pod, which has neither touch nor menu.
 
 - *Phone* (Android and iOS): the core stays Rust, the surface is native (Kotlin with Jetpack Compose, Swift with SwiftUI), with a narrow
-  bridge between them (UniFFI). Without the computer it has a small life of its own: the figure, caring for it and fixed lines.
+  bridge between them. Without the computer it has a small life of its own: the figure, caring for it and fixed lines.
 - *Holo-Pod* ([docs/diy-pod](docs/diy-pod/README.md)): the stage for Linux on a Raspberry Pi 5, full screen, upright, mirrored, on black.
 
 1. Feasibility, built ([mobile/README.md](mobile/README.md)): Snowwhite in an Android app, can be lifted and dropped, plays gestures; view
@@ -93,8 +93,11 @@ remote control while the figure is in the pod, which has neither touch nor menu.
    The library for iOS and the stage for the Pi compile. Still to do:
    - frame rate, memory and heat on a real Android phone, and the optical test with a clear sheet
    - iOS: link and run it, which needs a Mac; Pi: link the stage and measure it on the device
-   - seen on the way: wings and a dropped figure reach beyond the narrow picture; the room needs a margin (step 2)
-2. Core: the stage without its desktop window, a room of fixed size in place of monitors and windows, the small life without a daemon.
+2. Core, built: the stage without its desktop window in a room of fixed size, whose picture steps back for bed and sofa; touch made for a
+   finger; and the small life without a daemon: needs, mood, bond, sleep, pastimes and fixed lines, by the rules of the desktop, kept
+   on the phone. In the Android app it is fed, petted, carried, sent to bed and danced with. Tried in the emulator only. Still to do:
+   - a real phone, as in step 1, and TalkBack; iOS has the functions for Swift, but no app yet
+   - the bond of the phone and that of the computer are two until step 3 brings them together
 3. Connection, at home only: paired devices, encrypted, on a listener of its own with fewer rights than the stage (no console); moving
    over, text chat, sending figures and photos instead of paths, bringing bond and needs together. Tried first with a second program
    on the same computer.

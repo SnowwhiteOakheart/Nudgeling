@@ -83,6 +83,8 @@ pub struct Space {
     is_widened: bool,
     /// See [`Self::pin`].
     pinned: Option<(Rect, Vec2)>,
+    /// See [`Self::show_only`].
+    shown: Option<Rect>,
     pixels_per_meter: f32,
     /// Vertical field of view for the height of a monitor, radians.
     fov: f32,
@@ -106,6 +108,7 @@ impl Space {
             also: None,
             is_widened: false,
             pinned: None,
+            shown: None,
             pixels_per_meter,
             fov: fov_degrees.to_radians(),
         };
@@ -190,6 +193,12 @@ impl Space {
         self.also = Some(self.also.map_or(area, |also| also.union(&area)));
     }
 
+    /// Without a window that follows the figure: the picture shows this part of
+    /// the area from the next [`Self::aim`] on. It may reach beyond the area.
+    pub fn show_only(&mut self, part: Rect) {
+        self.shown = Some(part);
+    }
+
     /// From now on the window shows exactly this area, wherever the figure is,
     /// and the camera stands in front of `eye` (desktop pixels).
     pub fn pin(&mut self, area: Rect, eye: Vec2) {
@@ -239,6 +248,8 @@ impl Space {
                     shown.unwrap_or(usual)
                 }
             };
+        } else if let Some(shown) = self.shown {
+            self.window = shown;
         }
         let screen = self
             .layout

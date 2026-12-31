@@ -18,6 +18,9 @@ import androidx.compose.runtime.setValue
 import java.util.concurrent.CountDownLatch
 
 private const val REPORT_EVERY_MS = 2000L
+private const val NEWS_EVERY_MS = 1000L
+private const val SAVE_EVERY_MS = 5000L
+private const val FIGURE = "snowwhite_oakheart.vrm"
 
 /** Gives up after so many failures in a row. */
 private const val TRIES = 5
@@ -26,6 +29,7 @@ private const val TRIES = 5
 internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
     private val thread = HandlerThread("figure", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     private val handler = Handler(thread.looper)
+    private val store = Store(context)
     private val power = context.getSystemService(PowerManager::class.java)
 
     // Only on the drawing thread.
@@ -38,6 +42,8 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
     var problem by mutableStateOf<String?>(null)
         private set
     var report by mutableStateOf("")
+        private set
+    var news by mutableStateOf<News?>(null)
         private set
 
     private val onFrame = object : Choreographer.FrameCallback {
@@ -57,6 +63,22 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
         }
     }
 
+    private val onNews = object : Runnable {
+        override fun run() {
+            if (!isAttached) return
+            Native.news()?.let { news = News.of(it) }
+            handler.postDelayed(this, NEWS_EVERY_MS)
+        }
+    }
+
+    private val onSave = object : Runnable {
+        override fun run() {
+            if (!isAttached) return
+            keep()
+            handler.postDelayed(this, SAVE_EVERY_MS)
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     fun view(): SurfaceView = SurfaceView(context).also { view ->
         view.holder.addCallback(this)
@@ -73,9 +95,12 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
         }
     }
 
-    fun play(gesture: String) {
-        handler.post { Native.play(gesture) }
+    fun act(what: String) {
+        handler.post { Native.act(what) }
     }
+
+    /** Waits until everything is written: the system may end the app right after. */
+    fun save() = andWait { keep() }
 
     fun showPod(isPod: Boolean, flipsX: Boolean, flipsY: Boolean) {
         handler.post { Native.showPod(isPod, flipsX, flipsY) }
@@ -84,6 +109,7 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
     fun close() {
         handler.post {
             isAttached = false
+            keep()
             Native.close()
         }
         thread.quitSafely()
@@ -96,8 +122,9 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
             attempt {
                 if (!isOpen) {
                     val start = System.nanoTime()
-                    val figure = context.assets.open("snowwhite_oakheart.vrm").use { it.readBytes() }
-                    Native.open(figure, width, height, false)
+                    val figure = context.assets.open(FIGURE).use { it.readBytes() }
+                    val language = context.resources.configuration.locales[0].language
+                    if (Native.open(figure, FIGURE, store.read(), language, width, height, false)) store.putAside()
                     isOpen = true
                     Log.i("nudgeling", "figure read in ${(System.nanoTime() - start) / 1_000_000} ms")
                 }
@@ -106,6 +133,8 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
                     isAttached = true
                     Choreographer.getInstance().postFrameCallback(onFrame)
                     handler.postDelayed(onReport, REPORT_EVERY_MS)
+                    handler.postDelayed(onSave, SAVE_EVERY_MS)
+                    handler.post(onNews)
                 }
                 isReady = true
             }
@@ -113,15 +142,27 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
     }
 
     /** Afterwards nothing may draw there any more, so it waits. */
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
+    override fun surfaceDestroyed(holder: SurfaceHolder) = andWait {
+        isAttached = false
+        listOf(onReport, onNews, onSave).forEach(handler::removeCallbacks)
+        keep()
+        Native.detach()
+    }
+
+    private fun keep() {
+        Native.takeSaved()?.let(store::write)
+    }
+
+    private fun andWait(act: () -> Unit) {
         val done = CountDownLatch(1)
-        handler.post {
-            isAttached = false
-            handler.removeCallbacks(onReport)
-            Native.detach()
-            done.countDown()
+        val isPosted = handler.post {
+            try {
+                act()
+            } finally {
+                done.countDown()
+            }
         }
-        done.await()
+        if (isPosted) done.await()
     }
 
     private fun attempt(act: () -> Unit) {

@@ -2,13 +2,28 @@
 <resources>
     <string name="app_name">Nudgeling Test</string>
     <string name="loading">Snowwhite ist unterwegs …</string>
-    <string name="wave">Winken</string>
-    <string name="dance">Tanzen</string>
-    <string name="heart">Herz</string>
     <string name="pod">Pod-Ansicht</string>
     <string name="flip_x">Links/rechts tauschen</string>
     <string name="flip_y">Oben/unten tauschen</string>
     <string name="measure">Messen</string>
     <string name="pod_hint">Leg das Handy flach unter die klare Folie. „Zurück“ beendet die Ansicht.</string>
     <string name="failed">Hier klappt es nicht: %1$s</string>
+    <string name="apple">Apfel geben</string>
+    <string name="cake">Kuchen geben</string>
+    <string name="onigiri">Onigiri geben</string>
+    <string name="tea">Tee geben</string>
+    <string name="dance">Tanzen</string>
+    <string name="bed">Ins Bett schicken</string>
+    <string name="wake">Wecken</string>
+    <string name="options">Ansichten und Messen</string>
+    <string name="rest">Schlaf</string>
+    <string name="food">Essen</string>
+    <string name="closeness">Nähe</string>
+    <string name="play">Spielen</string>
+    <string name="curiosity">Neugier</string>
+    <string name="wishes">Wunsch: %1$s</string>
+    <plurals name="days">
+        <item quantity="one">%1$d Tag zusammen</item>
+        <item quantity="other">%1$d Tage zusammen</item>
+    </plurals>
 </resources>

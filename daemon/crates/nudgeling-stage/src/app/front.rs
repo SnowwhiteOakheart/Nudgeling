@@ -14,8 +14,19 @@ use nudgeling_protocol::{NoteLook, StageToDaemon};
 use nudgeling_render::offscreen::Picture;
 use nudgeling_stage_ui as ui;
 
+/// A picture that is finer than the pixels of the stage, as on a phone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fine {
+    /// So many of its pixels are one of the stage.
+    pub per_pixel: f32,
+    /// So many are one point of the UI.
+    pub per_point: f32,
+}
+
 #[allow(missing_debug_implementations)]
 pub struct Front {
+    /// `None`: the picture has the pixels of the stage.
+    pub fine: Option<Fine>,
     pub ctx: Context,
     ui: ui::Ui,
     scale: f32,
@@ -33,6 +44,7 @@ impl Default for Front {
         let ui = ui::Ui::new();
         ui.apply_style(&ctx);
         Self {
+            fine: None,
             ctx,
             ui,
             scale: 0.0,
@@ -52,16 +64,21 @@ impl Front {
     /// the user did there.
     pub fn frame(&mut self, stage: &mut Stage, input: RawInput) -> FullOutput {
         #[allow(clippy::float_cmp)]
-        if self.scale != stage.ui().scale {
+        if let Some(fine) = self.fine {
+            self.ctx.set_pixels_per_point(fine.per_point);
+        } else if self.scale != stage.ui().scale {
             self.scale = stage.ui().scale;
             ui::style::set_scale(&self.ctx, self.scale);
         }
         for command in stage.take_ui_commands() {
             self.obey(command);
         }
-        let points = self.ctx.pixels_per_point();
+        let points = self.points();
         let model = stage.ui();
-        self.ui.set_hand(model.hand.map(|h| ui::HandView {
+        // On a phone the hand that strokes is the finger of the user.
+        let shows_hand = self.fine.is_none() || stage.is_holding_food();
+        let hand = model.hand.filter(|_| shows_hand);
+        self.ui.set_hand(hand.map(|h| ui::HandView {
             at: to_points(h.at, points),
             figure_height: h.figure_height / points,
             angle: h.angle,
@@ -93,7 +110,7 @@ impl Front {
                 stage.on_ui(event);
             }
         }
-        let points = output.pixels_per_point;
+        let points = self.points();
         stage.board_scene(self.ui.board_scene(), points);
         let rects = self.ui.rects();
         let panels = rects.iter().map(|r| Rect {
@@ -116,6 +133,12 @@ impl Front {
         output
     }
 
+    /// Pixels of the stage for one point of the UI.
+    #[must_use]
+    pub fn points(&self) -> f32 {
+        self.ctx.pixels_per_point() / self.fine.map_or(1.0, |fine| fine.per_pixel)
+    }
+
     /// Turns the open menu to `page`; for pictures.
     pub fn show_page(&mut self, page: ui::Page) {
         self.ui.show_page(page);
@@ -133,7 +156,7 @@ impl Front {
 
     /// Whether the UI has something at `at` (window pixels) or holds the mouse.
     pub fn catches(&self, at: glam::Vec2) -> bool {
-        let at = to_points(at, self.ctx.pixels_per_point());
+        let at = to_points(at, self.points());
         self.ctx.egui_is_using_pointer() || self.ui.rects().iter().any(|r| r.contains(at))
     }
 
@@ -237,7 +260,7 @@ impl Front {
                     ui_model::Effect::Bulb => (ui::Effect::Bulb, 1),
                     ui_model::Effect::Exclaim => (ui::Effect::Exclaim, 1),
                 };
-                let scale = self.ctx.pixels_per_point();
+                let scale = self.points();
                 let (at, head) = (to_points(at, scale), head / scale);
                 self.ui.burst(what, at, side, head, amount);
             }

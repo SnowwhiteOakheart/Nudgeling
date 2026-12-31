@@ -1,0 +1,14 @@
+{
+  "back": ["Where were you? I was waiting!", "Welcome back!", "There you are again!", "Oh, back? I guarded everything.", "Hey! Nothing happened. Almost nothing.", "Finally! It was rather dark in your pocket.", "Back again? Lovely!"],
+  "need_food": ["I am hungry. There is an apple, cake and a rice ball down there. Will you give me something?", "My tummy is rumbling! There is food for me down there.", "Something to eat would be great. Just tap something tasty!"],
+  "need_closeness": ["I could use some closeness. Pet me for a bit, then I will feel better.", "I feel a little alone. Just stroke my hair with your finger.", "Do you have a moment for me? A few pats are enough."],
+  "need_play": ["I want some fun! Shall we dance?", "I want to move! Will you dance with me?", "I am bored. One little dance with you and all is well."],
+  "need_rest": ["I am tired. A nap or a cup of tea would do me good.", "I am low on energy. Will you send me to bed?", "Yawn … I could fall asleep standing up."],
+  "need_curiosity": ["I need something new! Will you lift me up? Everything looks different from above.", "I know everything here already. Carry me to another place.", "I could use some variety. Will you carry me around a little?"],
+  "wish_play": ["Will you dance with me?", "My feet are itching. Shall we dance?", "Just a little dance? Please!"],
+  "feel_bored": ["I am a little bored.", "It is so quiet here. Shall we dance?", "Hm, I could use some action.", "Bored! Any ideas?"],
+  "muse_any": ["You know what's nice? That you're here.", "I'm practising standing elegantly. Can you tell?", "It's actually quite cosy in your phone.", "Sometimes I imagine climbing out of here and sitting on your shoulder.", "Are you drinking enough? Just asking.", "When you put me in your pocket I count your steps. Until I lose count.", "Does it tickle you, too, when the phone buzzes?", "Your fingers are huge from here. But nice.", "Does the battery ever take a nap?", "Sometimes I wave at the people outside. Nobody waves back.", "Are you taking me somewhere today?"],
+  "muse_night": ["Still up? I'll stay awake with you.", "Look, it's all dark outside. And we are glowing.", "The moon is here already. So is your bed."],
+  "muse_autumn": ["One should scatter colourful leaves in here.", "Autumn is the best time for tea."],
+  "halloween": ["Boo! Trick or treat, or I'll haunt your phone!", "Your pocket is haunted tonight. Happy Halloween!"]
+}

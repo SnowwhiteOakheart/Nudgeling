@@ -65,6 +65,16 @@ impl Wish {
         }
     }
 
+    /// The same where nobody can talk to it or look for it.
+    #[must_use]
+    pub(super) const fn on_phone(self) -> Self {
+        match self {
+            Self::Talk => Self::Petting,
+            Self::Hide => Self::Play,
+            other => other,
+        }
+    }
+
     /// Whether `deed` is what it wished for. Hide and seek is a game, too.
     const fn is_granted_by(self, deed: Self) -> bool {
         match (self, deed) {

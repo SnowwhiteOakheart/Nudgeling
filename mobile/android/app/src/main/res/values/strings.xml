@@ -2,13 +2,28 @@
 <resources>
     <string name="app_name">Nudgeling Trial</string>
     <string name="loading">Snowwhite is on her way …</string>
-    <string name="wave">Wave</string>
-    <string name="dance">Dance</string>
-    <string name="heart">Heart</string>
     <string name="pod">Pod view</string>
     <string name="flip_x">Swap left/right</string>
     <string name="flip_y">Swap top/bottom</string>
     <string name="measure">Measure</string>
     <string name="pod_hint">Lay the phone flat below the clear sheet. Back ends the view.</string>
     <string name="failed">It does not work here: %1$s</string>
+    <string name="apple">Give an apple</string>
+    <string name="cake">Give cake</string>
+    <string name="onigiri">Give an onigiri</string>
+    <string name="tea">Give tea</string>
+    <string name="dance">Dance</string>
+    <string name="bed">Send to bed</string>
+    <string name="wake">Wake up</string>
+    <string name="options">Views and measuring</string>
+    <string name="rest">Sleep</string>
+    <string name="food">Food</string>
+    <string name="closeness">Closeness</string>
+    <string name="play">Play</string>
+    <string name="curiosity">Curiosity</string>
+    <string name="wishes">wishes: %1$s</string>
+    <plurals name="days">
+        <item quantity="one">%1$d day together</item>
+        <item quantity="other">%1$d days together</item>
+    </plurals>
 </resources>

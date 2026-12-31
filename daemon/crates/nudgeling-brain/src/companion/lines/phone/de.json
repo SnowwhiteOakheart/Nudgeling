@@ -1,0 +1,14 @@
+{
+  "back": ["Wo warst du? Ich hab gewartet!", "Willkommen zurück!", "Da bist du ja wieder!", "Oh, zurück? Ich hab alles bewacht.", "Hey! Es ist nichts passiert. Fast nichts.", "Endlich! In deiner Tasche war es ganz schön dunkel.", "Wieder da? Schön!"],
+  "need_food": ["Ich hab Hunger. Unten gibt es Apfel, Kuchen und Onigiri. Gibst du mir was?", "Mein Bauch knurrt! Da unten ist was zu essen für mich.", "Etwas zu essen wäre toll. Tipp einfach auf was Leckeres!"],
+  "need_closeness": ["Mir fehlt ein bisschen Nähe. Streichel mich kurz, dann geht's mir besser.", "Ich fühl mich ein wenig allein. Streich mir einfach mal mit dem Finger übers Haar.", "Hast du kurz Zeit für mich? Ein paar Streicheleinheiten reichen schon."],
+  "need_play": ["Mir fehlt Spaß! Tanzen wir?", "Ich will mich bewegen! Magst du mit mir tanzen?", "Mir ist langweilig. Ein kleiner Tanz mit dir, und alles ist gut."],
+  "need_rest": ["Ich bin müde. Ein Nickerchen oder eine Tasse Tee würden mir guttun.", "Mir fehlt Energie. Schickst du mich ins Bett?", "Gähn … Ich könnte im Stehen einschlafen."],
+  "need_curiosity": ["Ich brauch mal was Neues! Hebst du mich hoch? Von oben sieht alles anders aus.", "Hier kenn ich schon alles. Trag mich doch mal an einen anderen Platz.", "Mir fehlt Abwechslung. Trägst du mich ein bisschen herum?"],
+  "wish_play": ["Tanzt du mit mir?", "Mir kribbelt's in den Füßen. Tanzen wir?", "Ein kleiner Tanz? Bitte!"],
+  "feel_bored": ["Mir ist ein bisschen langweilig.", "Es ist so ruhig hier. Tanzen wir?", "Hm, mir fehlt ein bisschen Action.", "Langweilig! Hast du eine Idee?"],
+  "muse_any": ["Weißt du, was schön ist? Dass du da bist.", "Ich übe gerade, elegant zu stehen. Sieht man's?", "Eigentlich ist es ganz gemütlich in deinem Handy.", "Manchmal stell ich mir vor, ich kletter hier raus und setz mich auf deine Schulter.", "Trinkst du auch genug? Ich frag nur.", "Wenn du mich in die Tasche steckst, zähl ich deine Schritte. Bis ich mich verzähl.", "Kitzelt es dich auch, wenn das Handy brummt?", "Deine Finger sind von hier aus riesig. Aber nett.", "Ob der Akku auch mal ein Nickerchen macht?", "Ich winke manchmal den Leuten draußen zu. Keiner winkt zurück.", "Nimmst du mich heute irgendwohin mit?"],
+  "muse_night": ["So spät noch? Ich bleib mit dir wach.", "Schau mal, draußen ist es ganz dunkel. Und wir leuchten.", "Der Mond ist schon da. Dein Bett auch."],
+  "muse_autumn": ["Buntes Laub müsste man hier drin verstreuen.", "Herbst ist die beste Zeit für Tee."],
+  "halloween": ["Buh! Süßes, oder ich geister durch dein Handy!", "Heute Nacht spukt's in deiner Tasche. Happy Halloween!"]
+}

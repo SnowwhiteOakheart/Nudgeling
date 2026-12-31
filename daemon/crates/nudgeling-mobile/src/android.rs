@@ -17,7 +17,8 @@ use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
 
-use crate::{Room, Touch, View};
+use crate::room::language;
+use crate::{Resident, Room, Touch, View};
 
 // It is `const`; clippy does not see that for Android.
 #[allow(clippy::missing_const_for_thread_local)]
@@ -65,29 +66,53 @@ fn with_room<T>(act: impl FnOnce(&mut Room) -> T) -> Option<T> {
     ROOM.with_borrow_mut(|room| room.as_mut().map(act))
 }
 
+fn text_or_null<'a>(env: &mut Env<'a>, text: Option<String>) -> Result<JString<'a>, BridgeError> {
+    Ok(match text {
+        Some(text) => JString::from_str(env, text)?,
+        None => JString::default(),
+    })
+}
+
 fn size(width: jint, height: jint) -> (u32, u32) {
     (width.max(1).unsigned_abs(), height.max(1).unsigned_abs())
 }
 
-/// Reads the figure; takes a moment.
+/// Reads the figure; takes a moment. `saved`: what `takeSaved` gave, or `null`.
+/// `true`: that could not be read, it starts afresh.
 // SAFETY: the name is that of the native method in Kotlin and of nothing else.
 #[unsafe(no_mangle)]
 extern "system" fn Java_nudgeling_Native_open<'a>(
     env: EnvUnowned<'a>,
     _: JClass<'a>,
     figure: JByteArray<'a>,
+    file: JString<'a>,
+    saved: JString<'a>,
+    tag: JString<'a>,
     width: jint,
     height: jint,
     is_lean: jboolean,
-) {
+) -> jboolean {
     log_to_system();
     bridge(env, |env| {
         let bytes = env.convert_byte_array(&figure)?;
-        let room = Room::new(&bytes, size(width, height), is_lean)
+        let file = file.try_to_string(env)?;
+        let saved = if saved.is_null() {
+            None
+        } else {
+            Some(saved.try_to_string(env)?)
+        };
+        let resident = Resident {
+            figure: &bytes,
+            file: &file,
+            saved: saved.as_deref(),
+            language: language(&tag.try_to_string(env)?),
+        };
+        let room = Room::new(resident, size(width, height), is_lean)
             .map_err(|err| BridgeError::Room(format!("{err:#}")))?;
+        let has_lost_state = room.has_lost_state();
         ROOM.set(Some(room));
-        Ok(())
-    });
+        Ok(has_lost_state)
+    })
 }
 
 // SAFETY: as above.
@@ -170,15 +195,37 @@ extern "system" fn Java_nudgeling_Native_showPod<'a>(
 
 // SAFETY: as above.
 #[unsafe(no_mangle)]
-extern "system" fn Java_nudgeling_Native_play<'a>(
+extern "system" fn Java_nudgeling_Native_act<'a>(
     env: EnvUnowned<'a>,
     _: JClass<'a>,
-    gesture: JString<'a>,
+    what: JString<'a>,
 ) -> jboolean {
     bridge(env, |env| {
-        let gesture = gesture.try_to_string(env)?;
-        Ok(with_room(|room| room.play(&gesture)).unwrap_or(false))
+        let what = what.try_to_string(env)?;
+        Ok(with_room(|room| room.act(&what)).unwrap_or(false))
     })
+}
+
+/// See [`Room::news`]; `null`: no figure is open.
+// SAFETY: as above.
+#[unsafe(no_mangle)]
+extern "system" fn Java_nudgeling_Native_news<'a>(
+    env: EnvUnowned<'a>,
+    _: JClass<'a>,
+) -> JString<'a> {
+    let news = with_room(|room| room.news());
+    bridge(env, |env| text_or_null(env, news))
+}
+
+/// See [`Room::take_saved`]; `null`: nothing changed.
+// SAFETY: as above.
+#[unsafe(no_mangle)]
+extern "system" fn Java_nudgeling_Native_takeSaved<'a>(
+    env: EnvUnowned<'a>,
+    _: JClass<'a>,
+) -> JString<'a> {
+    let saved = with_room(Room::take_saved).flatten();
+    bridge(env, |env| text_or_null(env, saved))
 }
 
 /// Pictures per second, longest pause (ms), work per picture (ms), late pictures.

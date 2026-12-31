@@ -11,13 +11,17 @@ license.workspace = true
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
+# Companion and mood, without language models and database.
+nudgeling-brain = { path = "../nudgeling-brain", default-features = false }
 nudgeling-figure = { workspace = true }
 nudgeling-protocol = { workspace = true }
 nudgeling-render = { workspace = true }
 # Without its window on the desktop.
 nudgeling-stage = { path = "../nudgeling-stage", default-features = false }
 anyhow = { workspace = true }
+egui = { workspace = true }
 glam = { workspace = true }
+jiff = { workspace = true }
 raw-window-handle = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
