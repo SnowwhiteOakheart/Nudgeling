@@ -741,8 +741,31 @@ fn inner_life_and_clocks() {
         &DaemonToStage::Character {
             lines: vec!["Sehr frech".into()],
             has_changed: true,
+            traits: [70, 10, 20, 30, 40, 5].into(),
+            story: "Mag Regen.".into(),
         },
-        json!({"type": "character", "lines": ["Sehr frech"], "has_changed": true}),
+        json!({
+            "type": "character", "lines": ["Sehr frech"], "has_changed": true,
+            "traits": {"cheeky": 70, "cocky": 10, "proud": 20, "moody": 30, "affectionate": 40, "shy": 5},
+            "story": "Mag Regen."
+        }),
+    );
+    assert_stage(
+        &StageToDaemon::ShapeCharacter {
+            traits: Some([0, 0, 0, 0, 100, 0].into()),
+            story: None,
+        },
+        json!({
+            "type": "shape_character",
+            "traits": {"cheeky": 0, "cocky": 0, "proud": 0, "moody": 0, "affectionate": 100, "shy": 0}
+        }),
+    );
+    assert_stage(
+        &StageToDaemon::ShapeCharacter {
+            traits: None,
+            story: Some(String::new()),
+        },
+        json!({"type": "shape_character", "story": ""}),
     );
     assert_stage(
         &StageToDaemon::ResetCharacter,
@@ -2304,6 +2327,7 @@ fn playing_without_a_menu() {
         (TouchKind::Tap, TouchZone::Shoulder, ("tap", "shoulder")),
         (TouchKind::Tap, TouchZone::Side, ("tap", "side")),
         (TouchKind::Caress, TouchZone::Head, ("caress", "head")),
+        (TouchKind::Pull, TouchZone::Hand, ("pull", "hand")),
     ] {
         assert_stage(
             &StageToDaemon::AvatarTouched {

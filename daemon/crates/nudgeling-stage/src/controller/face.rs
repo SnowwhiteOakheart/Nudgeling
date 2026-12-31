@@ -538,6 +538,15 @@ impl Controller {
             eyes + Vec3::Z
         } else if let Some(hand) = self.watched_hand(eyes) {
             hand
+        } else if let Some(limb) = self.held_limb() {
+            // Now and then up to who does it.
+            let to = (limb - eyes).normalize_or(Vec3::Z);
+            let up = if self.time.rem_euclid(3.6) > 2.2 {
+                1.0
+            } else {
+                0.6
+            };
+            eyes + to.lerp((user - eyes).normalize_or(Vec3::Z), up)
         } else if let Some(friend) = self.friend(eyes) {
             friend
         } else if self.is_begging() || matches!(gesture, Some(Gesture::Nod | Gesture::ShakeHead)) {

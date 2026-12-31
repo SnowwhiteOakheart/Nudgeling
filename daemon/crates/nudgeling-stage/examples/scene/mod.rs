@@ -26,6 +26,9 @@ pub struct Scene {
     pub pending: Vec<Event>,
     /// Where the mouse is.
     pub pointer: Vec2,
+    /// It holds the figure since it was there.
+    pub is_holding: bool,
+    pub held_from: Vec2,
     pub ui: UiPicture,
 }
 
@@ -50,6 +53,8 @@ impl Scene {
             card,
             pending: Vec::new(),
             pointer: Vec2::new(1200.0, 500.0),
+            is_holding: false,
+            held_from: Vec2::ZERO,
             ui: UiPicture::default(),
         };
         scene.stage.on_connected();

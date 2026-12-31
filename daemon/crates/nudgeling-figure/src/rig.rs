@@ -253,6 +253,10 @@ pub trait Rig {
     fn set_grip(&mut self, is_left: bool, grip: Grip) {
         let _ = (is_left, grip);
     }
+    /// Somebody pulls at a hand or a foot; `None`: nobody does.
+    fn set_pull(&mut self, pull: Option<crate::pulled::Pull>) {
+        let _ = pull;
+    }
     /// Ankles in world space.
     fn set_sole_targets(&mut self, left: Vec3, right: Vec3, weight: f32);
     /// With [`BodyState::Lie`] and feet that are placed: how far its skirt lies

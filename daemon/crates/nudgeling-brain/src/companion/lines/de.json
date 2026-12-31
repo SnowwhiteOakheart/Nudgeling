@@ -339,6 +339,8 @@
     "touch_neck": ["Uh, am Hals bin ich kitzlig!", "Hihi, das kribbelt im Nacken!"],
     "touch_shoulder": ["Ahh, die Schulter war ganz verspannt.", "Mmh, eine Schultermassage!"],
     "touch_arm": ["Das ist nett am Arm.", "Hihi, ich krieg Gänsehaut am Arm."],
+    "pull_hand": ["Wohin gehen wir denn?", "Hey, der Arm ist angewachsen!", "Nicht so doll, ich komm ja schon."],
+    "pull_foot": ["Hey, mein Fuß! Ich fall gleich um!", "Auf einem Bein? Na gut, schau her.", "Gib mir meinen Fuß zurück!"],
     "touch_hand": ["Du hältst meine Hand? Schön.", "Hand in Hand, das mag ich."],
     "touch_nose": ["Stups! Das ist meine Nase!", "Hatschi! … Fast. Das kitzelt in der Nase."],
     "touch_cheek": ["Meine Wange wird ganz warm.", "Oh, so sanft an der Wange."],

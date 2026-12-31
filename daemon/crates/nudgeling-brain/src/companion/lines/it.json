@@ -339,6 +339,8 @@
     "touch_neck": ["Uh, sul collo soffro il solletico!", "Hihi, che formicolio sul collo!"],
     "touch_shoulder": ["Ahh, avevo la spalla così tesa.", "Mmh, un massaggio alle spalle!"],
     "touch_arm": ["Che bello, sul braccio.", "Hihi, mi viene la pelle d'oca sul braccio."],
+    "pull_hand": ["Dove andiamo?", "Ehi, quel braccio è attaccato a me!", "Non così forte, arrivo."],
+    "pull_foot": ["Ehi, il mio piede! Adesso cado!", "Su una gamba sola? Va bene, guarda.", "Ridammi il piede!"],
     "touch_hand": ["Mi tieni la mano? Che bello.", "Mano nella mano, mi piace."],
     "touch_nose": ["Bip! Quello è il mio naso!", "Etciù! … Quasi. Mi solletica il naso."],
     "touch_cheek": ["Mi si scalda tutta la guancia.", "Oh, che dolce, sulla guancia."],

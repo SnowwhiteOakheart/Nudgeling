@@ -339,6 +339,8 @@
     "touch_neck": ["¡Uh, en el cuello tengo cosquillas!", "¡Jiji, qué cosquilleo en el cuello!"],
     "touch_shoulder": ["Ahh, tenía el hombro muy tenso.", "¡Mmm, un masaje en los hombros!"],
     "touch_arm": ["Qué agradable en el brazo.", "Jiji, se me pone la piel de gallina en el brazo."],
+    "pull_hand": ["¿Adónde vamos?", "¡Oye, que ese brazo es mío!", "No tan fuerte, que ya voy."],
+    "pull_foot": ["¡Eh, mi pie! ¡Que me caigo!", "¿A la pata coja? Vale, mira.", "¡Devuélveme el pie!"],
     "touch_hand": ["¿Me coges de la mano? Qué bonito.", "De la mano, así me gusta."],
     "touch_nose": ["¡Pum! ¡Esa es mi nariz!", "¡Achís! … Casi. Me hace cosquillas en la nariz."],
     "touch_cheek": ["Se me calienta la mejilla.", "Oh, qué suave en la mejilla."],

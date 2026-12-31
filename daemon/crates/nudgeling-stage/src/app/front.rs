@@ -278,6 +278,8 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         }),
         character: model.character.clone(),
         character_changed: model.character_changed,
+        traits: model.traits,
+        story: model.story.clone(),
         accessories: model.accessories.clone(),
         things: model.things.clone(),
         worn_thing: model.worn_thing.clone(),
@@ -367,6 +369,9 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::TalksForgotten(id) => UiEvent::Tell(StageToDaemon::ForgetTalks { id }),
         E::PhotoRemoved(id) => UiEvent::Tell(StageToDaemon::RemovePhoto { id }),
         E::DiaryPageRemoved(id) => UiEvent::Tell(StageToDaemon::RemoveDiaryPage { id }),
+        E::CharacterShaped { traits, story } => {
+            UiEvent::Tell(StageToDaemon::ShapeCharacter { traits, story })
+        }
         E::CharacterReset => UiEvent::Tell(StageToDaemon::ResetCharacter),
         E::MemoryForgotten(id) => UiEvent::Tell(StageToDaemon::ForgetMemory { id }),
         E::GarmentSwitched { id, on } => UiEvent::GarmentSwitched { id, on },

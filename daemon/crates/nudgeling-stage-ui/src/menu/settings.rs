@@ -282,7 +282,7 @@ impl Menu {
         }
     }
 
-    /// What it became. It cannot be chosen, only taken back.
+    /// What it became, and the way to choose that.
     fn character(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let input = view.input;
         let title = view.t(T::Character);
@@ -313,7 +313,24 @@ impl Menu {
                     events.push(UiEvent::CharacterReset);
                 }
             }
+            ui.add_space(5.0);
+            let words = if self.shaping.is_open {
+                T::ShapeCharacterDone
+            } else {
+                T::ShapeCharacter
+            };
+            let size = vec2(ui.available_width(), 28.0);
+            if widgets::Button::new(view.t(words), Kind::Inner)
+                .text_size(13.0)
+                .sized(ui, size)
+                .clicked()
+            {
+                self.shaping.is_open = !self.shaping.is_open;
+            }
         });
+        if self.shaping.is_open {
+            self.shape_character(ui, view, events);
+        }
     }
 
     /// Comes with the friendship, one after the other.

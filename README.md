@@ -174,7 +174,7 @@ Nudgeling has no account, no advertising and no server of its own.
 
 | What | When | Who gets what |
 | --- | --- | --- |
-| Remote language model | Off until you set one up with your own key | Your provider: conversations and remembered details, never pictures |
+| Remote language model | Off until you set one up with your own key | Your provider: conversations, remembered details and what you wrote about its personality, never pictures |
 | Weather | Off until you name a town or let Windows find your location | Open-Meteo: the town's name once, then only coordinates rounded to about a kilometre. Your location is never stored. A remote model learns the town's name if it looks up the weather |
 | Questions it cannot answer | When you ask one; you can switch it off | [Exa](https://exa.ai), or Wikipedia if Exa does not answer: the words to search for, not the conversation |
 | Films and books | During a visit, for the two figures to talk about; the same switch | The same: titles to search for, nothing about you |

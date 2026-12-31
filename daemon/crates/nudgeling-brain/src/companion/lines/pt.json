@@ -339,6 +339,8 @@
     "touch_neck": ["Ui, no pescoço faz cócegas!", "Hihi, que arrepio no pescoço!"],
     "touch_shoulder": ["Ahh, meu ombro estava tão tenso.", "Hmm, uma massagem nos ombros!"],
     "touch_arm": ["Que gostoso no braço.", "Hihi, meu braço ficou arrepiado."],
+    "pull_hand": ["Aonde a gente vai?", "Ei, esse braço é meu!", "Não tão forte, já estou indo."],
+    "pull_foot": ["Ei, meu pé! Vou cair!", "Numa perna só? Tá bom, olha só.", "Devolve o meu pé!"],
     "touch_hand": ["Está segurando minha mão? Que bom.", "De mãos dadas, eu gosto disso."],
     "touch_nose": ["Plim! Esse é o meu nariz!", "Atchim! … Quase. Isso faz cócegas no nariz."],
     "touch_cheek": ["Minha bochecha está ficando quentinha.", "Oh, que carinho na bochecha."],

@@ -940,7 +940,7 @@ pub fn shoot(
         };
         if spoken.sound.exists() {
             let pcm = nudgeling_voice::wav::decode(&std::fs::read(&spoken.sound)?)?;
-            let frames = LipSync::new(&text).push(&pcm);
+            let frames = LipSync::default().push(&pcm);
             let beats = nudgeling_daemon::beats::of(&text, Language::En, 100, 1.0);
             add(
                 spoken.at,

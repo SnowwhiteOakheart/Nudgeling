@@ -27,6 +27,7 @@ use crate::model::{Material, Model, NodeId};
 use crate::moves::Tumble;
 use crate::pajamas::Pajamas;
 use crate::passing::{Manner, Passing};
+use crate::pulled::Pull;
 use crate::ragdoll::{Joint, Ragdoll};
 use crate::rig::{Aabb, BodyState, Grip, Left, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::rising::Rising;
@@ -736,6 +737,10 @@ impl Rig for Avatar {
         self.ik.grips[usize::from(is_left)] = Some(grip);
     }
 
+    fn set_pull(&mut self, pull: Option<Pull>) {
+        self.ik.pull = pull.filter(|pull| pull.at.is_finite() && pull.weight > 0.0);
+    }
+
     fn set_sole_targets(&mut self, left: Vec3, right: Vec3, weight: f32) {
         self.ik.soles = Reach {
             right,
@@ -1013,6 +1018,7 @@ impl Rig for Avatar {
         if let Some(look) = &self.model.look {
             self.faces.set_look(look, yaw, pitch);
         }
+        self.faces.move_lips(delta);
         self.faces
             .write(&mut self.pose.morphs, &mut self.pose.materials);
         self.flows.update(delta, &mut self.pose.materials);

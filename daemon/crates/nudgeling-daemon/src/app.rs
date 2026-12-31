@@ -3405,6 +3405,18 @@ async fn stage_event_loop(ctx: Ctx) {
                 life::lock(ctx.life.companion()).forgets_character();
                 ctx.backups.forget();
             }
+            StageToDaemon::ShapeCharacter { traits, story } => {
+                let mut companion = life::lock(ctx.life.companion());
+                if let Some(traits) = traits {
+                    companion.sets_traits(traits);
+                }
+                if let Some(story) = story {
+                    companion.is_told_who_it_is(&story);
+                    drop(companion);
+                    // What was there before is gone.
+                    ctx.backups.forget();
+                }
+            }
             StageToDaemon::LookForUpdates if ctx.updates_itself.is_some() => {
                 ctx.wants_version.notify_one()
             }

@@ -533,12 +533,52 @@ fn needs_are_named_for_screen_readers() {
 }
 
 #[test]
+fn the_character_can_be_shaped() {
+    let shaped = |traits, story: Option<&str>| UiEvent::CharacterShaped {
+        traits,
+        story: story.map(str::to_owned),
+    };
+    let told = UiInput {
+        traits: [70, 10, 20, 30, 40, 5].into(),
+        story: "Mag Regen.".into(),
+        ..input()
+    };
+    let mut h = open(told, Page::Figure);
+    assert!(h.query_by_label("Schüchtern").is_none(), "folded at first");
+    click(&mut h, "Selbst bestimmen");
+    h.get_by_role_and_label(egui::accesskit::Role::Slider, "Schüchtern")
+        .focus();
+    h.run();
+    h.key_press(egui::Key::ArrowRight);
+    h.run();
+    let wanted = [70, 10, 20, 30, 40, 10].into();
+    assert_eq!(events(&mut h), [shaped(Some(wanted), None)]);
+    let text = h.get_by_role_and_label(egui::accesskit::Role::MultilineTextInput, "Persönlichkeit");
+    assert_eq!(text.value().as_deref(), Some("Mag Regen."));
+    text.focus();
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::MultilineTextInput, "Persönlichkeit")
+        .type_text(" Immer.");
+    h.run();
+    click(&mut h, "Speichern");
+    let sent = events(&mut h);
+    assert!(
+        matches!(&sent[..], [UiEvent::CharacterShaped { traits: None, story: Some(story) }]
+            if story.contains("Immer.") && story.contains("Mag Regen.")),
+        "{sent:?}"
+    );
+}
+
+#[test]
 fn character_and_what_it_may_notice() {
     let mut h = open(input(), Page::Figure);
     h.get_by_label("Sehr frech und schlagfertig");
     click(&mut h, "Auf Ursprung zurücksetzen");
     assert_eq!(events(&mut h), []);
-    click(&mut h, "Wirklich? Alles Gelernte geht verloren");
+    click(
+        &mut h,
+        "Wirklich? Gelerntes und Geschriebenes geht verloren",
+    );
     assert_eq!(events(&mut h), [UiEvent::CharacterReset]);
     let unchanged = UiInput {
         character_changed: false,

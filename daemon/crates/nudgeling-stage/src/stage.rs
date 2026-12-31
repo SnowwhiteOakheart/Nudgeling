@@ -373,6 +373,12 @@ impl Stage {
         self.controller.anchor
     }
 
+    /// Where a joint of the figure is, desktop pixels.
+    #[must_use]
+    pub fn joint_px(&self, joint: nudgeling_figure::Joint) -> Vec2 {
+        self.controller.joint_px(joint)
+    }
+
     /// Of the figure.
     #[must_use]
     pub fn height_px(&self) -> f32 {

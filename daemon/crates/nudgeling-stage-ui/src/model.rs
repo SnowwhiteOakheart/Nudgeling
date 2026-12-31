@@ -530,6 +530,10 @@ pub struct UiInput {
     pub character: Vec<String>,
     /// It is no longer as it was at first.
     pub character_changed: bool,
+    /// How strong its traits are.
+    pub traits: nudgeling_protocol::TraitLevels,
+    /// What the user wrote about who it is.
+    pub story: String,
     /// What it may wear so far.
     pub accessories: Vec<Accessory>,
     /// More of that from content folders.
@@ -616,6 +620,8 @@ impl Default for UiInput {
             inner: None,
             character: Vec::new(),
             character_changed: false,
+            traits: nudgeling_protocol::TraitLevels::default(),
+            story: String::new(),
             accessories: Vec::new(),
             things: Vec::new(),
             worn_thing: None,
@@ -666,6 +672,11 @@ pub enum UiEvent {
     TalksRequested,
     /// Deleted one of them, `None`: all.
     TalksForgotten(Option<i64>),
+    /// The user decides what it is like.
+    CharacterShaped {
+        traits: Option<nudgeling_protocol::TraitLevels>,
+        story: Option<String>,
+    },
     /// Takes its character back to how it was at first.
     CharacterReset,
     /// Removes this page of the diary.

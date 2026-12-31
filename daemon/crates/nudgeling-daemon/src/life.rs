@@ -1502,6 +1502,8 @@ impl Life {
             let character = DaemonToStage::Character {
                 lines: portrait.lines,
                 has_changed: portrait.has_changed,
+                traits: portrait.traits,
+                story: portrait.story,
             };
             let posture = DaemonToStage::SetPosture {
                 posture: companion.posture(now, mood),

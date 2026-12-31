@@ -13,6 +13,7 @@ mod notepad;
 mod pages;
 mod photos;
 mod settings;
+mod shaping;
 mod side;
 mod timer;
 mod weather;
@@ -319,6 +320,7 @@ pub(crate) struct Menu {
     /// file and name.
     figure_name: String,
     name_filled: Option<(String, Option<String>)>,
+    shaping: shaping::Shaping,
     /// Part of the name of a figure on the internet.
     searched: String,
     /// Among the settings.
@@ -354,6 +356,7 @@ impl Menu {
             photos: photos::Photos::default(),
             figure_name: String::new(),
             name_filled: None,
+            shaping: shaping::Shaping::default(),
             searched: String::new(),
             search: side::Search::default(),
             random: Random::seeded(),

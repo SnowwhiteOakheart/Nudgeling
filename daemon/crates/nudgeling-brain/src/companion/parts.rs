@@ -56,6 +56,7 @@ impl Companion {
             zone,
         });
         let is_tap = touch == TouchKind::Tap;
+        let is_pull = touch == TouchKind::Pull;
         if zone == Z::Foot && usual.stimulus == Some(Stimulus::Annoyed) {
             // It laughs, but it means it.
             let is_enough = usual.gesture == Some(G::Flinch);
@@ -63,7 +64,11 @@ impl Companion {
                 gesture: usual
                     .gesture
                     .map(|g| if is_enough { G::PushAway } else { g }),
-                line: Some(self.words(Topic::TouchFootEnough)),
+                line: Some(self.words(if is_pull {
+                    Topic::PullFoot
+                } else {
+                    Topic::TouchFootEnough
+                })),
                 ..usual
             };
         }
@@ -80,6 +85,8 @@ impl Companion {
             G::PullRightFoot
         };
         let (topic, face, ms, gesture) = match zone {
+            Z::Foot if is_pull => (Topic::PullFoot, E::Surprised, 2200, None),
+            Z::Hand if is_pull => (Topic::PullHand, E::Happy, 2600, None),
             Z::Foot => (Topic::TouchFoot, E::Happy, 2600, Some(lifts)),
             Z::Side => return self.side_poked(usual),
             Z::Belly => (Topic::TouchBelly, E::Happy, 2600, Some(G::TouchBelly)),
@@ -103,7 +110,7 @@ impl Companion {
             Z::Head | Z::Body | Z::Private | Z::Shoulder | Z::Arm => return usual,
         };
         // Some have their own way to be ticklish.
-        let own = if zone == Z::Foot && self.rng.next_f32() < 0.3 {
+        let own = if zone == Z::Foot && !is_pull && self.rng.next_f32() < 0.3 {
             self.character_words(Moment::SidePoked, 0.9)
         } else {
             None
@@ -154,10 +161,22 @@ impl Companion {
         let part = language.pick(part.0, part.1);
         let how = match last.touch {
             TouchKind::Tap => language.pick("angestupst", "poked"),
-            TouchKind::Stroke | TouchKind::Caress => language.pick("gestreichelt", "stroked"),
+            _ => language.pick("gestreichelt", "stroked"),
         };
         Some(match language {
+            PromptLanguage::De if last.touch == TouchKind::Pull => {
+                let part = if last.zone == Z::Foot {
+                    "am Fuß"
+                } else {
+                    "an der Hand"
+                };
+                format!("Der Nutzer hat dich gerade {part} genommen und daran gezogen.")
+            }
             PromptLanguage::De => format!("Der Nutzer hat dich gerade {part} {how}."),
+            _ if last.touch == TouchKind::Pull => {
+                let part = if last.zone == Z::Foot { "foot" } else { "hand" };
+                format!("The user has just taken you by the {part} and pulled at it.")
+            }
             _ => format!("The user has just {how} you {part}."),
         })
     }
@@ -234,6 +253,21 @@ mod tests {
         assert!(all.iter().any(|r| r.gesture == Some(Gesture::PushAway)));
         assert!(all.iter().any(|r| r.gesture == Some(Gesture::Sulk)));
         assert!(is_ticklish(TouchZone::Foot) && !is_ticklish(TouchZone::Hand));
+    }
+
+    #[test]
+    fn has_something_to_say_when_it_is_pulled() {
+        for zone in [TouchZone::Hand, TouchZone::Foot] {
+            let mut c = figure();
+            let told: Vec<_> = (0..8)
+                .map(|i| touch(&mut c, i * 60, TouchKind::Pull, zone))
+                .collect();
+            assert!(told.iter().any(|r| r.line.is_some()), "{zone:?}");
+            // Its hands and feet are not free for a gesture.
+            assert!(told.iter().all(|r| r.gesture.is_none()), "{zone:?}");
+            let note = c.touch_note(at(421), PromptLanguage::En);
+            assert!(note.is_some_and(|note| note.contains("pulled at it")));
+        }
     }
 
     #[test]

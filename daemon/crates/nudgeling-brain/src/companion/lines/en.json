@@ -339,6 +339,8 @@
     "touch_neck": ["Ooh, my neck is ticklish!", "Hehe, that tingles on my neck!"],
     "touch_shoulder": ["Ahh, my shoulder was so tense.", "Mmh, a shoulder massage!"],
     "touch_arm": ["That feels nice on my arm.", "Hehe, I'm getting goosebumps on my arm."],
+    "pull_hand": ["Where are we going?", "Hey, that arm is attached to me!", "Not so hard, I'm coming."],
+    "pull_foot": ["Hey, my foot! I'm going to fall over!", "On one leg? All right, watch me.", "Give me my foot back!"],
     "touch_hand": ["You're holding my hand? How nice.", "Hand in hand, I like that."],
     "touch_nose": ["Boop! That's my nose!", "Achoo! … Almost. That tickles my nose."],
     "touch_cheek": ["My cheek is getting all warm.", "Oh, so gentle on my cheek."],

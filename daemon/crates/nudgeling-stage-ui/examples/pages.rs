@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use egui::{Pos2, Rect, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use nudgeling_protocol::{
     Accessory, AudioDevice, Card, CardGame, CardHand, CardPlayer, CardSeat, CardTable, CardWish,
     FigureVoice, FirstItem, FirstPhoto, HandCard, MakesRoom, OpenSheet, Paint, Rank, SheetItem,
@@ -370,6 +371,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let photo = std::env::args().nth(2);
     let mut pages = vec![
         (Page::Figure, "figure"),
+        (Page::Figure, "figure_shaped"),
         (Page::Behaviour, "behaviour"),
         (Page::Daily, "daily"),
         (Page::Voice, "voice"),
@@ -417,6 +419,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     (
                         ui,
                         match name {
+                            "figure_shaped" => UiInput {
+                                character: vec![match language {
+                                    UiLanguage::De => "Ziemlich frech und schlagfertig".into(),
+                                    UiLanguage::En => "Quite cheeky and quick-witted".into(),
+                                    UiLanguage::Zh => "相当调皮又伶牙俐齿".into(),
+                                }],
+                                traits: [60, 30, 20, 30, 25, 5].into(),
+                                ..input(language)
+                            },
                             "notepad" => input_writing(language, false),
                             "notepad_new" => input_writing(language, true),
                             "dropped" => UiInput {
@@ -442,6 +453,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 harness.state_mut().0.open_menu(page);
             }
             harness.run_steps(6);
+            if name == "figure_shaped" {
+                let button = match language {
+                    UiLanguage::De => "Selbst bestimmen",
+                    UiLanguage::En => "Shape it yourself",
+                    UiLanguage::Zh => "自己调整",
+                };
+                harness.get_by_label(button).click();
+                harness.run_steps(6);
+            }
             // The photos come from a thread.
             std::thread::sleep(std::time::Duration::from_millis(200));
             harness.run_steps(2);

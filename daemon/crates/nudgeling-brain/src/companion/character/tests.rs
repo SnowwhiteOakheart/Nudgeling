@@ -204,3 +204,53 @@ fn a_nature_from_before_there_was_a_television_is_kept() {
     let read: Nature = serde_json::from_value(json).expect("still readable");
     assert_eq!(read, nature);
 }
+
+#[test]
+fn the_user_decides_what_it_is_like() {
+    let mut c = treated(NIA, Lesson::Petted, 20);
+    let grown = c.traits();
+    let mut levels = grown.levels();
+    assert_eq!(levels.all().len(), Trait::ALL.len());
+    levels.shy = 90;
+    levels.cheeky = 0;
+    c.sets_traits(levels);
+    assert_eq!(c.traits().levels(), levels);
+    assert_eq!(
+        c.traits().of(Trait::Affectionate),
+        grown.of(Trait::Affectionate),
+        "what was not touched stays as it grew"
+    );
+    assert_eq!(c.temperament(), Temperament::Shy, "it lives like that too");
+    assert!(c.portrait(UiLanguage::De).has_changed);
+    // It goes on growing from there.
+    for day in 30..50 {
+        for _ in 0..30 {
+            c.learns(Lesson::Praised, at(day));
+        }
+    }
+    assert!(c.traits().of(Trait::Shy) < 0.8);
+    c.forgets_character();
+    assert_eq!(c.traits(), figure(NIA).traits());
+}
+
+#[test]
+fn the_user_writes_who_it_is() {
+    let mut c = figure(NIA);
+    assert_eq!(c.story_prompt(PromptLanguage::De), None);
+    c.is_told_who_it_is("  Du warst Seefahrerin.\nDu sagst oft \u{7}Ahoi. ");
+    assert_eq!(c.story(), "Du warst Seefahrerin.\nDu sagst oft Ahoi.");
+    let prompt = c.story_prompt(PromptLanguage::En).expect("a story");
+    assert!(prompt.contains("Seefahrerin") && prompt.contains("rules"));
+    // Stored with it, and everybody has their own.
+    let stored = serde_json::to_string(c.state()).expect("json");
+    let state: CompanionState = serde_json::from_str(&stored).expect("state");
+    let mut c = Companion::new(state, Temperament::default(), 5, at(0));
+    c.is_figure("leo_winter.vrm");
+    assert_eq!(c.story(), "");
+    c.is_figure(NIA);
+    assert!(c.portrait(UiLanguage::De).story.contains("Ahoi"));
+    c.is_told_who_it_is(&"x".repeat(9000));
+    assert_eq!(c.story().len(), LONGEST_STORY);
+    c.forgets_character();
+    assert_eq!(c.story(), "");
+}

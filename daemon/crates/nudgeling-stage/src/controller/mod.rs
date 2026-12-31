@@ -10,6 +10,7 @@ mod lean;
 mod locomotion;
 mod peek;
 mod perch;
+mod pull;
 mod ride;
 mod squeeze;
 mod stumble;
@@ -108,6 +109,7 @@ pub struct Controller {
     peek: peek::Peeking,
     stumbling: Option<stumble::Stumbling>,
     squeezed: squeeze::Squeezed,
+    pulled: pull::Pulled,
 }
 
 impl fmt::Debug for Controller {
@@ -161,6 +163,7 @@ impl Controller {
             peek: peek::Peeking::default(),
             stumbling: None,
             squeezed: squeeze::Squeezed::default(),
+            pulled: pull::Pulled::default(),
         };
         controller.space.aim(anchor, None);
         controller.sync_position();
@@ -245,6 +248,7 @@ impl Controller {
             && !self.is_seat_bound()
             && !self.is_stumbling()
             && !self.is_squeezed()
+            && self.is_pulled().is_none()
     }
 
     /// Does it move so much that every frame counts?
@@ -258,6 +262,7 @@ impl Controller {
             || self.is_squeezed()
             || self.time - self.perch.moved_at < SEAT_RIDE_S
             || (self.perch.state.is_acrobatic() && !self.is_up_behind())
+            || self.held_limb().is_some()
             || self.is_talking()
             || self.moves_in_talk()
             || self.is_panting()
@@ -347,6 +352,7 @@ impl Controller {
         self.update_lean(delta);
         self.update_stumble(delta);
         self.update_squeeze(delta);
+        self.update_pull(delta);
         self.update_ride(delta);
         self.update_carry(delta);
         self.space.aim(self.anchor, Some(delta));

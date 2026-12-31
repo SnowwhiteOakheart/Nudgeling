@@ -37,6 +37,7 @@ mod pajamas;
 pub mod parts;
 mod passing;
 pub mod placeholder;
+pub mod pulled;
 pub mod ragdoll;
 mod repose;
 pub mod rig;

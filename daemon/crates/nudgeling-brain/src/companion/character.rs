@@ -2,15 +2,15 @@
 //! user treats it, and what it learns to like. Every figure has its own, by its
 //! file, and keeps it whether it lives here or visits.
 //!
-//! The user cannot set them, only take a figure back to its origin. Edges are
-//! wanted: it may be snippy, cocky or proud.
+//! Who does not like them sets them, or writes who the figure is; from there on
+//! it goes on growing. Edges are wanted: it may be snippy, cocky or proud.
 
 pub mod words;
 
 use std::collections::BTreeMap;
 
 use jiff::civil::Date;
-use nudgeling_protocol::{Activity, Food, PromptLanguage, UiLanguage};
+use nudgeling_protocol::{Activity, Food, PromptLanguage, TraitLevels, UiLanguage};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::friends::Manner;
@@ -35,6 +35,8 @@ const SHOWS: f32 = 0.35;
 const STRONG: f32 = 0.65;
 /// Shifted by this much it is no longer as it was.
 const CHANGED: f32 = 0.08;
+/// Longest text of the user about who it is, in letters.
+const LONGEST_STORY: usize = 1500;
 /// Liking of a food that makes a favourite, or takes a dislike away.
 const LOVES: f32 = 1.0;
 const PUTS_UP: f32 = 0.5;
@@ -103,6 +105,15 @@ impl Traits {
     #[must_use]
     pub const fn of(&self, what: Trait) -> f32 {
         self.0[what as usize]
+    }
+
+    /// For the menu.
+    #[must_use]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn levels(&self) -> TraitLevels {
+        self.0
+            .map(|level| (level * 100.0).round().clamp(0.0, 100.0) as u8)
+            .into()
     }
 
     /// The strongest first, only those that show.
@@ -258,11 +269,20 @@ pub struct Nature {
     pastimes: [f32; PASTIMES.len()],
     /// What it wants to achieve.
     pub(super) goals: Goals,
+    /// Traits that the user set, in place of those of its origin.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    set: Option<[Option<f32>; 6]>,
+    /// Who it is, in the user's words.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    story: String,
 }
 
 impl Nature {
     fn traits(&self, origin: &Origin) -> Traits {
         let mut traits = origin.traits;
+        for (now, set) in traits.0.iter_mut().zip(self.set.unwrap_or_default()) {
+            *now = set.filter(|set| set.is_finite()).unwrap_or(*now);
+        }
         for (now, shift) in traits.0.iter_mut().zip(self.shift) {
             // What is stored may be nonsense.
             let shift = if shift.is_finite() { shift } else { 0.0 };
@@ -286,7 +306,9 @@ impl Nature {
 
     fn has_changed(&self) -> bool {
         let far = |shift: &f32| shift.abs() >= CHANGED;
-        self.shift.iter().any(far)
+        self.set.is_some()
+            || !self.story.is_empty()
+            || self.shift.iter().any(far)
             || self.foods.iter().any(|liking| *liking >= PUTS_UP)
             || self.pastimes.iter().any(|liking| *liking >= PUTS_UP)
     }
@@ -337,6 +359,10 @@ pub struct Portrait {
     pub lines: Vec<String>,
     /// It is no longer as it was at first.
     pub has_changed: bool,
+    /// How strong its traits are.
+    pub traits: TraitLevels,
+    /// What the user wrote about it.
+    pub story: String,
 }
 
 impl Companion {
@@ -375,8 +401,9 @@ impl Companion {
             return self.temperament;
         }
         let nature = characters.nature();
-        let shift = |what: Trait| nature.map_or(0.0, |nature| nature.shift[what as usize]);
         let traits = self.traits();
+        let origin = Origin::of(&characters.now);
+        let shift = |what: Trait| traits.of(what) - origin.traits.of(what);
         let took_over = [
             (Trait::Affectionate, Temperament::Cuddly),
             (Trait::Shy, Temperament::Shy),
@@ -390,7 +417,7 @@ impl Companion {
             || {
                 nature
                     .and_then(|nature| nature.temperament)
-                    .unwrap_or_else(|| Origin::of(&characters.now).temperament)
+                    .unwrap_or(origin.temperament)
             },
             |(_, temperament)| temperament,
         )
@@ -434,6 +461,62 @@ impl Companion {
         characters.known.remove(&characters.now);
         self.offended_ms = None;
         self.dirty = true;
+    }
+
+    /// The user wants its traits like this. Those that are so already stay as
+    /// they grew.
+    pub fn sets_traits(&mut self, levels: TraitLevels) {
+        let now = self.traits().levels().all();
+        let Some(nature) = self.state.characters.nature_mut() else {
+            return;
+        };
+        for (i, (level, now)) in levels.all().into_iter().zip(now).enumerate() {
+            if level != now {
+                nature.set.get_or_insert_default()[i] = Some(f32::from(level.min(100)) / 100.0);
+                nature.shift[i] = 0.0;
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// The user wrote down who it is; empty: as it comes.
+    pub fn is_told_who_it_is(&mut self, story: &str) {
+        let story: String = (story.trim().chars())
+            .filter(|c| *c == '\n' || !c.is_control())
+            .take(LONGEST_STORY)
+            .collect();
+        if let Some(nature) = self.state.characters.nature_mut() {
+            nature.story = story;
+            self.dirty = true;
+        }
+    }
+
+    /// What the user wrote about who it is.
+    #[must_use]
+    pub fn story(&self) -> &str {
+        let nature = self.state.characters.nature();
+        nature.map_or("", |nature| &nature.story)
+    }
+
+    /// The same for the beginning of the prompt: it stays the same from turn to
+    /// turn. `None` if there is nothing.
+    #[must_use]
+    pub fn story_prompt(&self, language: PromptLanguage) -> Option<String> {
+        let story = self.story();
+        (!story.is_empty()).then(|| match language {
+            PromptLanguage::De => format!(
+                "\n\nDer Nutzer hat selbst aufgeschrieben, wer du bist und wie du redest:\n\
+                 {story}\n\
+                 Das geht deiner Beschreibung oben und deinem übrigen Charakter vor. Die Regeln, \
+                 die jetzt folgen, gelten trotzdem."
+            ),
+            PromptLanguage::En => format!(
+                "\n\nThe user wrote down who you are and how you talk:\n\
+                 {story}\n\
+                 That goes before your description above and the rest of your character. The \
+                 rules that follow now still hold."
+            ),
+        })
     }
 
     /// How a snack goes down, and what it makes of it for the next time.
@@ -570,6 +653,7 @@ impl Companion {
             return Portrait::default();
         }
         let traits = self.traits();
+        let levels = traits.levels();
         let mut lines: Vec<String> = traits
             .showing()
             .into_iter()
@@ -595,7 +679,8 @@ impl Companion {
         let Some(nature) = characters.nature() else {
             return Portrait {
                 lines,
-                has_changed: false,
+                traits: levels,
+                ..Portrait::default()
             };
         };
         let grown = |up: bool| {
@@ -623,6 +708,8 @@ impl Companion {
         Portrait {
             lines,
             has_changed: nature.has_changed(),
+            traits: levels,
+            story: nature.story.clone(),
         }
     }
 

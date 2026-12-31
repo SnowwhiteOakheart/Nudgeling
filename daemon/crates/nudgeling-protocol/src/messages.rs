@@ -735,6 +735,12 @@ pub enum DaemonToStage {
         lines: Vec<String>,
         /// It has changed since it moved in, so it can go back to its origin.
         has_changed: bool,
+        /// How strong its traits are.
+        #[serde(default)]
+        traits: TraitLevels,
+        /// What the user wrote about who it is.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        story: String,
     },
 
     /// Alarms, timers and the pomodoro, for the menu. Sent after connecting
@@ -2592,6 +2598,18 @@ pub enum StageToDaemon {
     /// The user takes the character of the figure back to its origin.
     ResetCharacter,
 
+    /// The user decides what the figure is like. From there on it goes on
+    /// growing by itself.
+    ShapeCharacter {
+        /// Those that differ from what it is like now are set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        traits: Option<TraitLevels>,
+        /// Who it is, in the user's words, for the language model; empty: as
+        /// it comes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        story: Option<String>,
+    },
+
     /// The user wants to know whether there are newer versions of the programs
     /// the models run in. The daemon answers in the bubble and asks before it
     /// loads anything.
@@ -2878,6 +2896,52 @@ pub enum InterruptReason {
     Shutdown,
 }
 
+/// How strong the traits of a figure are, in percent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TraitLevels {
+    /// Quick-witted, teases back.
+    pub cheeky: u8,
+    /// Overconfident.
+    pub cocky: u8,
+    /// Thinks a lot of itself.
+    pub proud: u8,
+    /// Snippy and stubborn.
+    pub moody: u8,
+    /// Clingy.
+    pub affectionate: u8,
+    /// Timid.
+    pub shy: u8,
+}
+
+impl TraitLevels {
+    /// In the order of the fields.
+    #[must_use]
+    pub const fn all(&self) -> [u8; 6] {
+        [
+            self.cheeky,
+            self.cocky,
+            self.proud,
+            self.moody,
+            self.affectionate,
+            self.shy,
+        ]
+    }
+}
+
+impl From<[u8; 6]> for TraitLevels {
+    fn from([cheeky, cocky, proud, moody, affectionate, shy]: [u8; 6]) -> Self {
+        Self {
+            cheeky,
+            cocky,
+            proud,
+            moody,
+            affectionate,
+            shy,
+        }
+    }
+}
+
 /// How the avatar was touched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2888,6 +2952,8 @@ pub enum TouchKind {
     Caress,
     /// Short click.
     Tap,
+    /// Held by the hand or a foot, and pulled a little.
+    Pull,
 }
 
 /// How the avatar takes it when its window is shaken.

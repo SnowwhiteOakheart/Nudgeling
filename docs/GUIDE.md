@@ -40,7 +40,9 @@ stumbles or, after a hard jerk, falls over. Drag a window past it, and now and t
 together with it in between, and it gets squashed until there is room again.
 With **Settings → Behavior → Windows push it aside** (off at first) a window you drag into it pushes it along, also while it stands in front
 of your windows. Behind them it always works like that, as long as **Join in when you drag windows** is on.
-**Carry it** by dragging: it dangles from the hand or foot you
+**Take it by the hand** or by a foot and pull gently: it stays on its feet and gives way, stands on one leg, or walks along with you.
+Pull harder or upwards, and you lift it.
+**Carry it** by dragging it anywhere else: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. In its bed, on its sofa or in its armchair it stays where it is comfortable:
 dragging then pushes it to the left or right with its furniture, and it goes on with what it does. **Right-click** it (or click it with
 the middle button) and a wheel opens around it, with a field to write in below. Just type: Enter sends, Shift+Enter starts a new line.
@@ -104,7 +106,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
 "Settings" has six areas on the left, and a search that finds a setting in any of them. Explanations are short; the small arrow behind one unfolds the rest.
 
 * **Figure:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
-  Russian, Chinese, Japanese, Korean), its character, its size, things to wear, a wardrobe with what its file brings to take off or change (clothes with nothing below them stay on; Snowwhite has a dress, a bikini, sportswear and casual clothes, also on “put on your bikini”; shoes it took off can be moved with the mouse or hidden), more dances, ragdoll falls. Your own `.glb` and
+  Russian, Chinese, Japanese, Korean), its character, which you can shape yourself (six sliders, and a text about who it is; the text needs a language model), its size, things to wear, a wardrobe with what its file brings to take off or change (clothes with nothing below them stay on; Snowwhite has a dress, a bikini, sportswear and casual clothes, also on “put on your bikini”; shoes it took off can be moved with the mouse or hidden), more dances, ragdoll falls. Your own `.glb` and
   `.vrm` files go into the folder that "Add your own figures …" opens. "More figures" there lists those of the
   collection [otakusoul-data](https://github.com/SnowwhiteOakheart/otakusoul-data): search a name, press "Load …", read size,
   maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.

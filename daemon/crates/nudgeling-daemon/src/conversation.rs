@@ -766,7 +766,7 @@ impl Conversation {
         let mut pcm = Pcm::clone(&pcm);
         pcm.samples.iter_mut().for_each(|s| *s *= gain);
         let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
-        let mut lips = LipSync::new(noise.spelled(of.language));
+        let mut lips = LipSync::default();
         self.lock_visemes().insert(id, lips.push(&pcm));
         *self.lock_noise() = Some(id);
         voice.speaker.begin(id, pcm);
@@ -1015,7 +1015,6 @@ impl Conversation {
             .speaker
             .is_idle()
             .then(|| self.model_process.step_aside());
-        let mut lips = LipSync::new(text);
         // The speech server knows no pace. Whatever comes after this, lip-sync
         // included, sees only what is played.
         let (pace, pitch) = guest.map_or_else(
@@ -1023,6 +1022,7 @@ impl Conversation {
             |guest| (guest.pace, guest.pitch),
         );
         let mut stretch = stretch_for(pace, pitch);
+        let mut lips = LipSync::raised(f32::from(pitch) / 100.0);
         let mut speech = tokio::select! {
             () = cancel.cancelled() => return Ok(None),
             speech = voice.tts.speak(text, language.code(), Some(manner.style)) => speech?,
@@ -1487,6 +1487,13 @@ impl Conversation {
         let prompts = language.of_prompts();
         let identity = self.reflexes.identity();
         let mut prompt = identity.prompt(&self.persona, language);
+        if let Some(companion) = &self.companion {
+            prompt.push_str(
+                &life::lock(companion)
+                    .story_prompt(prompts)
+                    .unwrap_or_default(),
+            );
+        }
         prompt.push_str(prompts.pick(CONTEXT_GUIDE, CONTEXT_GUIDE_EN));
         prompt.push_str(prompts.pick(LENGTH_GUIDE, LENGTH_GUIDE_EN));
         prompt.push_str(&feeling::guide(language));

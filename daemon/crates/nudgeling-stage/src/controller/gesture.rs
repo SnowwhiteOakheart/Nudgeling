@@ -255,6 +255,9 @@ impl Controller {
         if self.busy || self.is_carried() || self.perch.state == Perch::Explore {
             return;
         }
+        if self.is_pulled().is_some() && !self.pulls_away_for(motion) {
+            return;
+        }
         if matches!(motion, Gesture::ShowBack | Gesture::FaceUser)
             && self.gesture.motion == Some(Gesture::ShowBack)
         {

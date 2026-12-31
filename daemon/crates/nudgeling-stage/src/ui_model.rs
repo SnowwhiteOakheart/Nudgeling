@@ -46,6 +46,8 @@ pub struct UiModel {
     /// See [`DaemonToStage::Character`].
     pub character: Vec<String>,
     pub character_changed: bool,
+    pub traits: nudgeling_protocol::TraitLevels,
+    pub story: String,
     pub alarms: Vec<AlarmItem>,
     pub everyday: Everyday,
     pub tasks: Vec<TaskItem>,

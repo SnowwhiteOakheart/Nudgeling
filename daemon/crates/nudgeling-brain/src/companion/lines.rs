@@ -531,6 +531,8 @@ topics! {
     /// Its arm is stroked.
     TouchArm,
     /// Its hand is touched.
+    PullHand,
+    PullFoot,
     TouchHand,
     /// Its nose is touched.
     TouchNose,

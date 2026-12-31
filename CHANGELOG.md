@@ -22,9 +22,12 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion knows more of its body: it rubs its arm, folds its hands, scratches its neck and puts its hands on its thighs, by itself or when you ask. Its hands lie on what it is wearing at the moment.
 - After a fall on its bottom your companion rubs it with a sour face, and after stumbling it scratches its neck, embarrassed.
 - If your companion has several outfits, you can now change them in the wheel around it under “Clothes”.
+- Take your companion by the hand or by a foot and pull gently: it stays standing and gives way, balances on one leg or walks along with you. Pull harder or upwards, and you lift it as before.
+- If you do not like the character of your companion, shape it yourself under Settings → Figure → Character: with six sliders, from cheeky to shy, and with a text of your own about who it is and how it talks. The text needs a language model, the sliders always work.
 
 ### Changed
 
+- The mouth of your companion now forms the vowels you really hear, in every language and also when it giggles or sighs. The lips glide from one shape to the next instead of jumping.
 - Your companion finds programs and windows even if the speech recognition spells their names the way they sound, like “Diskort” for Discord.
 - You can cancel a single alarm by its time, by what it is for or by its place in the list, and not only all of them at once.
 

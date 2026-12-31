@@ -613,7 +613,9 @@ fn has_a_face_for_everything() {
             assert_ne!(avatar.pose().morphs, calm, "{name}: {viseme}");
         }
         avatar.set_viseme("sil", 1.0);
-        avatar.update(FRAME);
+        for _ in 0..30 {
+            avatar.update(FRAME);
+        }
         assert_eq!(avatar.pose().morphs, calm, "{name}");
     }
 }

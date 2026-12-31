@@ -339,6 +339,8 @@
     "touch_neck": ["Ouh, ça chatouille dans le cou !", "Hihi, ça picote dans le cou !"],
     "touch_shoulder": ["Ahh, mon épaule avait bien besoin de ça.", "Mmh, un massage des épaules !"],
     "touch_arm": ["C'est agréable sur le bras.", "Hihi, j'ai la chair de poule sur le bras."],
+    "pull_hand": ["On va où comme ça ?", "Hé, ce bras est à moi !", "Pas si fort, j'arrive."],
+    "pull_foot": ["Hé, mon pied ! Je vais tomber !", "Sur une jambe ? D'accord, regarde.", "Rends-moi mon pied !"],
     "touch_hand": ["Tu me tiens la main ? C'est gentil.", "Main dans la main, j'aime bien ça."],
     "touch_nose": ["Pouet ! C'est mon nez !", "Atchoum ! … Presque. Ça chatouille le nez."],
     "touch_cheek": ["Ma joue devient toute chaude.", "Oh, quelle douceur sur la joue."],

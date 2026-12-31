@@ -21,9 +21,12 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur kennt mehr von ihrem Körper: Sie reibt sich den Arm, legt die Hände ineinander, kratzt sich im Nacken und legt die Hände auf die Oberschenkel, von selbst oder wenn du sie bittest. Ihre Hände liegen dabei auf dem, was sie gerade trägt.
 - Nach einem Sturz auf den Hintern reibt ihn sich deine Figur mit saurer Miene, und nach dem Stolpern kratzt sie sich verlegen im Nacken.
 - Hat deine Figur mehrere Outfits, kannst du sie jetzt auch im Rad um sie herum unter „Umziehen“ wechseln.
+- Nimm deine Figur an der Hand oder am Fuß und zieh sanft: Sie bleibt stehen und gibt nach, balanciert auf einem Bein oder läuft mit dir mit. Ziehst du fester oder nach oben, hebst du sie wie bisher hoch.
+- Gefällt dir der Charakter deiner Figur nicht, bestimmst du ihn jetzt selbst unter Einstellungen → Figur → Charakter: mit sechs Reglern von frech bis schüchtern und mit einem eigenen Text darüber, wer sie ist und wie sie redet. Der Text braucht ein Sprachmodell, die Regler wirken immer.
 
 ### Changed
 
+- Der Mund deiner Figur formt jetzt die Vokale, die du wirklich hörst, in jeder Sprache und auch beim Kichern oder Seufzen. Die Lippen gleiten von einer Form in die nächste, statt zu springen.
 - Deine Figur findet Programme und Fenster auch dann, wenn die Spracherkennung ihre Namen so schreibt, wie sie klingen, etwa „Diskort“ für Discord.
 - Du kannst einen einzelnen Wecker löschen, nach seiner Uhrzeit, seinem Anlass oder seiner Stelle in der Liste, und nicht nur alle auf einmal.
 

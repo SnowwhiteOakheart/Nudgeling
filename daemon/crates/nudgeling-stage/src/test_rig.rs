@@ -248,3 +248,19 @@ pub fn run(c: &mut Controller, seconds: f32) {
 pub fn near(a: Vec2, b: Vec2) -> bool {
     a.distance(b) < 0.02
 }
+
+/// Snowwhite after a while in this state.
+pub fn snowwhite(state: BodyState) -> Controller {
+    use nudgeling_figure::avatar::Avatar;
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../avatars/snowwhite_oakheart.vrm");
+    let model = nudgeling_figure::load_file(&file).expect("bundled Snowwhite");
+    let mut avatar = Avatar::new(model).expect("rig");
+    avatar.set_body_state(state);
+    for _ in 0..180 {
+        avatar.update(1.0 / 60.0);
+    }
+    let mut space = Space::new(two_screens(), 700.0, 30.0);
+    space.follow_with(vec2(892.0, 768.0), vec2(446.0, 1200.0));
+    Controller::new(space, Box::new(avatar), file)
+}

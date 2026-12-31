@@ -85,7 +85,7 @@ Drafts, in this order. None of them punishes staying away: no lost streaks, no g
 ## Known limits
 
 - Holding a key to talk does not work while a program with administrator rights is in front.
-- The mouth moves by vowels guessed from the sound, not by phonemes.
+- The mouth moves by the vowels in the sound. Consonants such as m and p do not close it by themselves.
 - The wheel around the figure does not close by a click elsewhere on Wayland.
 
 ## Ideas, not planned

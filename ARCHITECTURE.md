@@ -194,7 +194,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `move_seat` | the user drags the sofa or tea table that both friends share: it goes `by` pixels to the right, in both stages at the same time |
 | `land_catch` | while it fishes: this `catch` is at the hook; the stage winds it in (about six seconds) and shows it until the activity ends |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
-| `character` | sentences about what it is like, for the menu, and whether it `has_changed` since it moved in; after connecting and on change |
+| `character` | sentences about what it is like, for the menu, whether it `has_changed` since it moved in, its six `traits` in percent and the `story` the user wrote; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `everyday` | appointments, until when a meeting lasts, and the switches `morning_summary`, `evening_chat`, `stays_on_monitor`, `in_public`, `still_in_public`, for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
@@ -264,7 +264,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `open_sheet` / `drop_sheet` | puts a sheet on top, without `id` a new one / throws it away |
 | `read_sheet` / `stop_reading` | reads a sheet or a marked `part` of it aloud / stops that; `notepad` says with `is_reading` that it does |
 | `work_on_sheet` / `stop_sheet_work` / `undo_sheet_work` | a `wish` (`go_on`, `improve`, `shorten`, `tell` with words) for a sheet or a marked `part` of it / stops it / takes the figure's last change back |
-| `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on a `zone`: `head`, `nose`, `cheek`, `ear`, `neck`, `shoulder`, `arm`, `hand`, `side`, `belly`, `back`, `leg`, `knee`, `foot`, or `body` for anything else; a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`). `is_left`: on its own left side |
+| `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) / `pull` (held by a `hand` or `foot` for 0.6 s) on a `zone`: `head`, `nose`, `cheek`, `ear`, `neck`, `shoulder`, `arm`, `hand`, `side`, `belly`, `back`, `leg`, `knee`, `foot`, or `body` for anything else; a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`). `is_left`: on its own left side |
 | `seat_dragged` | the user drags the figure sideways on a seat shared with a friend, `by` pixels to the right; the daemon answers both stages with `move_seat`. Alone the stage moves the furniture itself |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
@@ -296,6 +296,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `photo` / `remove_photo` | the PNG `take_photo` asked for / the user removes a picture from the album |
 | `remove_diary_page` | the user removes a page of the diary |
 | `reset_character` | the user takes the character of the figure back to its origin |
+| `shape_character` | the user sets `traits` (percent) or writes a `story`: who the figure is; what is missing stays |
 | `look_for_updates` | the user wants to know whether there are newer versions; answered in the bubble, nothing is loaded without a yes |
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
@@ -736,9 +737,10 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Measured on 2026-12-25** (RTX 5090 Laptop, Gemma 4 12B Q4, no game, `voice-test --read-ahead`, 5 to 11 turns): first audio 1.54 s on
   average with whole sentences, 0.96–1.17 s in pieces, **0.53 s** with the voice first (0.44–0.68 s). The pause that tells the end of what
   the user says (0.7 s) comes before that.
-* **Visemes** (`nudgeling-voice::visemes`): mouth opening from the 50 ms audio envelope (exactly in
-  sync with what is heard), mouth shape walks through the vowels of the sentence, four hops each. TTS phoneme
-  timings can replace the shape heuristic later.
+* **Visemes** (`nudgeling-voice::visemes`): from the sound alone, one keyframe every 40 ms. The opening follows the
+  loudness without hisses, the shape the vowel that is heard (`formants.rs`, after Uvi, MIT): at 8 kHz linear prediction of order 10
+  over 30 ms finds the two lowest resonances, and the nearest of a, i, u, e and o wins. It needs no text, so it works in every language and
+  for sounds without words; a visitor's raised voice is reckoned out. The figure crate lets the lips glide between shapes (35 ms).
 * **VAD**: Silero (`silero.rs`: the 16 kHz network computed in plain Rust, weights embedded, 0.1 ms per 32 ms
   block) decides what is speech; an adaptive noise floor (300 ms calibration) adds the level check for barge-in.
   300 ms preroll, 700 ms hangover; after 260 ms of silence the transcription starts already and is used if the
@@ -873,7 +875,13 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   What the user does (`Lesson`) moves them a little, at most 0.04 a day and 0.6 in all; foods and pastimes grow on it too. The temperament
   (pace of the needs) is that of the origin until a trait takes over; `--temperament` and the choice of older versions are the start of
   the first figure. The traits pick lines (`Moment`), how stubborn it is, how a visitor behaves (`manner_of`) and how two figures get
-  along (`Chemistry`), and stand in the context of the model. The menu gets sentences (`character`); `reset_character` is the only way in.
+  along (`Chemistry`), and stand in the context of the model. The menu gets sentences and levels (`character`).
+  With `shape_character` the user sets a trait, which takes the place of the origin and goes on growing from there, or writes up to 1,500
+  letters about who it is; these stand in the system prompt after the persona (`story_prompt`), where they cost nothing from turn to turn.
+  `reset_character` takes both back.
+* **Pulled by the hand** (`controller/pull.rs` in the stage, `pulled.rs` in the figure crate): dragging a hand or foot of a figure that stands moves
+  only that. The upper body leans after an arm and the free arm goes out; with a foot up the hips go over the other leg and the heel goes
+  up behind, so a skirt stays down. Pulled aside beyond its reach it walks along (`step_along`), pulled up or tugged hard it is carried as usual.
 * **Bearing** (`grudge.rs`, `set_posture`): sulky, confident, proud, tender or shy, out of its mood and traits, a grudge or on request
   (`act_…` of `use_body`, ten minutes). The figure crate poses it (`mood.rs`), the stage adds gaze, pace and the face that stays below all
   others. A grudge ends with the second petting, a favourite snack, an apology or by itself after 3 to 12 minutes.

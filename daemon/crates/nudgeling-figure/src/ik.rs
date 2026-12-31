@@ -14,6 +14,7 @@ use crate::gesture::{Gesture, crossed_aim, side};
 use crate::lounge::Lounge;
 use crate::model::{LookAt, LookKind, NodeId};
 use crate::mood::{Hands, Posture};
+use crate::pulled::Pull;
 use crate::ragdoll::Points;
 use crate::rig::Grip;
 use crate::skeleton::{Skeleton, arc};
@@ -85,6 +86,8 @@ pub(crate) struct Ik {
     /// See [`Rig::set_folded`](crate::rig::Rig::set_folded).
     pub(crate) folded: f32,
     pub(crate) toes: f32,
+    /// A hand or foot somebody pulls at.
+    pub(crate) pull: Option<Pull>,
     pub(crate) look_target: Vec3,
     pub(crate) look_weight: f32,
     /// Where the head is turned to, if not to where it looks.
@@ -139,6 +142,7 @@ impl Ik {
             soles: Reach::default(),
             folded: 0.0,
             toes: 0.0,
+            pull: None,
             look_target: Vec3::ZERO,
             look_weight: 0.0,
             head_target: None,
@@ -237,6 +241,9 @@ impl Ik {
                 skeleton.rotate_bone(foot, PITCH, -self.toes * self.soles.weight);
             }
         }
+        if let Some(pull) = &self.pull {
+            pull.body(skeleton, to_model, self.height);
+        }
         self.breathe(skeleton);
         self.lift_shoulders(skeleton);
         let looks = self.look_weight
@@ -296,6 +303,9 @@ impl Ik {
             if let Some(gesture) = self.gesture {
                 self.pose_hands(skeleton, gesture, to_model);
             }
+        }
+        if let Some(pull) = &self.pull {
+            pull.arms(skeleton, to_model, self.height, &self.fingers);
         }
         if self.grounded > 0.001 {
             self.stand_on_ground(skeleton);

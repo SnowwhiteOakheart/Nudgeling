@@ -77,6 +77,45 @@ fn cinema(path: &Path, scenes: &mut [&mut Scene]) -> Result<(), Box<dyn std::err
 /// After so long all cards are shuffled and dealt (s).
 const CARDS_DEALT: f32 = 7.0;
 
+/// "pull_<hand|foot|led>": the mouse takes its left hand or foot after 0.1 s,
+/// goes around with it, and lets go after 4 s.
+fn pull(s: &mut Scene, limb: &str, time: f32) {
+    use nudgeling_figure::Joint;
+    let height = s.stage.height_px();
+    let joint = if limb == "foot" {
+        Joint::LFoot
+    } else {
+        Joint::LHand
+    };
+    if !(0.1..4.1).contains(&time) {
+        if s.is_holding {
+            s.stage
+                .on_pointer(PointerEvent::Released(MouseButton::Left), s.pointer);
+            s.is_holding = false;
+        }
+        return;
+    }
+    if !s.is_holding {
+        s.is_holding = true;
+        s.pointer = s.stage.joint_px(joint);
+        s.held_from = s.pointer;
+        s.stage
+            .on_pointer(PointerEvent::Pressed(MouseButton::Left), s.pointer);
+    }
+    let share = (time - 0.1) / 4.0;
+    let turn = share * std::f32::consts::TAU;
+    let by = match limb {
+        "foot" => Vec2::new(0.1 * turn.sin(), -0.13 * (1.0 - turn.cos())),
+        "led" => Vec2::new(0.9 * share, -0.12 * (share * 8.0).min(1.0)),
+        _ => Vec2::new(
+            -0.22 * (1.0 - turn.cos()) + 0.3 * turn.sin().abs(),
+            -0.27 * (1.0 - turn.cos()),
+        ),
+    };
+    s.pointer = s.held_from + by * height;
+    s.stage.on_pointer(PointerEvent::Moved, s.pointer);
+}
+
 /// "strip_<what>@<step>,<from>,<count>": pictures of a movement side by side, every
 /// `step` seconds. `what`: a gesture, "walk", "idle", "music" (120 beats a minute),
 /// or a `.vrma` file to dance to.
@@ -96,6 +135,7 @@ fn strip(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::er
     }
     match what {
         "idle" | "music" => {}
+        pulled if pulled.starts_with("pull_") => {}
         "walk" => s.tell(
             json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 0.0,
             "target": {"x": 200, "y": 1040}, "locomotion": "walk"}),
@@ -113,6 +153,9 @@ fn strip(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::er
             if what == "music" && time - told > 1.99 {
                 s.tell(json!({"type": "music", "beat": {"period_ms": 500, "next_ms": 500}}))?;
                 told = time;
+            }
+            if let Some(limb) = what.strip_prefix("pull_") {
+                pull(s, limb, time);
             }
             let next = (until - time).min(1.0 / 60.0);
             s.play(next);

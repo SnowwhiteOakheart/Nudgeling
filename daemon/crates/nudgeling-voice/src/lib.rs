@@ -8,6 +8,7 @@
 //! * [`vad`] — cuts the microphone stream into utterances, with a stricter
 //!   barge-in mode.
 //! * [`foley`] — small sounds of what the figure does, computed.
+//! * [`formants`] — which vowel is heard.
 //! * [`silero`] — neural speech detector behind the VAD.
 //! * [`speech`] — clients for OpenAI-compatible STT/TTS servers (CrispASR).
 //! * [`chunker`] — sentence chunking of streamed LLM text, TTS cleanup.
@@ -20,6 +21,7 @@ pub mod beat;
 pub mod chunker;
 pub mod devices;
 pub mod foley;
+pub mod formants;
 pub mod silero;
 pub mod speech;
 pub mod stretch;

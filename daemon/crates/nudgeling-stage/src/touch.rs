@@ -6,6 +6,7 @@
 //! about it is decided by the daemon (`avatar_touched`, `avatar_carried`).
 
 use glam::Vec2;
+use nudgeling_figure::Joint;
 use nudgeling_figure::parts::Part;
 use nudgeling_protocol::{CarryState, StageToDaemon, TouchKind, TouchZone};
 
@@ -18,6 +19,8 @@ use crate::interaction::Interaction;
 const DRAG_START_PX: f32 = 8.0;
 /// So far beside the figure a click still counts.
 const EDGE_PX: f32 = 6.0;
+/// Held by a hand or foot for so long (s) it says something about it.
+const PULLED_S: f32 = 0.6;
 /// Upper share of the body that counts as the head.
 const HEAD_SHARE: f32 = 0.24;
 /// Down to here a tap is one on the shoulder, and on its side.
@@ -51,6 +54,8 @@ const NEAR_SHARE: f32 = 0.09;
 enum Hold {
     /// Nothing yet; it may become a tap.
     Rests,
+    /// Holds its hand or foot while it stands there; whether it was told.
+    Pulls(TouchZone, bool, bool),
     /// Carries it; the feet relative to the pointer.
     Carries(Vec2),
     /// Pushes it to the side together with what it sits or lies on; how far it
@@ -133,7 +138,7 @@ impl Touch {
     /// Every frame: whether the pointer is waved to and fro before its nose.
     pub fn is_waved_at(&mut self, c: &Controller, now: f64) -> bool {
         let height = c.hand_scale_px();
-        let from_head = c.joint_px(nudgeling_figure::Joint::HeadTop) - c.pointer;
+        let from_head = c.joint_px(Joint::HeadTop) - c.pointer;
         let is_near = from_head.abs().cmplt(WAVES_NEAR * height).all();
         if !is_near || self.is_pressed() {
             self.waves.reset();
@@ -164,7 +169,7 @@ impl Touch {
     /// Before its face, too fast and too straight for petting.
     fn is_quick(&self, c: &Controller, pointer: Vec2) -> bool {
         let (height, swing) = (c.height_px(), c.hand_scale_px());
-        let top = c.joint_px(nudgeling_figure::Joint::HeadTop).y;
+        let top = c.joint_px(Joint::HeadTop).y;
         pointer.y > top + height * FACE_BELOW
             && self.speed.x > swing * WAVES_SPEED
             && self.speed.x > self.speed.y * 1.5
@@ -271,14 +276,26 @@ impl Touch {
             matches!(press.hold, Hold::Rests) && pointer.distance(press.at) >= DRAG_START_PX;
         if begins && has_furniture {
             press.hold = Hold::Slides(0.0);
-        } else if begins {
-            press.hold = Hold::Carries(c.anchor - press.at);
+        } else if begins && let Some((limb, zone, is_left)) = limb_at(c, press.at) {
+            press.hold = Hold::Pulls(zone, is_left, false);
             i.on_clicked(c, out);
-            c.pick_up(press.at);
-            out.push(StageToDaemon::AvatarCarried {
-                state: CarryState::PickedUp,
-                drop_px: 0,
-            });
+            c.take_by(limb, press.at);
+        } else if begins {
+            press.hold = lift(c, i, press.at, out);
+        }
+        if let Hold::Pulls(zone, is_left, was_told) = &mut press.hold {
+            c.pull_to(pointer);
+            if c.is_lifted_by_it() {
+                c.free_limb();
+                press.hold = lift(c, i, pointer, out);
+            } else if !*was_told && c.is_pulled().is_some_and(|time| time > PULLED_S) {
+                *was_told = true;
+                out.push(StageToDaemon::AvatarTouched {
+                    touch: TouchKind::Pull,
+                    zone: *zone,
+                    is_left: *is_left,
+                });
+            }
         }
         if let Hold::Carries(grip) = press.hold {
             c.carry_to(pointer + grip, pointer);
@@ -297,6 +314,7 @@ impl Touch {
                     seat: to_point(c.seat_px()),
                 });
             }
+            Hold::Pulls(..) => c.free_limb(),
             Hold::Slides(_) => {}
             Hold::Rests => {
                 let (zone, is_left) = tapped(c, press.at);
@@ -308,6 +326,39 @@ impl Touch {
             }
         }
     }
+}
+
+/// From here on the user carries it by what is at `pointer`.
+fn lift(
+    c: &mut Controller,
+    i: &mut Interaction,
+    pointer: Vec2,
+    out: &mut Vec<StageToDaemon>,
+) -> Hold {
+    i.on_clicked(c, out);
+    let grip = c.anchor - pointer;
+    c.pick_up(pointer);
+    out.push(StageToDaemon::AvatarCarried {
+        state: CarryState::PickedUp,
+        drop_px: 0,
+    });
+    Hold::Carries(grip)
+}
+
+/// The hand or foot that can be pulled there, while it stands.
+fn limb_at(c: &Controller, at: Vec2) -> Option<(Joint, TouchZone, bool)> {
+    if !c.can_be_pulled() || c.rig().places().is_empty() || is_private(c, at) {
+        return None;
+    }
+    let (zone, is_left) = place_of(c, at);
+    let limb = match (zone, is_left) {
+        (TouchZone::Hand, true) => Joint::LHand,
+        (TouchZone::Hand, false) => Joint::RHand,
+        (TouchZone::Foot, true) => Joint::LFoot,
+        (TouchZone::Foot, false) => Joint::RFoot,
+        _ => return None,
+    };
+    Some((limb, zone, is_left))
 }
 
 fn zone_of(c: &Controller, at: Vec2) -> TouchZone {
@@ -421,7 +472,7 @@ fn is_private(c: &Controller, at: Vec2) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_rig::{controller, run};
+    use crate::test_rig::{controller, run, snowwhite};
     use glam::vec2;
 
     #[test]
@@ -525,26 +576,8 @@ mod tests {
         assert_eq!(c.anchor.y, start.y);
     }
 
-    /// Snowwhite after a while in this state.
-    fn snowwhite(state: nudgeling_figure::rig::BodyState) -> Controller {
-        use nudgeling_figure::avatar::Avatar;
-        use nudgeling_figure::rig::Rig as _;
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../avatars/snowwhite_oakheart.vrm");
-        let model = nudgeling_figure::load_file(&file).expect("bundled Snowwhite");
-        let mut avatar = Avatar::new(model).expect("rig");
-        avatar.set_body_state(state);
-        for _ in 0..180 {
-            avatar.update(1.0 / 60.0);
-        }
-        let mut space = crate::space::Space::new(crate::test_rig::two_screens(), 700.0, 30.0);
-        space.follow_with(vec2(892.0, 768.0), vec2(446.0, 1200.0));
-        Controller::new(space, Box::new(avatar), file)
-    }
-
     #[test]
     fn knows_every_part_of_its_body() {
-        use nudgeling_figure::Joint;
         use nudgeling_figure::rig::BodyState;
         for state in [BodyState::Idle, BodyState::Sit] {
             let c = snowwhite(state);

@@ -143,6 +143,8 @@ const BLUSHES: [&str; 7] = [
 ];
 
 const VISEMES: [&str; 5] = ["aa", "ih", "ou", "ee", "oh"];
+/// The lips take about this long from one shape to the next (s).
+const LIPS_S: f32 = 0.035;
 const BLINKS: [&str; 3] = ["blink", "blinkLeft", "blinkRight"];
 /// Names of `ARKit`'s shapes begin like this.
 const ARKIT: [&str; 7] = ["brow", "cheek", "eye", "jaw", "mouth", "nose", "tongue"];
@@ -220,6 +222,8 @@ pub(crate) struct Faces {
     faces: BTreeMap<String, Face>,
     /// The materials without any face.
     rest: Vec<MaterialState>,
+    /// Where the lips go, in the order of [`VISEMES`].
+    mouth: [f32; 5],
     changed: bool,
 }
 
@@ -288,6 +292,7 @@ impl Faces {
         Self {
             faces,
             rest: model.materials.iter().map(|m| m.at_rest()).collect(),
+            mouth: [0.0; 5],
             changed: true,
         }
     }
@@ -377,10 +382,25 @@ impl Faces {
         }
     }
 
-    /// Sets this viseme and resets the others.
+    /// The mouth goes to this viseme, and lets go of the others.
     pub(crate) fn set_viseme(&mut self, name: &str, weight: f32) {
-        for viseme in VISEMES {
-            self.set(viseme, if viseme == name { weight } else { 0.0 });
+        self.mouth = VISEMES.map(|viseme| if viseme == name { weight } else { 0.0 });
+    }
+
+    /// Moves the lips on: they glide from one shape into the next.
+    pub(crate) fn move_lips(&mut self, delta: f32) {
+        let share = 1.0 - (-delta / LIPS_S).exp();
+        for (viseme, wish) in VISEMES.into_iter().zip(self.mouth) {
+            let now = self.faces.get(viseme).map_or(0.0, |face| face.weight);
+            let next = now + (wish - now) * share;
+            self.set(
+                viseme,
+                if (next - wish).abs() < 0.01 {
+                    wish
+                } else {
+                    next
+                },
+            );
         }
     }
 
@@ -694,9 +714,14 @@ mod tests {
         faces.set("strain", 0.0);
         faces.set("nonsense", 1.0);
         faces.set_viseme("ih", 0.5);
+        faces.move_lips(0.02);
+        faces.write(&mut morphs, &mut []);
+        assert!((0.1..0.4).contains(&morphs[0][3]), "on its way");
+        faces.move_lips(1.0);
         faces.write(&mut morphs, &mut []);
         assert_eq!(morphs[0], [1.0, 0.0, 0.9, 0.5]);
         faces.set_viseme("sil", 1.0);
+        faces.move_lips(1.0);
         faces.write(&mut morphs, &mut []);
         assert_eq!(morphs[0], [1.0, 0.0, 0.9, 0.0]);
     }
