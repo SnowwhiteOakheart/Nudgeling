@@ -29,6 +29,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - When graphics memory is short, your companion now estimates much better what its models need. It moves a part to the processor in time instead of overfilling the card and getting very slow.
 - Models from OpenAI that think before they answer now work, and other online models of this kind no longer run out of room before they say anything.
+- Snowwhite's brooch now moves with the bodice it is pinned to, instead of standing still while the cloth around it moves.
+- No skin shows through the bodice of Snowwhite's dress at the belly any more.
 
 ## [0.13.0] - 2026-12-30
 

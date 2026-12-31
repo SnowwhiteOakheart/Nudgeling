@@ -511,6 +511,92 @@ mod tests {
         }
     }
 
+    /// How far the springs carry the front of the chest while she hops in the rhythm
+    /// of a walk: all of it in this look, and the brooch and the cloth around it.
+    fn chest_swing(model: &Model, look: usize) -> (f32, Vec3, Vec3) {
+        let mut skeleton = Skeleton::new(model);
+        let mut springs = Springs::new(model, &skeleton);
+        let mut most = (0.0_f32, Vec3::ZERO, Vec3::ZERO);
+        for frame in 0..240_u16 {
+            let time = f32::from(frame) / 60.0;
+            let up = (time * 2.0 * std::f32::consts::TAU).sin() * 0.02;
+            let root = Affine3A::from_translation(Vec3::Y * up);
+            skeleton.reset();
+            skeleton.update();
+            let still = skeleton.globals.clone();
+            springs.update(&mut skeleton, &root, &root, Whirl::default(), 1.0 / 60.0);
+            skeleton.update();
+            let (mut brooch, mut cloth) = (Vec::new(), Vec::new());
+            for primitive in model.primitives.iter().filter(|p| p.is_in(look)) {
+                let mesh = &model.instances[primitive.instance];
+                let Some(skin) = mesh.skin.map(|skin| &model.skins[skin]) else {
+                    continue;
+                };
+                let is_brooch = model.nodes[mesh.node].name.contains("Chest_Gem");
+                for ((at, joints), weights) in primitive
+                    .positions
+                    .iter()
+                    .zip(&primitive.joints)
+                    .zip(&primitive.weights)
+                {
+                    if !(1.19..1.29).contains(&at.y) || at.z < 0.05 || at.x.abs() > 0.1 {
+                        continue;
+                    }
+                    let way: Vec3 = joints
+                        .iter()
+                        .zip(weights.to_array())
+                        .map(|(joint, weight)| {
+                            let node = skin.joints[usize::from(*joint)];
+                            let bind = Affine3A::from_mat4(skin.inverse_binds[usize::from(*joint)]);
+                            let to =
+                                |globals: &[Affine3A]| (globals[node] * bind).transform_point3(*at);
+                            (to(&skeleton.globals) - to(&still)) * weight
+                        })
+                        .sum();
+                    if is_brooch {
+                        brooch.push(way);
+                    } else if model.nodes[mesh.node].name.starts_with("Body") {
+                        most.0 = most.0.max(way.length());
+                        if at.x.abs() < 0.03 && at.z > 0.12 {
+                            cloth.push(way);
+                        }
+                    }
+                }
+            }
+            let mean = |ways: &[Vec3]| {
+                let count = u16::try_from(ways.len()).expect("few points").max(1);
+                ways.iter().sum::<Vec3>() / f32::from(count)
+            };
+            let (brooch, cloth) = (mean(&brooch), mean(&cloth));
+            if cloth.length() > most.2.length() {
+                (most.1, most.2) = (brooch, cloth);
+            }
+        }
+        most
+    }
+
+    #[test]
+    fn the_chest_swings_in_every_look_and_the_brooch_with_it() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../avatars/snowwhite_oakheart.vrm");
+        let model = crate::load_file(&file).expect("bundled Snowwhite");
+        let (dress, brooch, cloth) = chest_swing(&model, 0);
+        println!("dress {dress} brooch {brooch} on {cloth}");
+        assert!(dress > 0.003, "{dress}");
+        assert!(
+            brooch.distance(cloth) < cloth.length() * 0.35,
+            "{brooch} on {cloth}"
+        );
+        for (before, name) in model.looks.iter().enumerate() {
+            let (swing, ..) = chest_swing(&model, before + 1);
+            println!("{name} {swing}");
+            assert!(
+                (0.45..1.3).contains(&(swing / dress)),
+                "{name}: {swing}, dress: {dress}"
+            );
+        }
+    }
+
     #[test]
     fn clothes_swing_along_but_never_fall_over() {
         let whirl = |speed: f32, over| Whirl {
