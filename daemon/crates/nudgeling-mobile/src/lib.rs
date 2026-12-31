@@ -3,7 +3,7 @@
 //!
 //! Without the daemon it has a small life of its own, see [`life`]. Paired with
 //! the user's computer (`home`), the figure moves between the two, and the
-//! computer thinks for it.
+//! computer thinks and speaks for it (`sound`).
 
 #[cfg(target_os = "android")]
 mod android;
@@ -13,7 +13,9 @@ mod ios;
 pub mod life;
 pub mod pace;
 pub mod room;
+pub mod sound;
 
 pub use life::Care;
 pub use pace::{Pace, Report};
 pub use room::{Resident, Room, Touch, View};
+pub use sound::Sound;

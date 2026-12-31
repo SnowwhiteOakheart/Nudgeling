@@ -1,22 +1,27 @@
 package nudgeling
 
+import android.Manifest
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -37,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -170,7 +176,9 @@ private fun Room(drawing: Drawing, fillScreen: (Boolean) -> Unit) {
             }
             val isAsleep = drawing.news?.isAsleep == true
             val isHere = drawing.news?.isAway == false
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // With the keyboard there is only room for what is written.
+            val isWriting = WindowInsets.isImeVisible
+            if (!isWriting) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Care("🍎", R.string.apple, isHere && !isAsleep) { drawing.act("apple") }
                 Care("🍰", R.string.cake, isHere && !isAsleep) { drawing.act("cake") }
                 Care("🍙", R.string.onigiri, isHere && !isAsleep) { drawing.act("onigiri") }
@@ -182,11 +190,30 @@ private fun Room(drawing: Drawing, fillScreen: (Boolean) -> Unit) {
                     Care("🌙", R.string.bed, isHere) { drawing.act("bed") }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!isWriting || open == Open.Chat) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Care("💬", R.string.chat) { opens(Open.Chat) }
+                drawing.news?.home?.takeIf { it.isPaired }?.let { home ->
+                    Talk(home, drawing::home)
+                    if (home.speaks) Care("🤫", R.string.hush) { drawing.home("hush") }
+                }
                 Care("💻", R.string.computer) { opens(Open.Computer) }
                 Care("⚙️", R.string.options) { opens(Open.Options) }
             }
+        }
+    }
+}
+
+/** Opens and closes the microphone. */
+@Composable
+private fun Talk(home: Home, act: (String, String) -> Unit) {
+    val context = LocalContext.current
+    val open = { act("microphone", if (Sound.cancelsEcho()) "echo" else "on") }
+    val asks = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) open() }
+    if (home.isListening) {
+        Care("🔴", R.string.stop_listening) { act("microphone", "off") }
+    } else {
+        Care("🎤", R.string.listen, home.canListen) {
+            if (Sound.isAllowed(context)) open() else asks.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 }

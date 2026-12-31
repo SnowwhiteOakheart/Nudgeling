@@ -24,10 +24,11 @@ use nudgeling_link::client::{GONE_AFTER, PING_EVERY};
 use nudgeling_link::discovery::{is_at_home, reply_to};
 use nudgeling_link::secure::{self, Door, Line, Messages};
 use nudgeling_link::{
-    Ability, Figure, Hello, Keys, LINK_VERSION, LinkError, PairingCode, Place, PublicKey, Speaker,
-    ToDevice, ToHome, Welcome,
+    Ability, Clip, Figure, Hello, Keys, LINK_VERSION, LinkError, PairingCode, Place, Played,
+    PublicKey, Speaker, ToDevice, ToHome, Welcome, bytes_to_samples, samples_to_bytes,
 };
 use nudgeling_protocol::{DaemonToStage, UiLanguage};
+use nudgeling_voice::audio::{Output, PlaybackEvent, Sent};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
@@ -55,6 +56,8 @@ const LIFE_EVERY: Duration = Duration::from_secs(20);
 const PART: usize = 256 * 1024;
 /// Nobody writes more at once.
 const LONGEST_TEXT: usize = 2000;
+/// An answer is worth reading so long, if the device was gone meanwhile.
+const MISSED_FOR: Duration = Duration::from_secs(10 * 60);
 /// Waiting messages of a device that does not take them.
 const QUEUE: usize = 256;
 
@@ -74,7 +77,20 @@ pub trait House: Send + Sync {
     fn is_on_device(&self, is_away: bool, is_there: bool);
     /// Whether it is hidden here.
     fn hidden(&self) -> watch::Receiver<bool>;
-    /// Answers the user; `None`: there was nothing to say.
+    /// Where its voice is heard from now on.
+    fn is_heard_from(&self, output: Output);
+    /// The device that plays the voice tells how far it is.
+    fn has_played(&self, event: PlaybackEvent);
+    /// The user wants it to be quiet.
+    fn hushes(&self);
+    /// The microphone of the device with the figure; `None`: it is closed.
+    fn listens(&self, microphone: Option<Microphone>);
+    /// That microphone heard this, mono, 16000 samples a second.
+    fn hears_sound(&self, samples: Vec<f32>);
+    /// Whether anybody understands what a microphone hears.
+    fn can_listen(&self) -> watch::Receiver<bool>;
+    /// Answers the user; `None`: there was nothing to say, or it tells by
+    /// [`Devices::is_answered`].
     async fn answer(&self, text: &str) -> Option<String>;
     /// What the stage is told.
     fn commands(&self) -> broadcast::Receiver<DaemonToStage>;
@@ -84,6 +100,13 @@ pub trait House: Send + Sync {
     fn language(&self) -> UiLanguage;
     /// Now, in ms since the epoch.
     fn now_ms(&self) -> i64;
+}
+
+/// The open microphone of a device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Microphone {
+    /// It does not hear what the device plays.
+    pub cancels_echo: bool,
 }
 
 /// A device for the menu.
@@ -114,6 +137,10 @@ struct Guest {
     /// Ends this connection.
     leaves: CancellationToken,
     abilities: Vec<Ability>,
+    /// Takes the voice.
+    voice: mpsc::UnboundedSender<Sent>,
+    /// Open.
+    microphone: Option<Microphone>,
 }
 
 /// The figure file of the last time, so that its checksum is only made once.
@@ -135,6 +162,8 @@ struct Inner {
     /// The book is written by one at a time.
     writing: Arc<Mutex<()>>,
     door: watch::Sender<Option<SocketAddr>>,
+    /// Answers for the device with the figure while it was not there.
+    missed: Mutex<Vec<(Instant, String)>>,
 }
 
 /// All devices of the user. Cheap to clone.
@@ -193,6 +222,7 @@ impl Devices {
             knocking: Arc::new(Semaphore::new(KNOCKING)),
             writing: Arc::default(),
             door: watch::Sender::new(None),
+            missed: Mutex::default(),
         }));
         devices.0.house.is_on_device(is_away, false);
         devices
@@ -320,14 +350,28 @@ impl Devices {
         }
     }
 
+    /// The house hears where the figure is, and who plays its voice and listens
+    /// for it.
+    fn tell_house(&self) {
+        let away = lock(&self.0.book).away;
+        let guest = away.and_then(|key| lock(&self.0.guests).get(&key).cloned());
+        let output = match &guest {
+            _ if away.is_none() => Output::Here,
+            Some(guest) if guest.abilities.contains(&Ability::PlaysSound) => {
+                Output::There(guest.voice.clone())
+            }
+            _ => Output::Nowhere,
+        };
+        let house = &self.0.house;
+        house.is_on_device(away.is_some(), guest.is_some());
+        house.is_heard_from(output);
+        house.listens(guest.and_then(|guest| guest.microphone));
+    }
+
     /// Where the figure is, for everybody.
     fn tell_place(&self) {
-        let (away, moved_ms) = {
-            let book = lock(&self.0.book);
-            (book.away, book.moved_ms)
-        };
-        let there = away.is_some_and(|key| lock(&self.0.guests).contains_key(&key));
-        self.0.house.is_on_device(away.is_some(), there);
+        let moved_ms = lock(&self.0.book).moved_ms;
+        self.tell_house();
         let all: Vec<PublicKey> = lock(&self.0.guests).keys().copied().collect();
         for key in all {
             let place = self.place_for(&key);
@@ -666,11 +710,14 @@ impl Devices {
         }
         lock(&self.0.book).admit(key, &hello.name);
         let (sender, outgoing) = mpsc::channel(QUEUE);
+        let (voice, sounds) = mpsc::unbounded_channel();
         let guest = Guest {
             number: rand_number(),
             sender,
             leaves: CancellationToken::new(),
             abilities: hello.abilities.clone(),
+            voice,
+            microphone: None,
         };
         let mut writer = line.writer;
         let commands = self.0.house.commands();
@@ -682,10 +729,14 @@ impl Devices {
         if let Some(old) = lock(&self.0.guests).insert(key, guest.clone()) {
             old.leaves.cancel();
         }
-        let away = lock(&self.0.book).away;
-        self.0
-            .house
-            .is_on_device(away.is_some(), away == Some(key) || self.is_there(away));
+        self.tell_house();
+        if self.place_for(&key) == Place::Here {
+            let missed = std::mem::take(&mut *lock(&self.0.missed));
+            for (_, text) in (missed.into_iter()).filter(|(at, _)| at.elapsed() < MISSED_FOR) {
+                let who = Speaker::Figure;
+                self.tell(&key, ToDevice::Said { who, text });
+            }
+        }
         tracing::info!(device = ?key, "connected");
         Ok(Visit {
             devices: self.clone(),
@@ -695,12 +746,10 @@ impl Devices {
             writer,
             outgoing,
             commands,
+            sounds,
+            can_listen: self.0.house.can_listen(),
             parcel: None,
         })
-    }
-
-    fn is_there(&self, away: Option<PublicKey>) -> bool {
-        away.is_some_and(|key| lock(&self.0.guests).contains_key(&key))
     }
 }
 
@@ -798,6 +847,8 @@ struct Visit {
     writer: secure::Writer,
     outgoing: mpsc::Receiver<(ToDevice, Vec<u8>)>,
     commands: broadcast::Receiver<DaemonToStage>,
+    sounds: mpsc::UnboundedReceiver<Sent>,
+    can_listen: watch::Receiver<bool>,
     parcel: Option<Parcel>,
 }
 
@@ -815,11 +866,7 @@ impl Visit {
             is_it.then(|| guests.remove(&self.key)).is_some()
         };
         if was_it {
-            let away = lock(&devices.0.book).away;
-            devices
-                .0
-                .house
-                .is_on_device(away.is_some(), devices.is_there(away));
+            devices.tell_house();
         }
     }
 
@@ -833,6 +880,8 @@ impl Visit {
         life.reset();
         let mut told = serde_json::Value::Null;
         let mut heard = Instant::now();
+        let can = *self.can_listen.borrow_and_update();
+        self.writer.send(&ToDevice::Listens { can }, &[]).await?;
         loop {
             // In this order: what was said before the figure moved comes first.
             tokio::select! {
@@ -840,6 +889,10 @@ impl Visit {
                 () = self.guest.leaves.cancelled() => return Ok(()),
                 message = self.outgoing.recv() => {
                     let Some((message, blob)) = message else { return Ok(()) };
+                    self.writer.send(&message, &blob).await?;
+                }
+                Some(sent) = self.sounds.recv() => {
+                    let (message, blob) = packed(sent);
                     self.writer.send(&message, &blob).await?;
                 }
                 message = self.messages.next() => {
@@ -856,6 +909,10 @@ impl Visit {
                     Err(RecvError::Lagged(_)) => {}
                     Err(RecvError::Closed) => return Ok(()),
                 },
+                Ok(()) = self.can_listen.changed() => {
+                    let can = *self.can_listen.borrow_and_update();
+                    self.writer.send(&ToDevice::Listens { can }, &[]).await?;
+                }
                 _ = ping.tick() => self.writer.send(&ToDevice::Ping, &[]).await?,
                 () = tokio::time::sleep_until(heard + GONE_AFTER) => return Err(LinkError::TimedOut),
                 _ = life.tick() => {
@@ -887,7 +944,7 @@ impl Visit {
         self.writer.send(&message, &piece).await
     }
 
-    async fn hears(&mut self, message: ToHome, _blob: Vec<u8>) -> Result<(), LinkError> {
+    async fn hears(&mut self, message: ToHome, blob: Vec<u8>) -> Result<(), LinkError> {
         let devices = self.devices.clone();
         let key = self.key;
         match message {
@@ -917,6 +974,28 @@ impl Visit {
                     self.writer.send(&message, &[]).await?;
                 }
             }
+            ToHome::Played { id, state } if self.has_figure() => {
+                devices.0.house.has_played(match state {
+                    Played::Started => PlaybackEvent::Started(id),
+                    Played::Finished => PlaybackEvent::Finished(id),
+                });
+            }
+            ToHome::Hush => devices.0.house.hushes(),
+            ToHome::Microphone {
+                is_open,
+                cancels_echo,
+            } => {
+                self.guest.microphone = is_open.then_some(Microphone { cancels_echo });
+                if let Some(guest) = lock(&devices.0.guests).get_mut(&key)
+                    && guest.number == self.guest.number
+                {
+                    guest.microphone = self.guest.microphone;
+                }
+                devices.tell_house();
+            }
+            ToHome::Sound if self.has_figure() && self.guest.microphone.is_some() => {
+                devices.0.house.hears_sound(bytes_to_samples(&blob));
+            }
             ToHome::Unpair => {
                 tokio::spawn(async move { devices.forgets(key).await });
             }
@@ -939,13 +1018,51 @@ impl Devices {
         }
         self.tell_all(&ToDevice::Thinks { on: true });
         let answer = self.0.house.answer(&text).await;
-        self.tell_all(&ToDevice::Thinks { on: false });
-        if let Some(text) = answer {
-            self.tell_all(&ToDevice::Said {
-                who: Speaker::Figure,
-                text,
-            });
+        match answer {
+            Some(text) => self.is_answered(text),
+            None => self.tell_all(&ToDevice::Thinks { on: false }),
         }
+    }
+
+    /// The figure answered this, wherever the user asked.
+    pub(crate) fn is_answered(&self, text: String) {
+        self.tell_all(&ToDevice::Thinks { on: false });
+        let away = lock(&self.0.book).away;
+        if away.is_some_and(|key| !lock(&self.0.guests).contains_key(&key)) {
+            let mut missed = lock(&self.0.missed);
+            missed.retain(|(at, _)| at.elapsed() < MISSED_FOR);
+            missed.push((Instant::now(), text.clone()));
+        }
+        self.tell_all(&ToDevice::Said {
+            who: Speaker::Figure,
+            text,
+        });
+    }
+
+    /// The user said this into the microphone of a device.
+    pub(crate) fn is_spoken_to(&self, text: String) {
+        self.tell_all(&ToDevice::Said {
+            who: Speaker::User,
+            text,
+        });
+    }
+}
+
+/// The voice as it goes over the line.
+fn packed(sent: Sent) -> (ToDevice, Vec<u8>) {
+    let clip = |id, clip| ToDevice::Clip { id, clip };
+    match sent {
+        Sent::Begin(id, pcm) => {
+            let rate = pcm.sample_rate;
+            (
+                clip(id, Clip::Begin { rate }),
+                samples_to_bytes(&pcm.samples),
+            )
+        }
+        Sent::More(id, samples) => (clip(id, Clip::More), samples_to_bytes(&samples)),
+        Sent::End(id) => (clip(id, Clip::End), Vec::new()),
+        Sent::Soft(on) => (ToDevice::Soft { on }, Vec::new()),
+        Sent::Silence => (ToDevice::Silence, Vec::new()),
     }
 }
 

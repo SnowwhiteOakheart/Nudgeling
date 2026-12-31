@@ -11,16 +11,73 @@ use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::travel::{Merge, Traveller};
 use nudgeling_brain::mood::DefaultMoodEngine;
 use nudgeling_protocol::{DaemonToStage, StageToDaemon, UiLanguage};
+use nudgeling_voice::audio::{Output, PlaybackEvent};
 use tokio::sync::{broadcast, watch};
 
 use super::Ctx;
-use crate::devices::House;
+use crate::devices::{House, Microphone};
 use crate::life;
+use crate::voice::{FarMicrophone, Listening};
 
 /// The way to the door may be long; then it is gone without it.
 const LEAVES_WITHIN: Duration = Duration::from_secs(16);
 /// Who lives here until the user chooses somebody else.
 const FIRST_FIGURE: &str = "snowwhite_oakheart.vrm";
+
+/// Voice and ears of the device that has the figure.
+#[derive(Debug)]
+pub(super) struct Far {
+    /// Where the voice is heard; for the conversation, which comes later.
+    pub output: watch::Sender<Output>,
+    /// Its microphone, if that is open.
+    pub open: watch::Sender<Option<Microphone>>,
+    /// What that hears.
+    pub microphone: FarMicrophone,
+    /// How to listen to it.
+    pub listening: watch::Sender<Listening>,
+    /// There is speech recognition.
+    pub has_ears: AtomicBool,
+    /// Somebody understands it right now.
+    pub can_listen: watch::Sender<bool>,
+}
+
+impl Default for Far {
+    fn default() -> Self {
+        Self {
+            output: watch::Sender::default(),
+            open: watch::Sender::default(),
+            microphone: FarMicrophone::default(),
+            listening: watch::Sender::new(Listening {
+                on: false,
+                barge_in: false,
+                needs_name: false,
+                held: false,
+            }),
+            has_ears: AtomicBool::new(false),
+            can_listen: watch::Sender::default(),
+        }
+    }
+}
+
+impl Far {
+    /// `can_barge_in`: the user allows to talk over it; `is_deaf`: the speech
+    /// recognition is away.
+    pub fn settles(&self, can_barge_in: bool, is_deaf: bool) {
+        let can_listen = self.has_ears.load(Ordering::Relaxed) && !is_deaf;
+        let open = *self.open.borrow();
+        let now = Listening {
+            on: open.is_some() && can_listen,
+            barge_in: can_barge_in && open.is_some_and(|m| m.cancels_echo),
+            // The user opened it to talk with the figure.
+            needs_name: false,
+            held: false,
+        };
+        let changes = |before: &mut Listening| std::mem::replace(before, now) != now;
+        self.listening.send_if_modified(changes);
+        let changes = |before: &mut bool| std::mem::replace(before, can_listen) != can_listen;
+        self.can_listen.send_if_modified(changes);
+    }
+}
 
 /// The program, as the devices see it.
 pub(super) struct Household {
@@ -100,13 +157,49 @@ impl House for Household {
         }
     }
 
+    fn is_heard_from(&self, output: Output) {
+        self.ctx.far.output.send_replace(output.clone());
+        if let Some(conversation) = self.ctx.conversation.get() {
+            conversation.is_heard_from(output);
+        }
+    }
+
+    fn has_played(&self, event: PlaybackEvent) {
+        if let Some(conversation) = self.ctx.conversation.get() {
+            conversation.has_played(event);
+        }
+    }
+
+    fn hushes(&self) {
+        if let Some(conversation) = self.ctx.conversation.get() {
+            conversation.interrupt();
+        }
+    }
+
+    fn listens(&self, microphone: Option<Microphone>) {
+        self.ctx.far.open.send_replace(microphone);
+        self.ctx.set_listening();
+    }
+
+    fn hears_sound(&self, samples: Vec<f32>) {
+        self.ctx.far.microphone.hears(samples);
+    }
+
+    fn can_listen(&self) -> watch::Receiver<bool> {
+        self.ctx.far.can_listen.subscribe()
+    }
+
     fn hidden(&self) -> watch::Receiver<bool> {
         self.ctx.life.hidden().subscribe()
     }
 
     async fn answer(&self, text: &str) -> Option<String> {
         let line = match self.ctx.conversation.get() {
-            Some(conversation) => conversation.respond(text).await.reply,
+            Some(conversation) => {
+                // Its answer goes to the devices before it is heard.
+                conversation.respond(text).await;
+                return None;
+            }
             None => {
                 let line = self.ctx.answers_alone(text).await;
                 // Put away, it would say nothing.

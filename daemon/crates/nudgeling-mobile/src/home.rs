@@ -10,24 +10,29 @@ use std::collections::VecDeque;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use anyhow::Context as _;
 use nudgeling_figure::avatar::Avatar;
 use nudgeling_link::{
-    Ability, Client, Event, Figure, Hello, Home as Computer, Keys, LINK_VERSION, PairingCode,
-    Place, Refusal, Speaker, Target, ToDevice, ToHome, Welcome,
+    Ability, Client, Clip, Event, Figure, Hello, Home as Computer, Keys, LINK_VERSION, PairingCode,
+    Place, Played, Refusal, Speaker, Target, ToDevice, ToHome, Welcome, bytes_to_samples,
 };
 use nudgeling_protocol::DaemonToStage;
+use nudgeling_voice::playback::PlaybackEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+
+use crate::sound::Sound;
 
 const FILE: &str = "link.json";
 const FIGURES: &str = "figures";
 /// So much of the talk stays to be read.
 const LINES: usize = 60;
+/// Letters in a bubble.
+const BUBBLE: usize = 160;
 /// The computer hears this often how the figure is.
 const TELLS_EVERY: Duration = Duration::from_secs(10);
 /// It did not come: somebody else may have held it back.
@@ -95,6 +100,10 @@ pub(crate) struct Home {
     reads: (mpsc::Sender<Read>, mpsc::Receiver<Read>),
     is_reading: bool,
     until_told: Duration,
+    sound: Arc<Sound>,
+    /// The computer understands what a microphone hears.
+    can_listen: bool,
+    is_listening: bool,
 }
 
 impl Home {
@@ -125,7 +134,15 @@ impl Home {
             reads: mpsc::channel(),
             is_reading: false,
             until_told: TELLS_EVERY,
+            sound: Arc::default(),
+            can_listen: false,
+            is_listening: false,
         }
+    }
+
+    /// Its voice and its ears.
+    pub fn sound(&self) -> Arc<Sound> {
+        Arc::clone(&self.sound)
     }
 
     /// The figure of the computer, if its file came over completely.
@@ -165,6 +182,14 @@ impl Home {
         self.thinks = false;
         self.asked = None;
         self.arrived = None;
+        self.can_listen = false;
+        self.falls_silent();
+    }
+
+    /// The figure is not here, or nobody makes its voice: neither is needed.
+    fn falls_silent(&mut self) {
+        self.sound.silence();
+        self.listens(false, false);
     }
 
     /// `code`: as the computer shows it; `address`: empty, or where it is.
@@ -265,6 +290,10 @@ impl Home {
     /// The user sends it home; it goes to its door first.
     pub fn sends_home(&mut self) -> bool {
         self.goes = self.kept.computer.is_some() && self.is_here();
+        if self.goes {
+            self.hushes();
+            self.listens(false, false);
+        }
         self.goes
     }
 
@@ -297,6 +326,31 @@ impl Home {
         true
     }
 
+    /// The user opens or closes the microphone. `false`: nobody would hear them.
+    pub fn listens(&mut self, is_open: bool, cancels_echo: bool) -> bool {
+        let can = self.is_connected && self.can_listen && self.is_here();
+        if is_open && !can {
+            return false;
+        }
+        if self.is_listening != is_open {
+            self.is_listening = is_open;
+            self.send(ToHome::Microphone {
+                is_open,
+                cancels_echo,
+            });
+            let computer = self.client.as_ref().filter(|_| is_open);
+            self.sound.opens(computer.map(Client::sender));
+        }
+        true
+    }
+
+    /// The user wants it to be quiet.
+    pub fn hushes(&mut self) -> bool {
+        self.send(ToHome::Hush);
+        self.sound.silence();
+        self.is_connected
+    }
+
     fn line(&mut self, who: Speaker, text: String) {
         self.lines.push_back((who, text));
         while self.lines.len() > LINES {
@@ -314,6 +368,13 @@ impl Home {
             if *since > COMES_WITHIN {
                 self.asked = None;
             }
+        }
+        for event in self.sound.news() {
+            let (id, state) = match event {
+                PlaybackEvent::Started(id) => (id, Played::Started),
+                PlaybackEvent::Finished(id) => (id, Played::Finished),
+            };
+            self.send(ToHome::Played { id, state });
         }
         let mut orders = Vec::new();
         while let Some(event) = self.client.as_mut().and_then(Client::poll) {
@@ -351,7 +412,12 @@ impl Home {
         let hello = Hello {
             version: LINK_VERSION,
             name: self.device.clone(),
-            abilities: vec![Ability::ShowsFigure, Ability::Writes],
+            abilities: vec![
+                Ability::ShowsFigure,
+                Ability::Writes,
+                Ability::PlaysSound,
+                Ability::Hears,
+            ],
             has_figure: is_paired && self.is_here(),
             moved_ms: self.kept.moved_ms,
             base: self.kept.base,
@@ -373,6 +439,7 @@ impl Home {
                 self.asked = None;
                 if place != Place::Here {
                     self.goes = false;
+                    self.falls_silent();
                 }
                 (self.kept.place, self.kept.moved_ms) = (place, moved_ms);
                 self.keep();
@@ -384,7 +451,9 @@ impl Home {
                 self.wants(Some(figure));
             }
             ToDevice::FigurePart { sha256, from } => self.gets(&sha256, from, blob),
-            ToDevice::Stage { message } if self.is_here() => orders.push(Order::Does(message)),
+            ToDevice::Stage { message } if self.is_here() => {
+                orders.push(Order::Does(shortened(message)));
+            }
             ToDevice::Said { who, text } => {
                 if who == Speaker::Figure {
                     orders.push(Order::Says(text.clone()));
@@ -392,6 +461,19 @@ impl Home {
                 self.line(who, text);
             }
             ToDevice::Thinks { on } => self.thinks = on,
+            ToDevice::Clip { id, clip } if self.is_here() => match clip {
+                Clip::Begin { rate } => self.sound.begins(id, rate, bytes_to_samples(blob)),
+                Clip::More => self.sound.goes_on(id, bytes_to_samples(blob)),
+                Clip::End => self.sound.ends(id),
+            },
+            ToDevice::Soft { on } => self.sound.softens(on),
+            ToDevice::Silence => self.sound.silence(),
+            ToDevice::Listens { can } => {
+                self.can_listen = can;
+                if !can {
+                    self.listens(false, false);
+                }
+            }
             ToDevice::Unpaired => self.separates(),
             _ => {}
         }
@@ -561,6 +643,9 @@ impl Home {
             "is_coming": self.asked.is_some(),
             "progress": progress,
             "thinks": self.thinks,
+            "speaks": self.sound.is_playing(),
+            "can_listen": self.can_listen && self.is_here(),
+            "is_listening": self.is_listening,
             "problem": self.problem,
             "lines": lines.collect::<Vec<_>>(),
         })
@@ -578,6 +663,23 @@ impl Home {
         if let Err(err) = write() {
             tracing::error!("the computer is not kept: {err:#}");
         }
+    }
+}
+
+/// The whole text is in the talk; a long bubble would hide the figure.
+fn shortened(message: DaemonToStage) -> DaemonToStage {
+    match message {
+        DaemonToStage::ShowBubble { text, duration_ms } if text.chars().count() > BUBBLE => {
+            let cut: String = text.chars().take(BUBBLE).collect();
+            let whole_words = cut
+                .rsplit_once(' ')
+                .map_or(cut.as_str(), |(words, _)| words);
+            DaemonToStage::ShowBubble {
+                text: format!("{whole_words} …"),
+                duration_ms,
+            }
+        }
+        message => message,
     }
 }
 
@@ -641,6 +743,23 @@ pub(crate) mod tests {
         };
         fs::write(dir.join(FILE), serde_json::to_vec(&kept).expect("json")).expect("write");
         Home::open(dir, "Pixel")
+    }
+
+    #[test]
+    fn a_long_answer_does_not_hide_the_figure() {
+        let bubble = |text: &str| {
+            let message = DaemonToStage::ShowBubble {
+                text: text.into(),
+                duration_ms: 9,
+            };
+            match shortened(message) {
+                DaemonToStage::ShowBubble { text, .. } => text,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(bubble("Kurz."), "Kurz.");
+        let long = bubble(&"Größe ".repeat(60));
+        assert!(long.chars().count() <= BUBBLE + 2 && long.ends_with("Größe …"));
     }
 
     #[test]

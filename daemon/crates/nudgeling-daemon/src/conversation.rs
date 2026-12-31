@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
@@ -27,7 +27,7 @@ use nudgeling_protocol::{
     Attention, DaemonToStage, Expression, FigureVoice, Language, MoodLabel, PromptLanguage,
     VisemeFrame,
 };
-use nudgeling_voice::audio::{PlaybackEvent, Speaker};
+use nudgeling_voice::audio::{Output, PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
 use nudgeling_voice::speech::{SpeechError, TtsClient};
 use nudgeling_voice::stretch::Stretch;
@@ -192,6 +192,8 @@ pub struct Conversation {
     faces: Mutex<CancellationToken>,
     finished: Notify,
     cuts: AtomicU64,
+    /// Gets every answer as soon as it is written, before it is heard.
+    reader: OnceLock<mpsc::UnboundedSender<String>>,
     /// It has a voice but the user wants it silent: it writes.
     silent: AtomicBool,
     rest: Mutex<Rest>,
@@ -655,6 +657,7 @@ impl Conversation {
             faces: Mutex::default(),
             finished: Notify::new(),
             cuts: AtomicU64::new(0),
+            reader: OnceLock::new(),
             silent: AtomicBool::new(false),
             rest: Mutex::default(),
         });
@@ -915,6 +918,32 @@ impl Conversation {
         Manner {
             style: style.unwrap_or_else(|| tts_style(mood)),
             feeling,
+        }
+    }
+
+    /// From now on `reader` gets every answer as soon as it is written.
+    pub fn is_read_by(&self, reader: mpsc::UnboundedSender<String>) {
+        let _ = self.reader.set(reader);
+    }
+
+    fn lets_read(&self, line: &str) {
+        let line = line.trim();
+        if let Some(reader) = self.reader.get().filter(|_| !line.is_empty()) {
+            let _ = reader.send(line.to_owned());
+        }
+    }
+
+    /// Where it is heard from now on.
+    pub fn is_heard_from(&self, output: Output) {
+        if let Some(voice) = &self.voice {
+            voice.speaker.goes_to(output);
+        }
+    }
+
+    /// The device that plays its voice tells how far it is.
+    pub fn has_played(&self, event: PlaybackEvent) {
+        if let Some(voice) = &self.voice {
+            voice.speaker.hears(event);
         }
     }
 
@@ -1774,6 +1803,7 @@ impl Conversation {
     ) -> TurnReport {
         self.until_shown(cancel).await;
         if !cancel.is_cancelled() {
+            self.lets_read(&line);
             self.write(&line);
         }
         self.hub.send(DaemonToStage::SetExpression {
@@ -2126,6 +2156,9 @@ impl Conversation {
             let _ = sentence_tx.send(Sentence { text, feeling });
         }
         drop(sentence_tx);
+        if !cancel.is_cancelled() {
+            self.lets_read(&feeling::without(&full_text));
+        }
         let spoken = worker.await.unwrap_or_default();
         // The model failed or had nothing to say: never leave the user without
         // an answer.

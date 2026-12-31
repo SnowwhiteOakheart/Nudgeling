@@ -3,9 +3,8 @@
 //! cpal streams are not `Send`, so each lives on its own OS thread; the rest
 //! of the daemon talks to them through channels and a small shared queue.
 
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -17,6 +16,8 @@ use nudgeling_desktop::RawMicrophone;
 use nudgeling_protocol::AudioUse;
 
 use crate::devices::{DeviceChoice, Follower};
+pub use crate::playback::PlaybackEvent;
+use crate::playback::Playlist;
 use crate::vad::VAD_SAMPLE_RATE;
 use crate::wav::{Pcm, resample};
 
@@ -329,85 +330,48 @@ fn open_input(
     Ok((stream, lost))
 }
 
-/// Playback notifications.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlaybackEvent {
-    /// The first sample of clip `id` reached the device.
-    Started(u64),
-    /// Clip `id` finished playing.
-    Finished(u64),
+/// Where it is heard.
+#[derive(Debug, Clone, Default)]
+pub enum Output {
+    /// From the speakers of this computer.
+    #[default]
+    Here,
+    /// Nowhere: the figure is where nothing can play it.
+    Nowhere,
+    /// From a device that gets everything that way, and tells by
+    /// [`Speaker::hears`] how far it is.
+    There(UnboundedSender<Sent>),
 }
 
-#[derive(Debug)]
-struct Clip {
-    id: u64,
-    pcm: Pcm,
-    /// Position in the samples of `pcm`.
-    at: f64,
-    has_begun: bool,
-    /// More of it is on its way.
-    is_open: bool,
-    /// Samples of the device that passed in silence, waiting for more.
-    missed: u32,
+/// What a device gets to play, see [`Playlist`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum Sent {
+    /// The beginning of a clip.
+    Begin(u64, Pcm),
+    /// More of it, in the rate of its beginning.
+    More(u64, Vec<f32>),
+    /// The clip is complete.
+    End(u64),
+    /// Softly, or as usual.
+    Soft(bool),
+    /// Nothing of it is wanted any more.
+    Silence,
 }
 
-impl Clip {
-    /// The next sample for a device where one lasts `step` samples of `pcm`.
-    /// `Some(None)` = the rest is not there yet, `None` = it is over.
-    #[allow(clippy::option_option)]
-    fn next(&mut self, step: f64) -> Option<Option<f32>> {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let index = self.at as usize;
-        let now = self.pcm.samples.get(index).copied();
-        let then = self.pcm.samples.get(index + 1).copied();
-        let (a, b) = match (now, then) {
-            (Some(a), Some(b)) => (a, b),
-            _ if self.is_open => {
-                self.missed = self.missed.saturating_add(1);
-                return Some(None);
-            }
-            (Some(a), None) => (a, a),
-            (None, _) => return None,
-        };
-        #[allow(clippy::cast_possible_truncation)]
-        let part = self.at.fract() as f32;
-        self.at += step;
-        Some(Some(a + (b - a) * part))
-    }
+/// The clips on a device.
+#[derive(Debug, Default)]
+struct Far {
+    output: Output,
+    /// Not over yet, with their rates.
+    clips: Vec<(u64, u32)>,
 }
-
-#[derive(Debug)]
-struct Queue {
-    clips: VecDeque<Clip>,
-    /// Sample rate of the device.
-    rate: u32,
-    /// So many want it to speak softly.
-    soft: u32,
-    /// How far down it is: 0 = normal, 1 = soft.
-    softness: f32,
-}
-
-impl Default for Queue {
-    fn default() -> Self {
-        Self {
-            clips: VecDeque::new(),
-            // Until there is a device that has one: clips take their time.
-            rate: 48_000,
-            soft: 0,
-            softness: 0.0,
-        }
-    }
-}
-
-/// Amplitude while it speaks softly.
-const SOFT: f32 = 0.2;
-/// Seconds from normal to soft and back; at once would click.
-const SOFT_FADE: f32 = 0.12;
 
 /// Speaker output with a clip queue. Stops when dropped.
 #[derive(Debug)]
 pub struct Speaker {
-    queue: Arc<Mutex<Queue>>,
+    list: Playlist,
+    events: UnboundedSender<PlaybackEvent>,
+    far: Mutex<Far>,
     muted: AtomicBool,
     /// Shared with the audio thread.
     volume: Arc<AtomicU8>,
@@ -415,9 +379,6 @@ pub struct Speaker {
     thread: Option<JoinHandle<()>>,
     choice: DeviceChoice,
 }
-
-/// Silence appended after each clip (natural pause between sentences).
-const CLIP_GAP_MS: u32 = 150;
 
 impl Speaker {
     /// Opens the device of `choice`. If it goes away or the user chooses
@@ -429,12 +390,12 @@ impl Speaker {
     pub fn start(
         choice: DeviceChoice,
     ) -> Result<(Self, UnboundedReceiver<PlaybackEvent>), AudioError> {
-        let (events_tx, events_rx) = unbounded_channel();
-        let queue = Arc::new(Mutex::new(Queue::default()));
+        let (events, events_rx) = unbounded_channel();
+        let list = Playlist::new(events.clone());
         let (ready_tx, ready_rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let stop_thread = Arc::clone(&stop);
-        let queue_thread = Arc::clone(&queue);
+        let its_list = list.clone();
         let volume = Arc::new(AtomicU8::new(100));
         let volume_thread = Arc::clone(&volume);
         let its_choice = choice.clone();
@@ -444,12 +405,7 @@ impl Speaker {
                 let follower = Follower::new(AudioUse::Output, its_choice);
                 let open = || {
                     follower.open(|device| {
-                        open_output(
-                            device,
-                            Arc::clone(&queue_thread),
-                            Arc::clone(&volume_thread),
-                            events_tx.clone(),
-                        )
+                        open_output(device, its_list.clone(), Arc::clone(&volume_thread))
                     })
                 };
                 let first = open()
@@ -459,7 +415,7 @@ impl Speaker {
                 let mut unheard = Unheard::default();
                 let is_outdated = || follower.is_outdated();
                 keep_open(&stop_thread, "speaker", first, is_outdated, open, |since| {
-                    unheard.pass(&queue_thread, &events_tx, since);
+                    unheard.pass(&its_list, since);
                 });
             })
             .map_err(|e| AudioError::Device {
@@ -469,7 +425,9 @@ impl Speaker {
         let _ = ready_rx.recv();
         Ok((
             Self {
-                queue,
+                list,
+                events,
+                far: Mutex::default(),
                 muted: AtomicBool::new(false),
                 volume,
                 stop,
@@ -480,10 +438,53 @@ impl Speaker {
         ))
     }
 
+    /// It is heard there from now on. What was not over elsewhere is dropped.
+    pub fn goes_to(&self, output: Output) {
+        let mut far = self.far();
+        let is_same = match (&far.output, &output) {
+            (Output::Here, Output::Here) | (Output::Nowhere, Output::Nowhere) => true,
+            (Output::There(a), Output::There(b)) => a.same_channel(b),
+            _ => false,
+        };
+        if is_same {
+            return;
+        }
+        if let Output::There(device) = &far.output {
+            let _ = device.send(Sent::Silence);
+        }
+        let dropped = far.clips.drain(..).map(|(id, _)| id);
+        let dropped: Vec<u64> = dropped.chain(self.list.stop_all()).collect();
+        far.output = output;
+        drop(far);
+        // Whoever waits for their end would wait forever.
+        for id in dropped {
+            let _ = self.events.send(PlaybackEvent::Finished(id));
+        }
+    }
+
+    /// The device tells how far it is.
+    pub fn hears(&self, event: PlaybackEvent) {
+        let (PlaybackEvent::Started(id) | PlaybackEvent::Finished(id)) = event;
+        let mut far = self.far();
+        let Some(at) = far.clips.iter().position(|(clip, _)| *clip == id) else {
+            // Dropped meanwhile.
+            return;
+        };
+        if matches!(event, PlaybackEvent::Finished(_)) {
+            far.clips.remove(at);
+        }
+        drop(far);
+        let _ = self.events.send(event);
+    }
+
     /// Whether anybody can hear it: there is a device.
     #[must_use]
     pub fn has_device(&self) -> bool {
-        self.choice.is_there()
+        match self.far().output {
+            Output::Here => self.choice.is_there(),
+            Output::Nowhere => false,
+            Output::There(_) => true,
+        }
     }
 
     /// Plays clips queued from now on without sound, with unchanged timing.
@@ -491,7 +492,8 @@ impl Speaker {
         self.muted.store(muted, Ordering::Relaxed);
     }
 
-    /// How loud it plays, in percent; also what is playing right now.
+    /// How loud it plays, in percent; also what is playing right now. A device
+    /// has its own volume.
     pub fn set_volume(&self, percent: u8) {
         self.volume.store(percent.min(100), Ordering::Relaxed);
     }
@@ -506,45 +508,55 @@ impl Speaker {
     /// it plays; it ends only after [`Self::finish`].
     pub fn begin(&self, id: u64, mut pcm: Pcm) {
         self.hush(&mut pcm.samples);
-        self.lock().clips.push_back(Clip {
-            id,
-            pcm,
-            at: 0.0,
-            has_begun: false,
-            is_open: true,
-            missed: 0,
-        });
+        let mut far = self.far();
+        match &far.output {
+            Output::Here => self.list.begin(id, pcm),
+            Output::Nowhere => {
+                let _ = self.events.send(PlaybackEvent::Started(id));
+                let _ = self.events.send(PlaybackEvent::Finished(id));
+            }
+            Output::There(device) => {
+                let rate = pcm.sample_rate;
+                if device.send(Sent::Begin(id, pcm)).is_ok() {
+                    far.clips.push((id, rate));
+                } else {
+                    // It is gone, which nobody noticed yet.
+                    let _ = self.events.send(PlaybackEvent::Finished(id));
+                }
+            }
+        }
     }
 
     /// The next piece of clip `id`; nothing happens if that was dropped.
     pub fn append(&self, id: u64, pcm: &Pcm) {
-        let rate = |queue: &Queue| {
-            let clip = queue.clips.iter().find(|c| c.id == id);
-            clip.map(|clip| clip.pcm.sample_rate)
+        let far_rate = {
+            let far = self.far();
+            far.clips.iter().find(|(clip, _)| *clip == id).copied()
         };
-        let Some(rate) = rate(&self.lock()) else {
+        let Some((_, rate)) = far_rate else {
+            let mut pcm = pcm.clone();
+            self.hush(&mut pcm.samples);
+            self.list.append(id, &pcm);
             return;
         };
-        // Not while the queue is locked: the sound card waits for it.
         let mut samples = resample(&pcm.samples, pcm.sample_rate, rate);
         self.hush(&mut samples);
-        if let Some(clip) = self.lock().clips.iter_mut().find(|c| c.id == id) {
-            clip.pcm.samples.append(&mut samples);
-        }
+        self.sends(id, Sent::More(id, samples));
     }
 
     /// Clip `id` is complete.
     pub fn finish(&self, id: u64) {
-        let mut queue = self.lock();
-        let rate = queue.rate.max(1);
-        if let Some(clip) = queue.clips.iter_mut().find(|c| c.id == id) {
-            if clip.missed > 0 {
-                let ms = u64::from(clip.missed) * 1000 / u64::from(rate);
-                tracing::info!(clip = id, ms, "the speech had to wait for its rest");
-            }
-            let gap = (clip.pcm.sample_rate * CLIP_GAP_MS / 1000) as usize;
-            clip.pcm.samples.extend(std::iter::repeat_n(0.0, gap));
-            clip.is_open = false;
+        self.list.finish(id);
+        self.sends(id, Sent::End(id));
+    }
+
+    /// To the device, if clip `id` is there.
+    fn sends(&self, id: u64, what: Sent) {
+        let far = self.far();
+        if let Output::There(device) = &far.output
+            && far.clips.iter().any(|(clip, _)| *clip == id)
+        {
+            let _ = device.send(what);
         }
     }
 
@@ -556,34 +568,44 @@ impl Speaker {
 
     /// Speaks softly, or not any more. Each `true` needs its `false`.
     pub fn soften(&self, softly: bool) {
-        let mut queue = self.lock();
-        queue.soft = if softly {
-            queue.soft.saturating_add(1)
-        } else {
-            queue.soft.saturating_sub(1)
-        };
+        let far = self.far();
+        self.list.soften(softly);
+        if let Output::There(device) = &far.output {
+            let _ = device.send(Sent::Soft(self.list.is_soft()));
+        }
     }
 
     /// Drops all queued and playing clips (barge-in). Returns their ids.
     pub fn stop_all(&self) -> Vec<u64> {
-        self.lock().clips.drain(..).map(|c| c.id).collect()
+        let mut far = self.far();
+        if let Output::There(device) = &far.output
+            && !far.clips.is_empty()
+        {
+            let _ = device.send(Sent::Silence);
+        }
+        let there = far.clips.drain(..).map(|(id, _)| id);
+        there.chain(self.list.stop_all()).collect()
     }
 
     /// `true` when nothing is queued or playing.
     #[must_use]
     pub fn is_idle(&self) -> bool {
-        self.lock().clips.is_empty()
+        self.far().clips.is_empty() && self.list.is_idle()
     }
 
     /// `true` when clip `id` plays and nothing waits behind it.
     #[must_use]
     pub fn is_only(&self, id: u64) -> bool {
-        let queue = self.lock();
-        !queue.clips.is_empty() && queue.clips.iter().all(|c| c.id == id)
+        let far = self.far();
+        if far.clips.is_empty() {
+            self.list.is_only(id)
+        } else {
+            far.clips.iter().all(|(clip, _)| *clip == id)
+        }
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Queue> {
-        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    fn far(&self) -> MutexGuard<'_, Far> {
+        self.far.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -604,12 +626,7 @@ struct Unheard {
 }
 
 impl Unheard {
-    fn pass(
-        &mut self,
-        queue: &Mutex<Queue>,
-        events: &UnboundedSender<PlaybackEvent>,
-        since: Duration,
-    ) {
+    fn pass(&mut self, list: &Playlist, since: Duration) {
         // Smaller: another loss than the last time.
         if since < HOLD_CLIPS || since < self.until {
             self.until = since;
@@ -617,77 +634,23 @@ impl Unheard {
         }
         let time = since - self.until;
         self.until = since;
-        let rate = queue.lock().unwrap_or_else(PoisonError::into_inner).rate;
+        let rate = list.rate();
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let samples = (time.as_secs_f64() * f64::from(rate)) as usize;
-        fill(queue, events, &mut vec![0.0; samples], 1, 0);
+        list.fill(&mut vec![0.0; samples], 1, 0);
     }
-}
-
-/// Fills `out` (interleaved, `channels`) from the clip queue.
-fn fill(
-    queue: &Mutex<Queue>,
-    events: &UnboundedSender<PlaybackEvent>,
-    out: &mut [f32],
-    channels: usize,
-    volume: u8,
-) {
-    let gain = gain(volume);
-    let mut q = queue.lock().unwrap_or_else(PoisonError::into_inner);
-    let rate = q.rate;
-    for frame in out.chunks_mut(channels.max(1)) {
-        let sample = loop {
-            let Some(clip) = q.clips.front_mut() else {
-                break 0.0;
-            };
-            if !clip.has_begun {
-                clip.has_begun = true;
-                let _ = events.send(PlaybackEvent::Started(clip.id));
-            }
-            let step = f64::from(clip.pcm.sample_rate) / f64::from(rate.max(1));
-            if let Some(sample) = clip.next(step) {
-                break sample.unwrap_or(0.0);
-            }
-            let id = clip.id;
-            q.clips.pop_front();
-            let _ = events.send(PlaybackEvent::Finished(id));
-        };
-        #[allow(clippy::cast_precision_loss)] // some thousand
-        let fade = 1.0 / (SOFT_FADE * rate.max(1) as f32);
-        q.softness = if q.soft > 0 {
-            (q.softness + fade).min(1.0)
-        } else {
-            (q.softness - fade).max(0.0)
-        };
-        frame.fill(sample * gain * (1.0 - q.softness * (1.0 - SOFT)));
-    }
-}
-
-/// Amplitude for a volume in percent. Squared: that is closer to how loud it
-/// sounds.
-pub(crate) fn gain(percent: u8) -> f32 {
-    (f32::from(percent.min(100)) / 100.0).powi(2)
 }
 
 fn open_output(
     device: &cpal::Device,
-    queue: Arc<Mutex<Queue>>,
+    list: Playlist,
     volume: Arc<AtomicU8>,
-    events: UnboundedSender<PlaybackEvent>,
 ) -> Result<(cpal::Stream, Lost), AudioError> {
-    let its_rate = Arc::clone(&queue);
+    let its_rate = list.clone();
     open_playing(
         device,
-        move |rate| its_rate.lock().unwrap_or_else(PoisonError::into_inner).rate = rate,
-        move |out, channels| {
-            fill(
-                &queue,
-                &events,
-                out,
-                channels,
-                volume.load(Ordering::Relaxed),
-            );
-        },
+        move |rate| its_rate.set_rate(rate),
+        move |out, channels| list.fill(out, channels, volume.load(Ordering::Relaxed)),
     )
 }
 
@@ -749,135 +712,104 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fill_plays_clips_in_order_and_reports_events() {
-        let queue = queue_of(1000, &[(1, 3), (2, 2)]);
-        queue.lock().expect("lock").clips[1].pcm.samples.fill(-0.5);
-        let (tx, mut rx) = unbounded_channel();
-        let mut out = vec![9.0f32; 14]; // 7 stereo frames
-        fill(&queue, &tx, &mut out, 2, 100);
-        assert_eq!(
-            out,
-            vec![
-                0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5, -0.5, -0.5, -0.5, 0.0, 0.0, 0.0, 0.0
-            ]
-        );
-        let mut events = Vec::new();
-        while let Ok(e) = rx.try_recv() {
-            events.push(e);
-        }
-        assert_eq!(
-            events,
-            vec![
-                PlaybackEvent::Started(1),
-                PlaybackEvent::Finished(1),
-                PlaybackEvent::Started(2),
-                PlaybackEvent::Finished(2)
-            ]
-        );
-    }
-
-    fn queue_of(rate: u32, clips: &[(u64, usize)]) -> Mutex<Queue> {
-        let clips = clips.iter().map(|&(id, samples)| Clip {
-            id,
-            pcm: Pcm {
-                sample_rate: rate,
-                samples: vec![0.5; samples],
-            },
-            at: 0.0,
-            has_begun: false,
-            is_open: false,
-            missed: 0,
-        });
-        Mutex::new(Queue {
-            clips: clips.collect(),
-            rate,
-            ..Queue::default()
-        })
-    }
-
-    #[test]
-    fn it_fades_to_a_soft_voice_and_back() {
-        let queue = queue_of(1000, &[(1, 1000)]);
-        let (tx, _rx) = unbounded_channel();
-        let heard = |soft| {
-            queue.lock().expect("lock").soft = soft;
-            let mut out = vec![0.0; 200];
-            fill(&queue, &tx, &mut out, 1, 100);
-            out
-        };
-        let down = heard(1);
-        assert!(down[0] > 0.49, "no jump: {}", down[0]);
-        assert!((down[199] - 0.5 * SOFT).abs() < 1e-3, "{}", down[199]);
-        let up = heard(0);
-        assert!(up[0] < 0.12, "no jump: {}", up[0]);
-        assert!((up[199] - 0.5).abs() < 1e-3, "{}", up[199]);
-    }
-
-    #[test]
-    fn a_clip_grows_while_it_plays() {
-        let queue = queue_of(1000, &[(1, 3)]);
-        let clip = |change: fn(&mut Clip)| change(&mut queue.lock().expect("lock").clips[0]);
-        clip(|c| {
-            c.is_open = true;
-            c.pcm.samples = vec![0.0, 0.2, 0.4];
-        });
-        let (tx, mut rx) = unbounded_channel();
-        let heard = |count| {
-            let mut out = vec![0.0; count];
-            fill(&queue, &tx, &mut out, 1, 100);
-            out
-        };
-        queue.lock().expect("lock").rate = 2000;
-        let near = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5);
-        assert!(near(&heard(6), &[0.0, 0.1, 0.2, 0.3, 0.0, 0.0]), "waits");
-        clip(|c| c.pcm.samples.extend([0.6, 0.8]));
-        assert!(near(&heard(4), &[0.4, 0.5, 0.6, 0.7]), "without a seam");
-        clip(|c| c.is_open = false);
-        assert!(near(&heard(3), &[0.8, 0.8, 0.0]));
-        let events: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
-        assert_eq!(
-            events,
-            [PlaybackEvent::Started(1), PlaybackEvent::Finished(1)]
-        );
-    }
-
-    #[test]
-    fn another_device_plays_the_rest_at_its_own_rate() {
-        let queue = queue_of(1000, &[(1, 100), (2, 100)]);
-        let (tx, mut rx) = unbounded_channel();
-        fill(&queue, &tx, &mut [0.0; 50], 1, 100);
-        queue.lock().expect("lock").rate = 2000;
-        // 50 ms are left of the first and 100 ms of the second.
-        let mut out = vec![0.0; 320];
-        fill(&queue, &tx, &mut out, 1, 100);
-        let heard = out.iter().filter(|s| **s > 0.4).count();
-        assert!((290..=305).contains(&heard), "{heard}");
-        let events: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
-        assert_eq!(
-            events,
-            [
-                PlaybackEvent::Started(1),
-                PlaybackEvent::Finished(1),
-                PlaybackEvent::Started(2),
-                PlaybackEvent::Finished(2)
-            ],
-            "each of them once"
-        );
-    }
-
-    #[test]
     fn without_a_device_clips_wait_and_then_pass_unheard() {
-        let queue = queue_of(1000, &[(1, 1000)]);
         let (tx, mut rx) = unbounded_channel();
+        let list = Playlist::new(tx);
+        list.set_rate(1000);
+        list.begin(1, second());
+        list.finish(1);
         let mut unheard = Unheard::default();
-        let mut pass = |ms| unheard.pass(&queue, &tx, Duration::from_millis(ms));
+        let mut pass = |ms| unheard.pass(&list, Duration::from_millis(ms));
         pass(0);
         pass(2900);
         assert!(rx.try_recv().is_err(), "another device may come");
         pass(3400);
         assert_eq!(rx.try_recv(), Ok(PlaybackEvent::Started(1)));
-        pass(4500);
+        pass(4700);
         assert_eq!(rx.try_recv(), Ok(PlaybackEvent::Finished(1)));
+    }
+
+    fn second() -> Pcm {
+        Pcm {
+            sample_rate: 1000,
+            samples: vec![0.5; 1000],
+        }
+    }
+
+    /// Without a thread that opens a real one.
+    fn speaker() -> (Speaker, UnboundedReceiver<PlaybackEvent>) {
+        let (events, events_rx) = unbounded_channel();
+        let speaker = Speaker {
+            list: Playlist::new(events.clone()),
+            events,
+            far: Mutex::default(),
+            muted: AtomicBool::new(false),
+            volume: Arc::default(),
+            stop: Arc::default(),
+            thread: None,
+            choice: DeviceChoice::default(),
+        };
+        (speaker, events_rx)
+    }
+
+    #[test]
+    fn a_device_plays_it_and_tells_how_far_it_is() {
+        use PlaybackEvent::{Finished, Started};
+        let (speaker, mut events) = speaker();
+        let (device, mut sent) = unbounded_channel();
+        speaker.goes_to(Output::There(device.clone()));
+        speaker.goes_to(Output::There(device));
+        assert!(speaker.has_device());
+        speaker.begin(1, second());
+        let faster = Pcm {
+            sample_rate: 2000,
+            ..second()
+        };
+        speaker.append(1, &faster);
+        speaker.finish(1);
+        speaker.append(9, &faster);
+        assert_eq!(sent.try_recv(), Ok(Sent::Begin(1, second())));
+        assert!(matches!(sent.try_recv(), Ok(Sent::More(1, more)) if more.len() == 500));
+        assert_eq!(sent.try_recv(), Ok(Sent::End(1)));
+        assert!(sent.try_recv().is_err());
+        assert!(!speaker.is_idle() && speaker.is_only(1));
+        speaker.hears(Started(1));
+        speaker.hears(Started(7));
+        speaker.hears(Finished(1));
+        assert_eq!(events.try_recv(), Ok(Started(1)));
+        assert_eq!(events.try_recv(), Ok(Finished(1)));
+        assert!(events.try_recv().is_err());
+        assert!(speaker.is_idle());
+
+        speaker.soften(true);
+        speaker.soften(false);
+        assert_eq!(sent.try_recv(), Ok(Sent::Soft(true)));
+        assert_eq!(sent.try_recv(), Ok(Sent::Soft(false)));
+        speaker.begin(2, second());
+        assert_eq!(speaker.stop_all(), [2]);
+        speaker.hears(Started(2));
+        assert!(events.try_recv().is_err(), "it is dropped");
+    }
+
+    #[test]
+    fn nobody_waits_for_a_device_that_is_gone() {
+        use PlaybackEvent::{Finished, Started};
+        let (speaker, mut events) = speaker();
+        let (device, sent) = unbounded_channel();
+        speaker.goes_to(Output::There(device));
+        speaker.begin(1, second());
+        speaker.goes_to(Output::Nowhere);
+        assert_eq!(events.try_recv(), Ok(Finished(1)));
+        assert!(!speaker.has_device() && speaker.is_idle());
+        speaker.begin(2, second());
+        assert_eq!(events.try_recv(), Ok(Started(2)));
+        assert_eq!(events.try_recv(), Ok(Finished(2)));
+        drop(sent);
+        speaker.goes_to(Output::Here);
+        speaker.begin(3, second());
+        assert!(!speaker.is_idle(), "here as before");
+        speaker.goes_to(Output::Nowhere);
+        assert_eq!(events.try_recv(), Ok(Finished(3)));
     }
 
     #[test]

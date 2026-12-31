@@ -31,6 +31,7 @@ use nudgeling_protocol::{
     SheetWish, StageToDaemon, Together, UiLanguage, VoiceProblem, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -84,7 +85,7 @@ use crate::weather::{Weather, WeatherError};
 mod household;
 
 use crate::web_search::Search;
-use household::Household;
+use household::{Far, Household};
 
 /// Pointer updates for a stage that cannot see the mouse itself.
 const CURSOR_TICK: Duration = Duration::from_millis(66);
@@ -236,6 +237,8 @@ struct Ctx {
     conversation: Arc<OnceLock<Arc<Conversation>>>,
     /// The user's phone and the like, once the door for them is there.
     devices: Arc<OnceLock<Devices>>,
+    /// Voice and ears of the device that has the figure.
+    far: Arc<Far>,
 }
 
 /// How the voice is doing.
@@ -677,7 +680,12 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         stack.conversation.set_figure_voice(voice);
     }
     let has_voice = stack.conversation.owns_voice();
+    let (reader, answers) = tokio::sync::mpsc::unbounded_channel();
+    stack.conversation.is_read_by(reader);
     let _ = ctx.conversation.set(Arc::clone(&stack.conversation));
+    // The figure may be on a device already.
+    let output = ctx.far.output.borrow().clone();
+    stack.conversation.is_heard_from(output);
     ctx.mute(ctx.muted.load(Ordering::Relaxed));
     ctx.life.voice_settled();
     let mic = match (&stack.stt, config.microphone) {
@@ -697,6 +705,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         },
         _ => None,
     };
+    let words = hears_from_afar(&ctx, &stack);
     let now = VoiceNow {
         state: if has_voice {
             VoiceState::Ready
@@ -717,8 +726,57 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         () = watch_for_updates(&ctx, config, data_dir, swaps) => {}
         () = know_itself(&ctx, &eyes) => {}
         () = follow_devices(&ctx) => {}
+        () = tell_devices(&ctx, answers, words) => {}
     }
     drop(stack);
+}
+
+/// Listens to the microphone of the device that has the figure. Gives what the
+/// user says there.
+fn hears_from_afar(ctx: &Ctx, stack: &VoiceStack) -> UnboundedReceiver<String> {
+    let (heard, words) = tokio::sync::mpsc::unbounded_channel();
+    if let Some(stt) = &stack.stt {
+        let started = voice::spawn_far_microphone(
+            Arc::clone(&stack.conversation),
+            stt.clone(),
+            ctx.identity.calls(),
+            heard,
+            ctx.far.listening.subscribe(),
+            ctx.far.microphone.clone(),
+            ctx.shutdown.clone(),
+        );
+        match started {
+            Ok(_) => {
+                ctx.far.has_ears.store(true, Ordering::Relaxed);
+                ctx.set_listening();
+            }
+            Err(err) => tracing::warn!("no ears for devices: {err:#}"),
+        }
+    }
+    words
+}
+
+/// The talk can be read on the user's devices. Never ends.
+async fn tell_devices(
+    ctx: &Ctx,
+    mut answers: UnboundedReceiver<String>,
+    mut words: UnboundedReceiver<String>,
+) {
+    loop {
+        tokio::select! {
+            Some(text) = answers.recv() => {
+                if let Some(devices) = ctx.devices.get() {
+                    devices.is_answered(text);
+                }
+            }
+            Some(text) = words.recv() => {
+                if let Some(devices) = ctx.devices.get() {
+                    devices.is_spoken_to(text);
+                }
+            }
+            else => std::future::pending::<()>().await,
+        }
+    }
 }
 
 /// Keeps in mind what it is called and what it looks like: after a change it
@@ -1147,6 +1205,8 @@ impl Ctx {
             needs_name: now.needs_name || self.everyday.discretion().meeting,
             ..now
         });
+        let is_deaf = self.is_deaf.load(Ordering::Relaxed);
+        self.far.settles(self.settings().barge_in, is_deaf);
     }
 
     /// Closes the microphone because nobody understands what it hears.
@@ -2798,6 +2858,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         shutdown: shutdown.clone(),
         conversation,
         devices: Arc::default(),
+        far: Arc::default(),
     };
 
     let gave_up = Arc::new(AtomicBool::new(false));
@@ -3930,7 +3991,7 @@ async fn recollect_loop(ctx: Ctx) {
 }
 
 /// Writes on the notepad what the user asked for in the conversation.
-async fn notepad_loop(ctx: Ctx, mut orders: tokio::sync::mpsc::UnboundedReceiver<NotepadOrder>) {
+async fn notepad_loop(ctx: Ctx, mut orders: UnboundedReceiver<NotepadOrder>) {
     loop {
         let order = tokio::select! {
             () = ctx.shutdown.cancelled() => return,
@@ -3971,7 +4032,7 @@ async fn notepad_loop(ctx: Ctx, mut orders: tokio::sync::mpsc::UnboundedReceiver
 }
 
 /// Puts on and takes off what the figure was asked to.
-async fn closet_loop(ctx: Ctx, mut wishes: tokio::sync::mpsc::UnboundedReceiver<Order>) {
+async fn closet_loop(ctx: Ctx, mut wishes: UnboundedReceiver<Order>) {
     loop {
         let wish = tokio::select! {
             () = ctx.shutdown.cancelled() => return,
@@ -4116,7 +4177,7 @@ async fn mood_ticker(ctx: Ctx) {
 /// Reads stdin on a detached OS thread. `tokio::io::stdin()` would block the
 /// runtime shutdown until the user presses Enter, because a pending blocking
 /// read cannot be cancelled.
-fn spawn_stdin_reader() -> tokio::sync::mpsc::UnboundedReceiver<String> {
+fn spawn_stdin_reader() -> UnboundedReceiver<String> {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let spawned = std::thread::Builder::new()
         .name("nudgeling-console".into())

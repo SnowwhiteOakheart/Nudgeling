@@ -33,6 +33,11 @@ struct TestHouse {
     is_there: AtomicBool,
     left: AtomicU32,
     figure: PathBuf,
+    output: watch::Sender<Output>,
+    played: Mutex<Vec<PlaybackEvent>>,
+    microphone: watch::Sender<Option<Microphone>>,
+    sound: Mutex<Vec<f32>>,
+    can_listen: watch::Sender<bool>,
 }
 
 #[async_trait]
@@ -58,6 +63,22 @@ impl House for TestHouse {
     }
     fn hidden(&self) -> watch::Receiver<bool> {
         self.hidden.subscribe()
+    }
+    fn is_heard_from(&self, output: Output) {
+        self.output.send_replace(output);
+    }
+    fn has_played(&self, event: PlaybackEvent) {
+        lock(&self.played).push(event);
+    }
+    fn hushes(&self) {}
+    fn listens(&self, microphone: Option<Microphone>) {
+        self.microphone.send_replace(microphone);
+    }
+    fn hears_sound(&self, samples: Vec<f32>) {
+        lock(&self.sound).extend(samples);
+    }
+    fn can_listen(&self) -> watch::Receiver<bool> {
+        self.can_listen.subscribe()
     }
     async fn answer(&self, text: &str) -> Option<String> {
         self.commands
@@ -102,6 +123,11 @@ impl Scene {
             is_there: AtomicBool::default(),
             left: AtomicU32::default(),
             figure,
+            output: watch::Sender::default(),
+            played: Mutex::default(),
+            microphone: watch::Sender::default(),
+            sound: Mutex::default(),
+            can_listen: watch::Sender::new(true),
         });
         Self::open(dir, house)
     }
@@ -195,7 +221,12 @@ impl Phone {
         let hello = Hello {
             version: LINK_VERSION,
             name: "Pixel".into(),
-            abilities: vec![Ability::ShowsFigure, Ability::Writes],
+            abilities: vec![
+                Ability::ShowsFigure,
+                Ability::Writes,
+                Ability::PlaysSound,
+                Ability::Hears,
+            ],
             has_figure,
             moved_ms,
             base: 0,
@@ -436,4 +467,96 @@ fn a_device_hears_nothing_of_the_desktop() {
     for message in private {
         assert!(!is_for_device(&message), "{message:?}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn her_voice_and_the_ears_go_along() {
+    let scene = Scene::new("voice");
+    let keys = Keys::generate().expect("keys");
+    let mut phone = scene.pairs(&keys).await;
+    phone.welcome().await;
+    let listens = |message: &ToDevice, _: &[u8]| match message {
+        ToDevice::Listens { can } => Some(*can),
+        _ => None,
+    };
+    assert!(phone.hears(listens).await);
+    scene.house.can_listen.send_replace(false);
+    assert!(!phone.hears(listens).await);
+
+    // Before she is there, the phone neither plays nor hears anything for her.
+    let open = ToHome::Microphone {
+        is_open: true,
+        cancels_echo: true,
+    };
+    phone.client.send(open, Vec::new());
+    (phone.client).send(ToHome::Sound, samples_to_bytes(&[0.9; 4]));
+    phone.client.send(ToHome::Come, Vec::new());
+    assert_eq!(phone.moved().await.0, Place::Here);
+    let is_open = || scene.house.microphone.borrow().is_some();
+    until("the microphone counts now", is_open).await;
+    assert!(lock(&scene.house.sound).is_empty());
+    let Output::There(voice) = scene.house.output.borrow().clone() else {
+        panic!("not heard there");
+    };
+
+    let pcm = nudgeling_voice::wav::Pcm {
+        sample_rate: 24_000,
+        samples: vec![0.5; 100],
+    };
+    for sent in [
+        Sent::Begin(4, pcm),
+        Sent::More(4, vec![0.25; 50]),
+        Sent::Soft(true),
+        Sent::End(4),
+        Sent::Silence,
+    ] {
+        voice.send(sent).expect("connected");
+    }
+    let mut got = Vec::new();
+    while got.last() != Some(&(ToDevice::Silence, 0)) {
+        let next = phone.hears(|message, blob| match message {
+            ToDevice::Clip { .. } | ToDevice::Soft { .. } | ToDevice::Silence => {
+                Some((message.clone(), blob.len()))
+            }
+            _ => None,
+        });
+        got.push(next.await);
+    }
+    let clip = |clip| ToDevice::Clip { id: 4, clip };
+    let expected = [
+        (clip(Clip::Begin { rate: 24_000 }), 200),
+        (clip(Clip::More), 100),
+        (ToDevice::Soft { on: true }, 0),
+        (clip(Clip::End), 0),
+        (ToDevice::Silence, 0),
+    ];
+    assert_eq!(got, expected);
+
+    for state in [Played::Started, Played::Finished] {
+        phone
+            .client
+            .send(ToHome::Played { id: 4, state }, Vec::new());
+    }
+    (phone.client).send(ToHome::Sound, samples_to_bytes(&[0.5; 3]));
+    until("heard", || lock(&scene.house.sound).len() == 3).await;
+    let played = lock(&scene.house.played).clone();
+    let expected = [PlaybackEvent::Started(4), PlaybackEvent::Finished(4)];
+    assert_eq!(played, expected);
+
+    // Nobody can hear her while the phone is away; back home it is as before.
+    let home = phone.home.clone().expect("home");
+    drop(phone);
+    let is = |what: fn(&Output) -> bool| what(&scene.house.output.borrow());
+    until("nowhere", || is(|o| matches!(o, Output::Nowhere))).await;
+    assert!(scene.house.microphone.borrow().is_none());
+    scene.devices.is_answered("Wo bist du?".into());
+    let mut phone = scene.returns(&keys, &home).await;
+    phone.greets(&companion(0), true, 0).await;
+    let line = phone.hears(|message, _| match message {
+        ToDevice::Said { text, .. } => Some(text.clone()),
+        _ => None,
+    });
+    assert_eq!(line.await, "Wo bist du?", "it can still be read");
+    scene.house.hidden.send_replace(false);
+    until("here", || is(|o| matches!(o, Output::Here))).await;
 }

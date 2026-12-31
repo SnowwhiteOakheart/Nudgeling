@@ -14,8 +14,9 @@ use std::time::{Duration, Instant};
 
 use nudgeling_protocol::{AudioUse, FoleySound};
 
-use crate::audio::{AudioError, Lost, gain, open_playing};
+use crate::audio::{AudioError, Lost, open_playing};
 use crate::devices::{DeviceChoice, Follower};
+use crate::playback::gain;
 use crate::wav::Pcm;
 
 /// Samples per second of the sounds.

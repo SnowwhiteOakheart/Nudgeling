@@ -31,6 +31,7 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
     private val thread = HandlerThread("figure", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     private val handler = Handler(thread.looper)
     private val store = Store(context)
+    private val sound = Sound(context)
     private val power = context.getSystemService(PowerManager::class.java)
 
     // Only on the drawing thread.
@@ -67,7 +68,7 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
     private val onNews = object : Runnable {
         override fun run() {
             if (!isAttached) return
-            Native.news()?.let { news = News.of(it) }
+            tells()
             handler.postDelayed(this, NEWS_EVERY_MS)
         }
     }
@@ -104,8 +105,14 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
     fun home(what: String, text: String = "") {
         handler.post {
             Native.home(what, text)
-            Native.news()?.let { news = News.of(it) }
+            tells()
         }
+    }
+
+    private fun tells() {
+        val now = Native.news()?.let(News::of) ?: return
+        sound.records(isAttached && now.home.isListening)
+        news = now
     }
 
     /** Waits until everything is written: the system may end the app right after. */
@@ -118,6 +125,7 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
     fun close() {
         handler.post {
             isAttached = false
+            sound.rests()
             keep()
             Native.close()
         }
@@ -147,6 +155,7 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
                     handler.postDelayed(onReport, REPORT_EVERY_MS)
                     handler.postDelayed(onSave, SAVE_EVERY_MS)
                     handler.post(onNews)
+                    sound.plays()
                 }
                 isReady = true
             }
@@ -157,6 +166,7 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
     override fun surfaceDestroyed(holder: SurfaceHolder) = andWait {
         isAttached = false
         listOf(onReport, onNews, onSave).forEach(handler::removeCallbacks)
+        sound.rests()
         keep()
         Native.detach()
     }

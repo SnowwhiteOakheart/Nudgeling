@@ -6,6 +6,7 @@
 //! back. It is drawn as finely as the real screen is.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
@@ -33,6 +34,7 @@ use wgpu::{
 use crate::home::{Home, Order};
 use crate::life::{Care, Ground, Life};
 use crate::pace::{Pace, Report};
+use crate::sound::Sound;
 
 /// The room in pixels of the behaviour, whatever the screen has: bed and sofa
 /// with television fit in, wherever the figure stands in the middle.
@@ -365,7 +367,8 @@ impl Room {
 
     /// What the user wants of the computer: `pair` (`text` is the code and, on a
     /// line of its own, the address if the user typed one), `unpair`, `come`,
-    /// `go` or `say` (`text`). `false`: that is not possible now.
+    /// `go`, `say` (`text`), `hush`, or `microphone` (`on`, `echo` if the phone does
+    /// not hear itself, or `off`). `false`: that is not possible now.
     pub fn home(&mut self, what: &str, text: &str) -> bool {
         let now = (self.clock)();
         let Some(home) = &mut self.home else {
@@ -382,6 +385,8 @@ impl Room {
             }
             "come" => home.calls(now.ms),
             "go" => home.sends_home(),
+            "hush" => home.hushes(),
+            "microphone" => home.listens(text != "off", text == "echo"),
             "say" => {
                 let is_said = home.says(text);
                 if is_said && home.is_here() {
@@ -392,6 +397,12 @@ impl Room {
             }
             _ => false,
         }
+    }
+
+    /// Voice and ears of the figure, for the threads that play and record.
+    #[must_use]
+    pub fn sound(&self) -> Option<Arc<Sound>> {
+        self.home.as_ref().map(Home::sound)
     }
 
     /// Nobody is in the room to play with.
@@ -416,6 +427,9 @@ impl Room {
                 Order::Says(line) => self.life.said(line, now),
                 Order::Looks(path, avatar) => self.stage.turns_into(path, avatar),
             }
+        }
+        if home.sound().is_playing() {
+            self.life.talks_on(now);
         }
         if home.is_here() && home.is_curious() {
             home.tells(self.life.travels());

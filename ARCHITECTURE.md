@@ -134,20 +134,20 @@ a mark), written by `nudgeling-setup --pack`.
 | `nudgeling-games` ✅ | Rules of the board and card games, how the figures play them, and what was special about a move | `Rules`, `moment`, `tictactoe::Board`, `four::Four`, `cards::shed`, `cards::blackjack` |
 | `nudgeling-desktop` ✅ | OS window control | `DesktopAdapter`, `Win32Desktop`, `TestWindow`, `X11Desktop`, `HyprlandDesktop`, `KWinDesktop`, `FallbackDesktop`, `MacDesktop`, `MockDesktop`, `Tray`, `Autostart` |
 | `nudgeling-brain` ✅ | Mind | `LlmProvider`, `LlmRouter`, `MemoryStore`, `SqliteMemoryStore`, `MoodEngine`, `DefaultMoodEngine` |
-| `nudgeling-voice` ✅ | Sound and speech | `Speaker`, `MicCapture`, `Vad`, `SentenceChunker`, `BeatListener`, clients for voice and transcription servers |
+| `nudgeling-voice` ✅ | Sound and speech | `Speaker`, `MicCapture`, `Vad`, `SentenceChunker`, `BeatListener`, clients for voice and transcription servers; without its feature `computer` only `Playlist`, WAV, lip-sync and speech detection |
 | `nudgeling-daemon` ✅ | Orchestration + CLI | `IpcServer`, `StageHub`, `ActionRunner`, `interpolator::run_push`, console, `run` / `list-windows` / `demo-push` |
 | `nudgeling-figure` ✅ | The figure without a picture | `Model`, `load_file`, `Rig`, `Avatar`, `Motion`, `Ragdoll`, `Gesture` |
 | `nudgeling-render` ✅ | Draws it | `Renderer`, `gpu::Gpu`, `offscreen` |
 | `nudgeling-stage-ui` ✅ | Wheel with the text field, menu (album, lists, boards, settings), bubble, games | `Ui`, `UiInput`, `UiEvent` |
 | `nudgeling-stage` ✅ | Behaviour, connection, window | `Stage`, `ipc::Client`, `app` |
 | `nudgeling-link` (trial) | Encrypted connection between the daemon and the user's devices | `secure`, `discovery`, `PairingCode`, `ToHome`, `ToDevice`, `Client` |
-| `nudgeling-mobile` (trial) | The figure on a phone, with a small life of its own; paired, the daemon thinks for it | `Room`, `life::Life`, `View`, bridges `android`, `ios` |
+| `nudgeling-mobile` (trial) | The figure on a phone, with a small life of its own; paired, the daemon thinks and speaks for it | `Room`, `life::Life`, `Sound`, `View`, bridges `android`, `ios` |
 | `nudgeling-setup` ✅ | Setup assistant and installer | `catalog::Plan`, `job::Job`, `view::Assistant`, `install` |
 | `nudgeling-studio` ✅ | Films on a virtual screen; not part of the program | `Story`, commands `props`, `lines`, `shoot`, `words` (see [film/README.md](film/README.md)) |
 
 Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol ← brain`, `protocol ← voice`,
 `{protocol, games} ← stage-ui`, `protocol ← link`,
-`{protocol, games, desktop, brain, voice, link} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`, `{protocol, brain, link, figure, render, stage} ← mobile`,
+`{protocol, games, desktop, brain, voice, link} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`, `{protocol, brain, voice, link, figure, render, stage} ← mobile`,
 `{desktop, brain, daemon, stage-ui} ← setup`, `{protocol, figure, render, stage-ui, stage, voice, daemon} ← studio`. Daemon and stage share only the protocol and the rules of the board games. `brain` and `desktop` never depend on each other.
 
 ---
@@ -538,8 +538,17 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   * *Meeting again:* `Hello` and `Welcome` settle where it is (the later move counts) and join both bonds: what one side gained since the last
     time is added (`companion/travel.rs`). Needs and mood are those of the side that had the figure. Alarms, tasks, diary and memories
     never leave the computer.
+  * *Voice* (`Output` in `audio.rs`, `sound.rs` on the phone): the computer makes it as always, with its emotions, and `Speaker::goes_to` sends
+    it to the device with the figure instead of the loudspeakers. The phone keeps the same queue (`Playlist`), which the thread of its
+    loudspeaker empties, and answers `Played` when a clip is really heard; only then come the lip-sync and what else waits for the start.
+    A lost connection counts as the end of every clip, so no talk hangs. If the figure is on a phone that is out of reach, it is
+    silent; answers of the last ten minutes can be read when the phone is back.
+  * *Ears:* the microphone of the phone is open only while the user opened it, the app is in front and the figure is there; the daemon throws
+    away any other sound. It goes through the same speech detection and recognition, needs no name, and may interrupt only
+    if the phone cancels its own echo (`cancels_echo`); otherwise the figure does not listen while it speaks. Nothing is recorded.
   * *Its file* goes over in pieces with a checksum and can be continued. The phone keeps it as long as that figure lives on the computer.
-  * Tried without a phone: `nudgeling-daemon run --headless --devices 127.0.0.1:47811` and the example `phone` of `nudgeling-mobile`.
+  * Tried without a phone: `nudgeling-daemon run --headless --devices 127.0.0.1:47811` and the example `phone` of `nudgeling-mobile`,
+    which can also ask a WAV file aloud and keeps what a loudspeaker would play.
 * **Bridge to the app:** a handful of plain functions (JNI, C) that pass numbers, names of buttons and JSON (`Life::news`). A generator
   such as UniFFI would add a build step and a runtime for a dozen functions of which none passes an object.
 * **Picture** (`nudgeling-render`): forward renderer, one shader for toon (MToon's parameters) and PBR surfaces, outlines as
@@ -1269,6 +1278,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    code that the computer shows (12 characters, five minutes, five attempts, one device); it is mixed into the handshake, so neither side
    gets anywhere without it. Afterwards both know each other by their keys (`devices.json`, on the phone in the private folder of the app).
    Calls for the computer on the network name neither the user nor the computer.
+   Sound of a microphone is only taken from the device that has the figure, while its user has it open.
    Devices can talk to the figure, bring it over and fetch the file of the current figure, nothing else: `/` commands are for the stage only,
    and questions for consent are only asked at the computer.
 2. **Tool registry** ✅ (`tools.rs`): the conversation only knows `ToolRegistry`; every tool declares a JSON

@@ -4,7 +4,7 @@ import android.view.Surface
 
 /**
  * The figure in Rust (`daemon/crates/nudgeling-mobile/src/android.rs`). Everything has to be called from the
- * thread that draws, see [Drawing].
+ * thread that draws, see [Drawing]; only [play] and [hear] belong to those of [Sound].
  */
 internal object Native {
     init {
@@ -36,8 +36,17 @@ internal object Native {
     /** `apple`, `cake`, `onigiri`, `tea`, `bed`, `wake` or `dance`. */
     @JvmStatic external fun act(what: String): Boolean
 
-    /** `pair` ([text]: the code, on a second line the address), `unpair`, `come`, `go` or `say` ([text]). */
+    /**
+     * `pair` ([text]: the code, on a second line the address), `unpair`, `come`, `go`, `say` ([text]), `hush` or
+     * `microphone` (`on`, `echo` if the phone does not hear itself, or `off`).
+     */
     @JvmStatic external fun home(what: String, text: String): Boolean
+
+    /** Fills [samples] with what is said next; [waitingMs]: how long until it is heard. False: silence. */
+    @JvmStatic external fun play(samples: ShortArray, rate: Int, waitingMs: Int): Boolean
+
+    /** The microphone heard the first [count] of [samples], 16000 a second. */
+    @JvmStatic external fun hear(samples: ShortArray, count: Int)
 
     /** JSON, see [News]. */
     @JvmStatic external fun news(): String?

@@ -6,14 +6,20 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = ["computer"]
+# Microphone, speakers and the speech servers of a computer. The phone goes
+# without them (`nudgeling-mobile`).
+computer = ["dep:bytes", "dep:cpal", "dep:nudgeling-desktop", "dep:reqwest", "dep:serde", "dep:serde_json"]
+
 [dependencies]
-nudgeling-desktop.workspace = true
+nudgeling-desktop = { workspace = true, optional = true }
 nudgeling-protocol.workspace = true
-bytes.workspace = true
-cpal.workspace = true
-reqwest.workspace = true
-serde.workspace = true
-serde_json.workspace = true
+bytes = { workspace = true, optional = true }
+cpal = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

@@ -20,6 +20,7 @@ pub use code::PairingCode;
 pub use keys::{Keys, PublicKey};
 pub use messages::{
     Ability, Clip, Figure, Hello, Place, Played, Speaker, ToDevice, ToHome, Welcome,
+    bytes_to_samples, samples_to_bytes,
 };
 
 /// Where the computer listens for devices, TCP and UDP.

@@ -55,6 +55,11 @@ internal data class Home(
     /** 0..1 while its figure comes over. */
     val progress: Float?,
     val thinks: Boolean,
+    val speaks: Boolean,
+    /** The computer would understand what the microphone hears. */
+    val canListen: Boolean,
+    /** The microphone is open. */
+    val isListening: Boolean,
     /** `nobody_there`, `wrong_code`, `no_space` or `no_figure`. */
     val problem: String?,
     val lines: List<Line>,
@@ -74,6 +79,9 @@ internal data class Home(
                 isComing = all.getBoolean("is_coming"),
                 progress = if (all.isNull("progress")) null else all.getDouble("progress").toFloat(),
                 thinks = all.getBoolean("thinks"),
+                speaks = all.getBoolean("speaks"),
+                canListen = all.getBoolean("can_listen"),
+                isListening = all.getBoolean("is_listening"),
                 problem = if (all.isNull("problem")) null else all.getString("problem"),
                 lines = List(lines.length()) {
                     val line = lines.getJSONObject(it)

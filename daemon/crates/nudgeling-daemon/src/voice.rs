@@ -830,7 +830,10 @@ async fn held_talk_test(stack: &VoiceStack) -> anyhow::Result<()> {
     let task = listen(
         Arc::clone(conversation),
         stt.clone(),
-        watch::channel(vec!["Nia".to_owned()]).1,
+        Known {
+            names: watch::channel(vec!["Nia".to_owned()]).1,
+            heard: None,
+        },
         listening,
         shutdown.clone(),
         move || {
@@ -905,7 +908,10 @@ async fn talk_over_test(stack: &VoiceStack) -> anyhow::Result<()> {
     let task = listen(
         Arc::clone(conversation),
         stt.clone(),
-        watch::channel(Vec::new()).1,
+        Known {
+            names: watch::channel(Vec::new()).1,
+            heard: None,
+        },
         listening,
         shutdown.clone(),
         move || {
@@ -1193,7 +1199,60 @@ pub fn spawn_microphone(
     shutdown: CancellationToken,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
     let open = move || Ok(MicCapture::start(device.clone())?);
-    listen(conversation, stt, names, listening, shutdown, open)
+    let known = Known { names, heard: None };
+    listen(conversation, stt, known, listening, shutdown, open)
+}
+
+/// The microphone of a device: `sender` takes what it hears (mono,
+/// [`VAD_SAMPLE_RATE`]) while somebody listens.
+#[derive(Debug, Clone, Default)]
+pub struct FarMicrophone {
+    sender: Arc<Mutex<Option<UnboundedSender<Vec<f32>>>>>,
+}
+
+impl FarMicrophone {
+    /// It heard this.
+    pub fn hears(&self, samples: Vec<f32>) {
+        let sender = self.sender.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(sender) = sender.as_ref() {
+            let _ = sender.send(samples);
+        }
+    }
+
+    fn open(&self) -> UnboundedReceiver<Vec<f32>> {
+        let (sender, chunks) = unbounded_channel();
+        *self.sender.lock().unwrap_or_else(PoisonError::into_inner) = Some(sender);
+        chunks
+    }
+}
+
+/// [`spawn_microphone`] with that of a device. `heard` gets the user's words
+/// that it answers.
+///
+/// # Errors
+/// Never so far.
+pub fn spawn_far_microphone(
+    conversation: Arc<Conversation>,
+    stt: SttClient,
+    names: watch::Receiver<Vec<String>>,
+    heard: UnboundedSender<String>,
+    listening: watch::Receiver<Listening>,
+    microphone: FarMicrophone,
+    shutdown: CancellationToken,
+) -> anyhow::Result<tokio::task::JoinHandle<()>> {
+    let open = move || Ok(((), microphone.open()));
+    let heard = Some(heard);
+    let known = Known { names, heard };
+    listen(conversation, stt, known, listening, shutdown, open)
+}
+
+/// Who talks with it, and who reads along.
+struct Known {
+    /// Those it answers to if it has to be called, and those the speech
+    /// recognition should know.
+    names: watch::Receiver<Vec<String>>,
+    /// Gets the user's words that it answers.
+    heard: Option<UnboundedSender<String>>,
 }
 
 /// [`spawn_microphone`] with whatever `open` listens to; that ends when the
@@ -1201,12 +1260,13 @@ pub fn spawn_microphone(
 fn listen<M: Send + 'static>(
     conversation: Arc<Conversation>,
     mut stt: SttClient,
-    mut names: watch::Receiver<Vec<String>>,
+    known: Known,
     mut listening: watch::Receiver<Listening>,
     shutdown: CancellationToken,
     open: impl Fn() -> anyhow::Result<(M, UnboundedReceiver<Vec<f32>>)> + Send + Sync + 'static,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
     const ECHO_TAIL: std::time::Duration = std::time::Duration::from_millis(400);
+    let Known { mut names, heard } = known;
     let mut how = *listening.borrow_and_update();
     let mut mic = if how.on || how.held {
         Some(open()?)
@@ -1315,13 +1375,14 @@ fn listen<M: Send + 'static>(
                         let heed = ears.over();
                         let conversation = Arc::clone(&conversation);
                         let wake_word = Arc::clone(&wake_word);
+                        let reader = heard.clone();
                         let language = conversation.language();
                         let draft = Draft::start(stt.clone(), samples, language, None, None);
                         tokio::spawn(async move {
                             let text = draft.finish().await;
                             heed.settle(&conversation, text.is_some());
                             if let Some(text) = text {
-                                answer(&conversation, &wake_word, &text).await;
+                                answer(&conversation, &wake_word, reader.as_ref(), &text).await;
                             }
                         });
                     }
@@ -1404,6 +1465,7 @@ fn listen<M: Send + 'static>(
                         part.abort_all();
                         let stt = stt.clone();
                         let wake_word = Arc::clone(&wake_word);
+                        let reader = heard.clone();
                         let ended = Instant::now();
                         tokio::spawn(async move {
                             let transcript = match early {
@@ -1429,7 +1491,7 @@ fn listen<M: Send + 'static>(
                                 tracing::debug!("not called by name");
                                 return;
                             }
-                            answer(&conversation, &wake_word, &text).await;
+                            answer(&conversation, &wake_word, reader.as_ref(), &text).await;
                         });
                     }
                 }
@@ -1483,7 +1545,15 @@ async fn changed<T>(value: &mut watch::Receiver<T>) {
 }
 
 /// Answers what the user said to it.
-async fn answer(conversation: &Arc<Conversation>, wake_word: &Mutex<WakeWord>, text: &str) {
+async fn answer(
+    conversation: &Arc<Conversation>,
+    wake_word: &Mutex<WakeWord>,
+    reader: Option<&UnboundedSender<String>>,
+    text: &str,
+) {
+    if let Some(reader) = reader {
+        let _ = reader.send(text.to_owned());
+    }
     tracing::info!(letters = text.chars().count(), "heard");
     let talked = || {
         wake_word

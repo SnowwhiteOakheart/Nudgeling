@@ -39,6 +39,9 @@
     <string name="is_elsewhere">On another device right now</string>
     <string name="needs_computer">Talking needs the connection to the computer.</string>
     <string name="write">Write something …</string>
+    <string name="listen">Talk: open the microphone</string>
+    <string name="stop_listening">Close the microphone</string>
+    <string name="hush">Hush</string>
     <string name="send">Send</string>
     <string name="rest">Sleep</string>
     <string name="food">Food</string>

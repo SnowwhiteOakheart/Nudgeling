@@ -166,6 +166,10 @@ pub enum ToHome {
     Microphone {
         /// Open.
         is_open: bool,
+        /// It does not hear what the device plays, so the user can talk over
+        /// the figure.
+        #[serde(default)]
+        cancels_echo: bool,
     },
     /// What the microphone hears; 16 bits a sample, 16000 a second, hang on it.
     Sound,
@@ -234,6 +238,11 @@ pub enum ToDevice {
         id: u64,
         /// What of it.
         clip: Clip,
+    },
+    /// The voice is soft now, because the user talks, or as usual again.
+    Soft {
+        /// Soft.
+        on: bool,
     },
     /// Nothing of the voice is wanted any more.
     Silence,

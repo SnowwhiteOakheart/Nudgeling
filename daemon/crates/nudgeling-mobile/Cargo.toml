@@ -17,6 +17,8 @@ nudgeling-figure = { workspace = true }
 nudgeling-link = { workspace = true }
 nudgeling-protocol = { workspace = true }
 nudgeling-render = { workspace = true }
+# Only the queue of what is said.
+nudgeling-voice = { path = "../nudgeling-voice", default-features = false }
 # Without its window on the desktop.
 nudgeling-stage = { path = "../nudgeling-stage", default-features = false }
 anyhow = { workspace = true }
@@ -27,6 +29,7 @@ raw-window-handle = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+tokio = { workspace = true }
 tracing = { workspace = true }
 wgpu = { workspace = true }
 

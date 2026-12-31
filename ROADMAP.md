@@ -104,8 +104,11 @@ remote control while the figure is in the pod, which has neither touch nor menu.
    - a real phone in a real Wi-Fi, above all finding the computer without an address, and the question of the Windows firewall
    - content folders, clothes from them and photos do not go along yet
    - before the next release of the desktop program: hide the menu entry, or announce it together with the app (changelog, privacy page)
-4. Voice: the computer makes it with its emotions, the device plays it and reports the start for the lip-sync; microphone with echo
-   cancellation (the phone brings its own, the pod needs one or listens only while the figure is silent).
+4. Voice, built: the computer makes it with its emotions, the device plays it and reports the start for the lip-sync; the microphone of the
+   phone is opened with a button, and the figure can be interrupted if the phone cancels its own echo. Tried with the real models: a
+   question asked aloud by a second program, and the app in the emulator, without its sound. Still to do:
+   - a real phone: how the voice sounds and whether the lips fit, the microphone, the echo, Bluetooth headphones
+   - the pod needs echo cancellation of its own, or listens only while the figure is silent (that works already)
 5. The clients: Android app; pod with its light ring following the mood, protection against burn-in, wings that fit the narrow picture,
    and the camera only on request; then the iOS app, which needs a Mac.
 6. Stores: test versions, privacy, age rating, submission. Apple wants an app that works without another one (4.2.3), Android 17 a

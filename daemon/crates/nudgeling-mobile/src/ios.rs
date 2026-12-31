@@ -1,12 +1,14 @@
 //! The bridge to Swift, as far as the trial needs it: whether figure, behaviour
 //! and renderer build and draw into the view of an app.
 //!
-//! Swift calls everything on the main thread; the room lives there.
+//! Swift calls everything on the main thread; the room lives there. Only
+//! `nudgeling_play` and `nudgeling_hear` belong to the threads of the sound.
 
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
 use std::ptr::NonNull;
+use std::time::Duration;
 
 use glam::vec2;
 use raw_window_handle::{
@@ -15,7 +17,7 @@ use raw_window_handle::{
 };
 
 use crate::room::language;
-use crate::{Resident, Room, Touch};
+use crate::{Resident, Room, Sound, Touch};
 
 thread_local! {
     static ROOM: RefCell<Option<Room>> = const { RefCell::new(None) };
@@ -106,6 +108,7 @@ pub unsafe extern "C" fn nudgeling_open(
     let device = device.unwrap_or("iPhone");
     let room = Room::with_home(resident, (width, height), false, folder, device).ok();
     let is_open = room.is_some();
+    Sound::share(room.as_ref().and_then(Room::sound));
     ROOM.set(room);
     is_open
 }
@@ -162,6 +165,45 @@ pub unsafe extern "C" fn nudgeling_act(what: *const c_char) -> bool {
     // SAFETY: that is what the caller promises.
     let what = unsafe { text(what) };
     what.is_some_and(|what| with_room(|room| room.act(what)).unwrap_or(false))
+}
+
+/// See [`Sound::fill`]; from any thread. `false`: silence.
+///
+/// # Safety
+/// `samples` is null or has room for `count` samples that nobody else uses
+/// during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nudgeling_play(
+    samples: *mut i16,
+    count: usize,
+    rate: u32,
+    waiting_ms: u32,
+) -> bool {
+    if samples.is_null() {
+        return false;
+    }
+    // SAFETY: that is what the caller promises.
+    let out = unsafe { std::slice::from_raw_parts_mut(samples, count) };
+    out.fill(0);
+    let waiting = Duration::from_millis(waiting_ms.into());
+    Sound::shared().is_some_and(|sound| sound.fill(out, rate, waiting))
+}
+
+/// See [`Sound::hears`]; from any thread.
+///
+/// # Safety
+/// `samples` is null or points to `count` samples that stay as they are during
+/// the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nudgeling_hear(samples: *const i16, count: usize) {
+    if samples.is_null() {
+        return;
+    }
+    // SAFETY: that is what the caller promises.
+    let heard = unsafe { std::slice::from_raw_parts(samples, count) };
+    if let Some(sound) = Sound::shared() {
+        sound.hears(heard);
+    }
 }
 
 /// See [`Room::home`].

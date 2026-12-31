@@ -223,6 +223,11 @@ impl Life {
         self.last_line = line;
     }
 
+    /// It is still being heard.
+    pub(crate) fn talks_on(&mut self, now: Now) {
+        self.talks_until_ms = now.ms + TALKS_ON_MS;
+    }
+
     /// The screen was turned.
     pub fn set_ground(&mut self, ground: Ground) {
         self.ground = ground;

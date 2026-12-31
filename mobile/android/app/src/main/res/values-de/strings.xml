@@ -39,6 +39,9 @@
     <string name="is_elsewhere">Gerade auf einem anderen Gerät</string>
     <string name="needs_computer">Zum Reden braucht es die Verbindung zum Computer.</string>
     <string name="write">Schreib etwas …</string>
+    <string name="listen">Sprechen: Mikrofon öffnen</string>
+    <string name="stop_listening">Mikrofon schließen</string>
+    <string name="hush">Leise!</string>
     <string name="send">Senden</string>
     <string name="rest">Schlaf</string>
     <string name="food">Essen</string>

@@ -9,20 +9,30 @@
 //!   barge-in mode.
 //! * [`foley`] — small sounds of what the figure does, computed.
 //! * [`formants`] — which vowel is heard.
+//! * [`playback`] — the queue of clips itself, also for a phone.
 //! * [`silero`] — neural speech detector behind the VAD.
 //! * [`speech`] — clients for OpenAI-compatible STT/TTS servers (CrispASR).
 //! * [`chunker`] — sentence chunking of streamed LLM text, TTS cleanup.
 //! * [`stretch`] — faster or slower speech at the same pitch.
 //! * [`visemes`] — lip-sync keyframes from synthesized audio.
 //! * [`wav`] — WAV codec and resampling.
+//!
+//! A phone goes without the feature `computer`: it has its own ways to microphone
+//! and speaker, and the speech is made for it.
 
+#[cfg(feature = "computer")]
 pub mod audio;
+#[cfg(feature = "computer")]
 pub mod beat;
 pub mod chunker;
+#[cfg(feature = "computer")]
 pub mod devices;
+#[cfg(feature = "computer")]
 pub mod foley;
 pub mod formants;
+pub mod playback;
 pub mod silero;
+#[cfg(feature = "computer")]
 pub mod speech;
 pub mod stretch;
 pub mod vad;

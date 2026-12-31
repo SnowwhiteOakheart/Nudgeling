@@ -1,7 +1,7 @@
 # Nudgeling on the phone (trial)
 
 The plan is in [ROADMAP.md](../ROADMAP.md): the figure of the desktop on a phone, with a small life of its own. Paired with the computer it
-moves between the two, and one can talk with it. It is in no store. The figure, its behaviour and the drawing are Rust (`daemon/crates/nudgeling-mobile`); the app around it is native.
+moves between the two, and one can talk with it, in writing and aloud. It is in no store. The figure, its behaviour and the drawing are Rust (`daemon/crates/nudgeling-mobile`); the app around it is native.
 
 ## Android
 
@@ -24,6 +24,9 @@ adb logcat -s nudgeling                                             # a line wit
   same Wi-Fi; an address is only needed if the computer is not found. Windows asks once whether Nudgeling may use the private network.
   Then *Come over* and *Go home* move the figure, and the speech bubble opens the talk. What is known of the computer is in
   `files/link.json`, its figure in `files/figures/`.
+* **Voice:** while the figure is on the phone, the voice of the computer comes from there; the volume keys set how loud. *Hush* (while it
+  speaks) stops it. The microphone button opens and closes the microphone, which works once the speech recognition on the
+  computer is ready; it closes by itself when the figure goes or the app is left. What is said is also in the talk.
 * The gear opens views and measuring. **Measure** shows pictures per second, the longest pause between two, late ones (over 25 ms), the work of the processor per picture,
   memory, and how close the phone is to slowing down from heat (1.00 = there). For heat let it run for ten minutes, off the charger.
 * **Pod view** shows the figure in the middle, on black and turned over, for the optical test of the Holo-Pod: brightness up, lay the
@@ -39,6 +42,9 @@ cargo run -p nudgeling-daemon -- --port 47899 run --data-dir <folder 1> --no-voi
 cargo run -p nudgeling-daemon -- --port 47899 send pair
 cargo run -p nudgeling-mobile --example phone -- ../avatars/snowwhite_oakheart.vrm <folder 2> 127.0.0.1:47811 <code>
 ```
+
+To ask it aloud as well, start the daemon with a `voice.toml` and without `--no-voice`, and append a WAV file with the question; `voice.wav` in
+folder 2 is the answer as a loudspeaker would play it. As long as the figure is on the phone the computer itself stays silent.
 
 From the emulator that daemon has the address `10.0.2.2:47811`.
 

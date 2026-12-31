@@ -1,16 +1,18 @@
 //! The bridge to Kotlin (`nudgeling.Native` in `mobile/android`).
 //!
 //! The room lives on the thread that draws; Kotlin calls everything from there.
-//! So neither pointers nor locks cross the bridge.
+//! So neither pointers nor locks cross the bridge. Only `play` and `hear` belong
+//! to threads of their own, see [`Sound`].
 
 use std::cell::RefCell;
 use std::ffi::CString;
 use std::io::Write;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use glam::vec2;
 use jni::errors::ThrowRuntimeExAndDefault;
-use jni::objects::{JByteArray, JClass, JObject, JString};
+use jni::objects::{JByteArray, JClass, JObject, JShortArray, JString};
 use jni::sys::{jboolean, jfloat, jint};
 use jni::{Env, EnvUnowned};
 use ndk::native_window::NativeWindow;
@@ -19,7 +21,7 @@ use raw_window_handle::{
 };
 
 use crate::room::language;
-use crate::{Resident, Room, Touch, View};
+use crate::{Resident, Room, Sound, Touch, View};
 
 // It is `const`; clippy does not see that for Android.
 #[allow(clippy::missing_const_for_thread_local)]
@@ -116,6 +118,7 @@ extern "system" fn Java_nudgeling_Native_open<'a>(
         let room = Room::with_home(resident, size(width, height), is_lean, &folder, &device)
             .map_err(|err| BridgeError::Room(format!("{err:#}")))?;
         let has_lost_state = room.has_lost_state();
+        Sound::share(room.sound());
         ROOM.set(Some(room));
         Ok(has_lost_state)
     })
@@ -124,6 +127,7 @@ extern "system" fn Java_nudgeling_Native_open<'a>(
 // SAFETY: as above.
 #[unsafe(no_mangle)]
 extern "system" fn Java_nudgeling_Native_close<'a>(_: EnvUnowned<'a>, _: JClass<'a>) {
+    Sound::share(None);
     ROOM.set(None);
 }
 
@@ -225,6 +229,47 @@ extern "system" fn Java_nudgeling_Native_home<'a>(
         let (what, text) = (what.try_to_string(env)?, text.try_to_string(env)?);
         Ok(with_room(|room| room.home(&what, &text)).unwrap_or(false))
     })
+}
+
+/// See [`Sound::fill`]; from the thread that plays. `false`: silence.
+// SAFETY: as above.
+#[unsafe(no_mangle)]
+extern "system" fn Java_nudgeling_Native_play<'a>(
+    env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    samples: JShortArray<'a>,
+    rate: jint,
+    waiting_ms: jint,
+) -> jboolean {
+    bridge(env, |env| {
+        let mut out = vec![0; samples.len(env)?];
+        let waiting = Duration::from_millis(waiting_ms.max(0).unsigned_abs().into());
+        let plays = Sound::shared()
+            .is_some_and(|sound| sound.fill(&mut out, rate.max(1).unsigned_abs(), waiting));
+        samples.set_region(env, 0, &out)?;
+        Ok(plays)
+    })
+}
+
+/// See [`Sound::hears`]; from the thread that records. The first `count` count.
+// SAFETY: as above.
+#[unsafe(no_mangle)]
+extern "system" fn Java_nudgeling_Native_hear<'a>(
+    env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    samples: JShortArray<'a>,
+    count: jint,
+) {
+    bridge(env, |env| {
+        let there = samples.len(env)?;
+        let count = usize::try_from(count).unwrap_or(0).min(there);
+        let mut heard = vec![0; count];
+        samples.get_region(env, 0, &mut heard)?;
+        if let Some(sound) = Sound::shared() {
+            sound.hears(&heard);
+        }
+        Ok(())
+    });
 }
 
 /// See [`Room::news`]; `null`: no figure is open.
