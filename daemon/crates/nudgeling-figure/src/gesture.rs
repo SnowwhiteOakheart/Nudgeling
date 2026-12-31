@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 use glam::Vec3;
 
 use crate::ease::{lerp, smoothstep};
-use crate::held::Held;
+use crate::held::{Held, looks_down};
 
 macro_rules! gestures {
     ($($name:ident $text:literal $seconds:literal),* $(,)?) => {
@@ -139,6 +139,7 @@ gestures! {
     Victory "victory" 3.0,
     CheckTime "check_time" 4.6,
     LookAfar "look_afar" 24.0,
+    ShowFind "show_find" 7.0,
     Shoes "shoes" 3.6,
     CatchBreath "catch_breath" 6.0,
     EatApple "eat_apple" 11.8,
@@ -543,6 +544,7 @@ impl Gesture {
             | Self::ThumbsUp
             | Self::Victory
             | Self::LookAfar
+            | Self::ShowFind
             | Self::Fan => !is_left,
             _ => true,
         }
@@ -832,9 +834,12 @@ impl Gesture {
             Self::Victory => Some((Vec3::new(out * 0.2, 1.0, 0.1), Vec3::Z)),
             // Before the belly, with the back of the hand to the front.
             Self::TouchHands => Some((Vec3::new(-out, -0.15, 0.1), Vec3::NEG_Z)),
-            Self::Eat | Self::EatApple | Self::EatCake | Self::Drink | Self::DrinkWater => {
-                self.holds(is_left, t).map(Held::aim)
-            }
+            Self::Eat
+            | Self::EatApple
+            | Self::EatCake
+            | Self::Drink
+            | Self::DrinkWater
+            | Self::ShowFind => self.holds(is_left, t).map(Held::aim),
             _ => self.tumbling_aim(t),
         }
     }
@@ -972,6 +977,8 @@ impl Gesture {
             Self::Think => Vec3::new(0.1, 0.0, -0.08),
             Self::Eat | Self::EatApple | Self::EatCake => Vec3::new(0.1, 0.0, 0.0),
             Self::Drink => Vec3::new(0.06 - 0.16 * cup_tilt(t), 0.0, 0.0),
+            // Its gaze takes the head down to it already, see `watches_hand`.
+            Self::ShowFind => Vec3::new(-0.16 * looks_down(t), 0.0, 0.07 * (1.0 - looks_down(t))),
             // Along the horizon.
             Self::LookAfar => Vec3::new(-0.16, 0.3 * (t * 0.42).sin(), 0.0),
             // To the user first, then down to the straw.

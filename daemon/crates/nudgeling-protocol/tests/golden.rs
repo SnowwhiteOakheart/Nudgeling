@@ -13,7 +13,7 @@ use nudgeling_protocol::{
     AudioUse, BallRole, BallState, BallThrow, BeatKind, BlossomColor, BoardMoment, BoardResult,
     Card, CardAct, CardGame, CardHand, CardMove, CardOutcome, CardPick, CardPlayer, CardSeat,
     CardTable, CardWish, CarryState, CatchItem, CharadesPick, ChaseState, DaemonToStage, Descent,
-    DiaryPage, DropUse, Expression, FigureVoice, Film, FirstItem, FirstPhoto, FloorPose,
+    DiaryPage, DropUse, Expression, FigureVoice, Film, Find, FirstItem, FirstPhoto, FloorPose,
     FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand, HandCard, HandstandState, HideState,
     HorizontalDirection, InterruptReason, Keepsake, KeyUse, LadderPlace, Language, Locomotion,
     LookTarget, Loss, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
@@ -449,6 +449,7 @@ fn stage_settings() {
             dances_along: true,
             comic_effects: true,
             keepsakes: false,
+            finds: false,
             watches_games: true,
             comments_games: true,
             full_access: Some(false),
@@ -470,7 +471,7 @@ fn stage_settings() {
             "volume": 80, "pace": 90, "foley": true, "foley_volume": 60, "noises": true, "noises_volume": 70, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
             "strict_needs": false, "reads_titles": true, "notices_typing": true,
-            "remembers_titles": false, "kept_talk_days": 30, "dances_along": true, "comic_effects": true, "keepsakes": false, "watches_games": true, "comments_games": true, "full_access": false, "notices_computer": true,
+            "remembers_titles": false, "kept_talk_days": 30, "dances_along": true, "comic_effects": true, "keepsakes": false, "finds": false, "watches_games": true, "comments_games": true, "full_access": false, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "mischief": true, "makes_room": "auto",
             "looks_up": true, "raw_microphone": false,
@@ -510,6 +511,7 @@ fn stage_settings() {
             dances_along: Some(false),
             comic_effects: Some(false),
             keepsakes: Some(true),
+            finds: Some(true),
             watches_games: Some(false),
             comments_games: Some(true),
             full_access: Some(true),
@@ -528,7 +530,7 @@ fn stage_settings() {
             "type": "change_settings", "follows_windows": true, "shoved_in_front": false, "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "noises": false, "noises_volume": 20, "mischief": true, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "strict_needs": true,
-            "notices_typing": false, "remembers_titles": true, "kept_talk_days": 7, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true, "full_access": true,
+            "notices_typing": false, "remembers_titles": true, "kept_talk_days": 7, "dances_along": false, "comic_effects": false, "keepsakes": true, "finds": true, "watches_games": false, "comments_games": true, "full_access": true,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
             "looks_up": false, "raw_microphone": true,
             "looks_for_updates": false,
@@ -1119,6 +1121,10 @@ fn tasks_and_album() {
                 name: "Stiefel".into(),
                 count: 3,
             }],
+            finds: vec![CatchItem {
+                name: "Knopf".into(),
+                count: 1,
+            }],
             firsts: vec![first("Tanz", Some("1.2.2026")), first("Ball", None)],
             pages: vec![DiaryPage {
                 id: "2026-02-01".into(),
@@ -1130,6 +1136,7 @@ fn tasks_and_album() {
             "type": "album",
             "skills": [{"name": "Angeln", "level": 2, "progress": 0.5}],
             "catches": [{"name": "Stiefel", "count": 3}],
+            "finds": [{"name": "Knopf", "count": 1}],
             "firsts": [{"title": "Tanz", "day": "1.2.2026",
                 "photo": {"id": "danced", "path": "photos/danced.png"}}, {"title": "Ball"}],
             "pages": [{"id": "2026-02-01", "day": "1.2.2026", "text": "Schön war es."}]
@@ -1557,6 +1564,19 @@ fn user_text() {
         },
         json!({"type": "user_text", "text": "schieb das Fenster"}),
     );
+}
+
+#[test]
+fn shows_what_it_found() {
+    for (find, name) in Find::ALL.into_iter().zip([
+        "button", "acorn", "feather", "pebble", "marble", "snail", "clip", "leaf", "clover",
+        "coin", "gem", "star",
+    ]) {
+        assert_daemon(
+            &DaemonToStage::ShowFind { find },
+            json!({"type": "show_find", "find": name}),
+        );
+    }
 }
 
 #[test]

@@ -96,6 +96,8 @@ you talked about only gets in if it may remember conversations.
 * breaks together: "Let's take an eye break" and you both look into the distance for twenty seconds, "Let's stretch together" and it shows
   you a minute of exercises; "stop" ends either
 * the end of your working day: "I'm done for today" goes through your open tasks and asks what comes first tomorrow; the next morning it reminds you
+* its finds: while you work it now and then finds something small and shows it to you; "What did you find?" tells you what it has so far, and the album
+  shows how many of the twelve are still missing. Settings → Figure → Extras switches this off.
 * appointments ("I have a meeting tomorrow at 14:00 for an hour"). During a meeting your companion is silent and stands behind your windows;
   reminders only show up as a silent bubble. "The meeting is over" ends that early.
 * reading, tea, fishing, working along, dancing, watching television on the sofa ("Watch TV")

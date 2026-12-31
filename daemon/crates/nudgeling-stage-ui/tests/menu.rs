@@ -123,6 +123,7 @@ fn input() -> UiInput {
                 level: 2,
                 progress: 0.4,
             }],
+            finds: Vec::new(),
             catches: vec![
                 CatchItem {
                     name: "Alter Stiefel".into(),
@@ -1781,6 +1782,19 @@ fn chooses_how_often_it_takes_a_break_with_the_user() {
     else {
         panic!("{told:?}");
     };
+}
+
+#[test]
+fn the_album_keeps_secret_what_is_not_found_yet() {
+    let mut input = input();
+    let find = |name: &str, count| CatchItem {
+        name: name.into(),
+        count,
+    };
+    input.album.finds = vec![find("ein roter Knopf", 2), find("", 0)];
+    let h = open(input, Page::Album);
+    h.get_by_label("Fundstücke (1/2)");
+    h.get_by_label("ein roter Knopf ×2");
 }
 
 #[test]

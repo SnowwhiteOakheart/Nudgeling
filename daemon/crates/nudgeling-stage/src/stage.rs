@@ -159,6 +159,8 @@ pub struct Stage {
     caress: Caress,
     emotes: Emotes,
     keepsakes: Keepsakes,
+    /// What it shows the user.
+    find: Option<nudgeling_protocol::Find>,
     mat: Mat,
     light: Ambience,
     photos: Photos,
@@ -271,6 +273,7 @@ impl Stage {
             caress: Caress::default(),
             emotes: Emotes::default(),
             keepsakes: Keepsakes::default(),
+            find: None,
             mat: Mat::default(),
             light: Ambience::default(),
             photos: Photos::default(),
@@ -476,6 +479,7 @@ impl Stage {
         props.extend(self.chase.props(&self.controller));
         props.extend(self.meal.props(&self.controller));
         props.extend(crate::meal::glass(&self.controller));
+        props.extend(crate::finds::props(self.find, &self.controller));
         props.extend(self.treat.props(&self.controller));
         props.extend(self.coin.props(&self.controller));
         props.extend(self.dice.props(&self.controller));

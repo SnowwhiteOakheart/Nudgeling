@@ -441,7 +441,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "tasks", "items": [{"id": 1, "text": "Milch kaufen"}, {"id": 2, "text": "Den Antrag für die Bibliothek ausfüllen und abschicken"}]}))?;
                 s.tell(json!({"type": "album",
                     "skills": [{"name": "Tanzen", "level": 3, "progress": 0.4}, {"name": "Angeln", "level": 1, "progress": 0.8}, {"name": "Ballspielen", "level": 0, "progress": 0.1}],
-                    "catches": [{"name": "Alter Stiefel", "count": 3}, {"name": "", "count": 0}, {"name": "Goldfisch", "count": 1}, {"name": "", "count": 0}],
+                    "catches": [{"name": "Alter Stiefel", "count": 3}, {"name": "", "count": 0}, {"name": "Goldfisch", "count": 1}, {"name": "", "count": 0}], "finds": [{"name": "ein roter Knopf", "count": 2}, {"name": "", "count": 0}, {"name": "eine blaue Feder", "count": 1}, {"name": "", "count": 0}, {"name": "", "count": 0}, {"name": "ein kleiner Stern", "count": 1}],
                     "firsts": [{"title": "Zusammen getanzt", "day": "24.12.2026"}, {"title": "Zusammen Ball gespielt"}],
                     "pages": [{"id": "2026-12-24", "day": "24.12.2026", "text": "Heute gab es Kuchen und du hast mich gestreichelt. Beim Ballspielen war ich viel zu langsam, aber gelacht haben wir trotzdem. Morgen übe ich!"}, {"id": "2026-12-23", "day": "23.12.2026", "text": "Ich hatte Besuch. Ein schöner Tag."}]}))?;
                 #[allow(clippy::cast_precision_loss)]
@@ -612,6 +612,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "barge_in": false, "needs_name": false}))?;
                 let at = s.stage.window().x as f32 + s.stage.ui().figure.center().x;
                 s.tell(json!({"type": "keepsakes", "items": items, "spot": {"x": at as i32, "y": 0}}))?;
+            }
+            // "find_<what>", "find_<what>@<seconds>": on its hand.
+            find if find.starts_with("find_") => {
+                let (find, seconds) = find.split_once('@').unwrap_or((find, "3.2"));
+                s.tell(json!({"type": "show_find", "find": &find["find_".len()..]}))?;
+                s.play(seconds.parse()?);
             }
             // Something to read that is no bubble.
             "letter" | "plane" | "signpost" => {

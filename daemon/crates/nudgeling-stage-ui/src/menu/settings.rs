@@ -218,6 +218,8 @@ impl Menu {
         self.toggle(ui, view, events, keepsakes, settings.keepsakes, |c| {
             &mut c.keepsakes
         });
+        let finds = (T::FindsThings, T::FindsThingsHelp);
+        self.toggle(ui, view, events, finds, settings.finds, |c| &mut c.finds);
         let doll = (T::RagDoll, T::RagDollHelp);
         self.toggle(ui, view, events, doll, settings.ragdoll_falls, |c| {
             &mut c.ragdoll_falls

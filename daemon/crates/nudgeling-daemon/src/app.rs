@@ -3236,6 +3236,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 dances_along,
                 comic_effects,
                 keepsakes,
+                finds,
                 watches_games,
                 comments_games,
                 full_access,
@@ -3288,6 +3289,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.dances_along = dances_along.unwrap_or(s.dances_along);
                     s.comic_effects = comic_effects.unwrap_or(s.comic_effects);
                     s.keepsakes = keepsakes.unwrap_or(s.keepsakes);
+                    s.finds = finds.unwrap_or(s.finds);
                     s.watches_games = watches_games.unwrap_or(s.watches_games);
                     s.comments_games = comments_games.unwrap_or(s.comments_games);
                     s.full_access = s.thinks_here && full_access.unwrap_or(s.full_access);

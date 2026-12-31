@@ -17,6 +17,7 @@ pub mod character;
 pub mod closing;
 mod diary;
 pub mod feeling;
+pub mod finds;
 pub mod friends;
 mod grudge;
 pub mod habits;
@@ -220,6 +221,8 @@ pub struct CompanionState {
     pub friends: Friends,
     /// First times.
     pub album: Album,
+    /// What it found while the user worked.
+    pub finds: finds::Finds,
     /// What it was given for its favourite place.
     pub keepsakes: keepsakes::Gifts,
     /// Its diary.
@@ -517,6 +520,9 @@ impl Companion {
         };
         self.beat.active(now.ms, gap);
         let first = !std::mem::replace(&mut self.met, true);
+        if !first && gap < presence::PAUSE_MS {
+            self.state.finds.active(gap);
+        }
         self.first(now, First::Met);
         // Only an arrival counts as a visit, not a day changing mid-work.
         if first || gap >= presence::PAUSE_MS {

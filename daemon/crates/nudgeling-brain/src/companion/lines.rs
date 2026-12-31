@@ -305,6 +305,16 @@ topics! {
     WantsFood,
     /// Drinks something itself and reminds the user to do so.
     DrinkReminder,
+    /// Found `{find}` for the first time.
+    FindNew,
+    /// Found another `{find}`.
+    FindAgain,
+    /// Found something precious, `{find}`.
+    FindPrecious,
+    /// Everything it found, `{list}`.
+    FindsAre,
+    /// It found nothing yet.
+    FindsNone,
     /// The user's working day is over.
     ClosingTime,
     /// Asks what comes first tomorrow.
@@ -729,6 +739,8 @@ pub struct Lines {
     pub skills: Vec<String>,
     /// Everything it can catch, the most precious last.
     pub catches: Vec<String>,
+    /// Everything it can find, in the order of [`Find::ALL`](nudgeling_protocol::Find::ALL).
+    pub finds: Vec<String>,
     /// Stands for the name of the place where the computer is.
     pub here: String,
     /// What the sky does: clear, cloudy, fog, rain, snow, thunderstorm.
@@ -809,6 +821,7 @@ fn with_more<'a>(
         let is_fixed = [
             "skills",
             "catches",
+            "finds",
             "skies",
             "when",
             "weekdays",
@@ -1090,6 +1103,7 @@ mod tests {
             let lines = of(language);
             assert_eq!(lines.skills.len(), Skill::ALL.len());
             assert_eq!(lines.catches.len(), Collection::KINDS);
+            assert_eq!(lines.finds.len(), nudgeling_protocol::Find::ALL.len());
             assert_eq!(lines.skies.len(), 6);
             assert_eq!(lines.when.len(), 3);
             let talk = |topic| lines.all_about(topic).len();

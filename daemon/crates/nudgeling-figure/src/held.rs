@@ -28,6 +28,9 @@ pub const STRAW: [Vec3; 3] = [
 /// The hand around the glass.
 const AROUND_GLASS: (f32, f32) = (0.052, 0.027);
 
+/// Something small on the open hand.
+const ON_PALM: (f32, f32) = (0.055, 0.013);
+
 /// Around a whole apple or a rice ball, and around what is left of the apple.
 const AROUND_SNACK: (f32, f32) = (0.053, 0.034);
 const AROUND_CORE: (f32, f32) = (0.053, 0.028);
@@ -50,6 +53,11 @@ pub const CAKE_ON_PLATE: Vec3 = vec3(0.0, 0.022, 0.0);
 /// The way of one bite, seconds before and after it: reaches out, has it, lifts
 /// it, is at the mouth, leaves, has laid it down, has let go.
 const CAKE_WAY_S: [f32; 7] = [-1.35, -0.8, -0.65, -0.12, 0.2, 0.75, 1.15];
+
+/// How far it looks down at what it shows, before it looks at the user.
+pub(crate) fn looks_down(t: f32) -> f32 {
+    1.0 - smoothstep(1.7, 2.5, t)
+}
 
 /// Something in a hand, in body heights.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -201,7 +209,8 @@ fn cake(t: f32) -> Held {
 }
 
 impl Gesture {
-    /// What the right or the left hand holds at `t`, if it eats or drinks.
+    /// What the right or the left hand holds at `t`, if it eats, drinks or shows
+    /// something.
     #[must_use]
     pub fn holds(self, is_left: bool, t: f32) -> Option<Held> {
         match self {
@@ -259,6 +268,18 @@ impl Gesture {
                     turn * vec3(0.69, 0.0, -0.72),
                 ))
             }
+            // On the open hand, held out to the user after a look at it.
+            Self::ShowFind => {
+                let shows = 1.0 - looks_down(t);
+                let at = vec3(-0.05, -0.2, 0.17).lerp(vec3(-0.075, -0.15, 0.22), shows);
+                Some(Held::new(
+                    (at, Quat::IDENTITY),
+                    Vec3::ZERO,
+                    ON_PALM,
+                    vec3(0.35, 0.0, 0.94),
+                    Vec3::Y,
+                ))
+            }
             _ => None,
         }
     }
@@ -276,6 +297,7 @@ mod tests {
             Gesture::EatCake,
             Gesture::Drink,
             Gesture::DrinkWater,
+            Gesture::ShowFind,
         ] {
             let mut last = gesture.holds(false, 0.0).expect("holds it").wrist();
             let mut t = 0.0;

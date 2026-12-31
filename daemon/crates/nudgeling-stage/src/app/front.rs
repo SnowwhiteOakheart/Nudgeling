@@ -315,6 +315,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         album: ui::Album {
             skills: model.album.skills.clone(),
             catches: model.album.catches.clone(),
+            finds: model.album.finds.clone(),
             firsts: model.album.firsts.clone(),
             pages: model.album.pages.clone(),
         },

@@ -124,6 +124,8 @@ settings!(
     comic_effects: bool,
     /// What it collected lies about.
     keepsakes: bool,
+    /// It finds small things while the user works.
+    finds: bool,
     /// Watches the user play.
     watches_games: bool,
     /// Talks about the game.
@@ -191,6 +193,7 @@ impl Default for Settings {
             dances_along: false,
             comic_effects: true,
             keepsakes: true,
+            finds: true,
             watches_games: false,
             comments_games: false,
             notices_computer: false,
@@ -241,6 +244,8 @@ pub struct Album {
     pub skills: Vec<SkillItem>,
     /// What it fished.
     pub catches: Vec<CatchItem>,
+    /// What it found while the user worked.
+    pub finds: Vec<CatchItem>,
     /// What happened for the first time.
     pub firsts: Vec<FirstItem>,
     /// Its diary, newest first.
@@ -928,6 +933,7 @@ mod tests {
             dances_along: true,
             comic_effects: false,
             keepsakes: true,
+            finds: true,
             watches_games: true,
             comments_games: false,
             notices_computer: false,

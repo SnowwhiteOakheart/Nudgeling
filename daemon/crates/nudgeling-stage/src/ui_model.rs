@@ -146,6 +146,7 @@ pub struct Shortcuts {
 pub struct Album {
     pub skills: Vec<SkillItem>,
     pub catches: Vec<CatchItem>,
+    pub finds: Vec<CatchItem>,
     pub firsts: Vec<FirstItem>,
     pub pages: Vec<DiaryPage>,
 }

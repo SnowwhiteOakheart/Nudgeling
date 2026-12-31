@@ -260,6 +260,10 @@ texts! {
     Album: "Album", "Album", "相册";
     Skills: "Was es gelernt hat", "What it learned", "它学会了什么";
     SkillsHelp: "Wächst mit der Übung.", "Grows with practice.", "越练越熟练。";
+    Finds: "Fundstücke", "Finds", "捡到的小东西";
+    FindsHelp: "Findet es, während du am Computer arbeitest, selten auch etwas Kostbares.", "Found while you work at the computer, seldom something precious.", "在你用电脑工作时找到的，偶尔会有珍贵的东西。";
+    FindsThings: "Findet Kleinigkeiten", "Finds small things", "会找到小东西";
+    FindsThingsHelp: "Zeigt dir ab und zu ein Fundstück.\nEs zählt nur, wie lange du am Computer arbeitest, nicht was du tust. Alle Fundstücke stehen im Album.", "Shows you a find now and then.\nOnly how long you work at the computer counts, not what you do. All finds are in the album.", "偶尔给你看捡到的东西。\n只计算你用电脑的时间，不看你做什么。所有东西都在相册里。";
     Catches: "Geangelt", "Fished", "钓到的东西";
     CatchesHelp: "Mit mehr Übung beißen seltenere Dinge an.", "With more practice rarer things bite.", "练得越多，越能钓到稀有的东西。";
     Firsts: "Erste Male", "First times", "第一次";

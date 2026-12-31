@@ -180,7 +180,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", with `from_corner` asked with a very large head from a corner until it is answered; answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `shoved_in_front`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `raw_microphone` (only where the system can do it), `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `shoved_in_front`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `finds`, `makes_room`, `looks_up`, `raw_microphone` (only where the system can do it), `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_posture` | how it holds itself from now on: sulky, confident, proud, tender or shy; after connecting and on change |
 | `set_attention` | its part in a talk while it says nothing: `free`, `listens`, `pauses` (the user may go on) or `thinks` |
@@ -221,7 +221,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `console_answer` | what a `console` command printed; the daemon hangs up afterwards |
 | `weather_place` | the place of the weather or `is_located`, whether the system `can_locate`, and why a place was not taken (`not_found`, `unreachable`, `not_located`), for the menu; after connecting and as answer to the two below |
 | `audio_devices` | the `outputs` and `inputs` that are there (id and name) and the ones the user chose (`output`, `input`; none: that of the system), for the menu; answers the two below |
-| `album` | skills, what it fished, first times and its diary, for the menu; after connecting and on change |
+| `album` | skills, what it fished and what it found (without a name: not yet), first times and its diary, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `talks` | the newest 100 conversations that were kept (`id`, `when`, `user`, `buddy`), for the menu; answers `request_talks` and `forget_talks` |
 | `wardrobes` | per figure (file name) what the user changed about the clothes in its file; after connecting, before `avatar`. What there is to change, the stage finds in the file (`nudgeling-figure/src/wardrobe.rs`) |
@@ -231,6 +231,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `request_portrait` | the stage is to draw the figure alone, whole and its face, without the desktop; answered with `portrait` once it stands calmly, or not at all |
 | `take_photo` | the same for the album, small, with what it holds and after `after_ms`, in the middle of what it does; answered with `photo` if the figure can be seen in full within a few seconds |
 | `keepsakes` | up to three things at its favourite place and where that is on the floor; on every change |
+| `show_find` | it found this `find` (button, acorn, feather, pebble, marble, snail, clip, leaf, clover, coin, gem, star): the stage holds it out to the user on its open hand for seven seconds; not while it plays or is face to face |
 | `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
 | `stand_at_door` | only for a visitor: its closed door appears at the edge of the desktop; the next `move_avatar` opens it |
 | `leave` | only for a visitor: goes out through its door, then its stage ends |
@@ -981,6 +982,9 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Keepsakes** (`keepsakes.rs` in brain and stage): cushion, plant, cup and shell come with skills and first times, the lantern only as a
   gift (`Companion::give_keepsake`, gifts come first). At most three stand around `habits.favorite_spot()`, behind the figure and only while it is
   there, as they are drawn in its window. They are never clickable and go whenever it needs the space (bed, corner, games, crossing).
+* **Finds** (`finds.rs` in brain and stage): `user_active` adds up how long the user is active, never what they do. After 40 to 80 min of that it
+  finds one of twelve things (`Find::ALL`, the last four are precious: one in ten), at most five a day, rather one it does not have yet. Only while it
+  has nothing else to do and no reminder was just given. A pause neither adds nor takes away anything.
 * **Working together**: it gets its laptop for the work phase of the pomodoro, when asked, and after the user typed for four
   minutes (only the count of key presses decides); it puts it away in the break or when the typing stops.
 * **Music** (`around.rs`, `nudgeling-voice::beat`, Windows only): the meter of the sound output says *that* something is playing.

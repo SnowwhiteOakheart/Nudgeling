@@ -96,6 +96,8 @@ pub struct Settings {
     pub comic_effects: bool,
     /// What it collected lies about at its favourite spot.
     pub keepsakes: bool,
+    /// It finds small things while the user works.
+    pub finds: bool,
     /// It watches the user play a game.
     pub watches_games: bool,
     /// It takes pictures of the game by itself and says something about them.
@@ -244,6 +246,7 @@ impl Default for Settings {
             dances_along: true,
             comic_effects: true,
             keepsakes: true,
+            finds: true,
             watches_games: true,
             // Pictures without a question need a yes first.
             comments_games: false,
@@ -512,6 +515,7 @@ impl Settings {
             dances_along: self.dances_along,
             comic_effects: self.comic_effects,
             keepsakes: self.keepsakes,
+            finds: self.finds,
             watches_games: self.watches_games,
             comments_games: self.comments_games,
             full_access: self.thinks_here.then_some(self.full_access),
@@ -632,6 +636,7 @@ mod tests {
             dances_along: false,
             comic_effects: false,
             keepsakes: false,
+            finds: false,
             watches_games: false,
             comments_games: true,
             full_access: true,

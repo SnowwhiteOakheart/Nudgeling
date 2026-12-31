@@ -104,6 +104,7 @@ mod tests {
         DaemonToStage::Album {
             skills: Vec::new(),
             catches: Vec::new(),
+            finds: Vec::new(),
             firsts: First::ALL
                 .into_iter()
                 .map(|first| FirstItem {

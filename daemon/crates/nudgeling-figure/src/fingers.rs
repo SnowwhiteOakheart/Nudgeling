@@ -134,6 +134,7 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         G::EatCake => Some(SOFT),
         G::Drink => Some(HOLDS),
         G::DrinkWater => Some(AROUND),
+        G::ShowFind => Some(BELOW_PLATE),
         G::Think | G::PointLeft | G::PointRight => Some(POINTING),
         G::Heart => Some(HALF_A_HEART),
         G::Hug | G::HighFive => Some(OPEN),

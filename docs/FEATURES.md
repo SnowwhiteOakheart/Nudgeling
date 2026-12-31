@@ -94,6 +94,7 @@ climbs with a ladder, which had better have something to lean on.
 * **Knows your day:** "What's on today?" and "How was our day?".
 * **Ends the working day with you,** if you want it: it goes through your open tasks, asks what comes first tomorrow, and reminds you of it in the morning.
 * **Breaks that are good for you,** if you want them: it raises a glass of water to you and drinks along, looks into the distance with you to rest your eyes, or shows you a minute of exercises. Never two reminders in a row, and less often if you pass them over.
+* **Finds small things while you work,** a button, a feather, seldom a star, and shows them to you on its hand. All of them are kept in the album; nothing is lost when you stay away.
 * **Weather** for today and tomorrow, after you name your town. It also acts it out: it shivers in frost and cheers about snow.
 * **Starting programs and games** from your start menu: "Open the calculator".
 * **A shared notepad:** write drafts, letters or scripts together. Both of you change the same text, even at the same time, and you can take back what your companion wrote.

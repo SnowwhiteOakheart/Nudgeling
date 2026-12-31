@@ -42,10 +42,10 @@ use nudgeling_desktop::{
 };
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardMoment, BoardResult, CardGame, CardPlayer,
-    CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture,
-    Greeting, HandstandState, HideState, HorizontalDirection, Language, Locomotion, LookTarget,
-    MoodLabel, OneLeg, PromptLanguage, ScreenPoint, ScreenRect, Shown, SkillItem, TaskItem,
-    Together, TouchKind, TouchZone, UiLanguage, WindowId,
+    CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, Find, FirstItem, Food,
+    Gesture, Greeting, HandstandState, HideState, HorizontalDirection, Language, Locomotion,
+    LookTarget, MoodLabel, OneLeg, PromptLanguage, ScreenPoint, ScreenRect, Shown, SkillItem,
+    TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
 use tokio::sync::{Notify, oneshot, watch};
@@ -490,7 +490,17 @@ impl Bell {
 
 /// What it learned, caught and saw for the first time.
 fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
-    let names = &lines::of(language.spoken()).catches;
+    let words = lines::of(language.spoken());
+    let names = &words.catches;
+    // What it does not have yet stays a secret.
+    let item = |name: &String, count: u32| CatchItem {
+        name: if count > 0 {
+            name.clone()
+        } else {
+            String::new()
+        },
+        count,
+    };
     DaemonToStage::Album {
         skills: Skill::ALL
             .into_iter()
@@ -503,17 +513,12 @@ fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
         catches: names
             .iter()
             .enumerate()
-            .map(|(kind, name)| {
-                let count = state.catches.count(kind);
-                CatchItem {
-                    name: if count > 0 {
-                        name.clone()
-                    } else {
-                        String::new()
-                    },
-                    count,
-                }
-            })
+            .map(|(kind, name)| item(name, state.catches.count(kind)))
+            .collect(),
+        finds: Find::ALL
+            .into_iter()
+            .zip(&words.finds)
+            .map(|(find, name)| item(name, state.finds.count(find)))
             .collect(),
         firsts: First::ALL
             .into_iter()
@@ -3024,6 +3029,7 @@ impl Life {
             every.eyes = 0;
         }
         let mut rests = None;
+        let mut found = None;
         let (reaction, idea) = {
             let mut companion = lock(&self.companion);
             if !is_there {
@@ -3064,6 +3070,16 @@ impl Life {
                         companion.wants_something(now);
                     }
                 }
+                let looks = settings.finds && has_stage && doing.is_none();
+                if looks
+                    && reaction.is_none()
+                    && rests.is_none()
+                    && !companion.has_reminded(now)
+                    && let Some((find, says)) = companion.take_find(now)
+                {
+                    found = Some(find);
+                    reaction = Some(says);
+                }
                 let is_free = reaction.is_none() && rests.is_none();
                 if is_free && lively && doing != Some(Activity::Sleep) {
                     reaction = companion
@@ -3085,6 +3101,10 @@ impl Life {
             let idea = has_time.then(|| companion.take_idle(now, drive)).flatten();
             (reaction, idea)
         };
+        if let Some(find) = found {
+            tracing::info!(?find, "found something");
+            self.hub.send(DaemonToStage::ShowFind { find });
+        }
         if let Some(rests) = rests {
             self.takes_break(rests, false);
             return;

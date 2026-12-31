@@ -18,6 +18,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
   whether both halves of the table fit together
 - breaks together: whether the pace of the exercises suits, and whether it notices rightly that somebody joins in
 - the end of the working day: whether what is said as an answer is understood as the plan
+- finds: whether they come at good moments and not too often
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
 **Full access and files**
@@ -73,8 +74,6 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 **Reasons to come back every day**
 
 Drafts, in this order. None of them punishes staying away: no lost streaks, no guilty conscience, nothing to buy.
-- Finds: while you work, your companion now and then finds something small, seldom something rare, and shows it to you. It counts only
-  that you are active, as today, never which keys. Builds on the keepsakes, of which at most three stand at its favourite place
 - A place of its own: finds become furniture and decoration that you arrange together
 - One small thing a day that is new: a question or a find
 - Looking back: anniversaries, and once a month a page with pictures and moments from album and diary

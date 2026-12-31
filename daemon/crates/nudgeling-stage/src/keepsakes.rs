@@ -141,14 +141,14 @@ pub(crate) fn lantern_at(at: Vec3, height: f32, shown: f32, time: f32) -> Vec<Pr
 }
 
 /// Puts a thing together, in body heights from its place on the floor.
-struct Parts<'a> {
-    place: Affine3A,
-    size: f32,
-    all: &'a mut Vec<Prop>,
+pub(crate) struct Parts<'a> {
+    pub place: Affine3A,
+    pub size: f32,
+    pub all: &'a mut Vec<Prop>,
 }
 
 impl Parts<'_> {
-    fn turned(&mut self, shape: PropShape, size: Vec3, turn: Quat, at: Vec3, color: [f32; 4]) {
+    pub fn turned(&mut self, shape: PropShape, size: Vec3, turn: Quat, at: Vec3, color: [f32; 4]) {
         self.all.push(Prop {
             shape,
             transform: self.place * Affine3A::from_scale_rotation_translation(size, turn, at),
@@ -162,17 +162,17 @@ impl Parts<'_> {
         self.turned(shape, size, Quat::IDENTITY, Vec3::Y * y, color);
     }
 
-    fn tube(&mut self, points: impl IntoIterator<Item = Vec3>, radius: f32, color: [f32; 4]) {
+    pub fn tube(&mut self, points: impl IntoIterator<Item = Vec3>, radius: f32, color: [f32; 4]) {
         let points = points.into_iter().map(|p| self.place.transform_point3(p));
         self.all.push(tube(points, radius * self.size, color));
     }
 
-    fn mesh(&mut self, mesh: &Arc<PropMesh>, part: Affine3A, color: [f32; 4]) {
+    pub fn mesh(&mut self, mesh: &Arc<PropMesh>, part: Affine3A, color: [f32; 4]) {
         self.all.push(mesh_at(mesh, self.place * part, color));
     }
 }
 
-fn ring(radius: f32, y: f32) -> impl Iterator<Item = Vec3> {
+pub(crate) fn ring(radius: f32, y: f32) -> impl Iterator<Item = Vec3> {
     (0..=24_u8).map(move |i| {
         let (sin, cos) = (TAU * f32::from(i) / 24.0).sin_cos();
         vec3(sin * radius, y, cos * radius)

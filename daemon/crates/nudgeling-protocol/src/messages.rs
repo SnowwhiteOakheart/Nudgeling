@@ -440,6 +440,9 @@ pub enum DaemonToStage {
         /// What it collected lies about where it likes to be.
         #[serde(default = "yes")]
         keepsakes: bool,
+        /// It finds small things while the user works, and shows them.
+        #[serde(default = "yes")]
+        finds: bool,
         /// It watches the user play a game.
         #[serde(default)]
         watches_games: bool,
@@ -604,12 +607,21 @@ pub enum DaemonToStage {
         skills: Vec<SkillItem>,
         /// What it fished.
         catches: Vec<CatchItem>,
+        /// What it found while the user worked, the precious things last.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        finds: Vec<CatchItem>,
         /// Things that happened for the first time, in the language of the
         /// menu; those without a day are still to come.
         firsts: Vec<FirstItem>,
         /// Pages of its diary, newest first.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pages: Vec<DiaryPage>,
+    },
+
+    /// It found this and shows it to the user on its hand.
+    ShowFind {
+        /// What it is.
+        find: Find,
     },
 
     /// Puts the leg down that it holds up.
@@ -1617,6 +1629,60 @@ pub enum Keepsake {
     Lantern,
 }
 
+/// Something small it finds while the user works, the precious ones last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Find {
+    /// Off a coat.
+    Button,
+    /// With its cap.
+    Acorn,
+    /// Of a bird.
+    Feather,
+    /// With stripes.
+    Pebble,
+    /// Of glass.
+    Marble,
+    /// The shell of one.
+    Snail,
+    /// For paper.
+    Clip,
+    /// In autumn colors.
+    Leaf,
+    /// With four leaves.
+    Clover,
+    /// Old and of gold.
+    Coin,
+    /// It sparkles.
+    Gem,
+    /// Fell from the sky.
+    Star,
+}
+
+impl Find {
+    /// All of them.
+    pub const ALL: [Self; 12] = [
+        Self::Button,
+        Self::Acorn,
+        Self::Feather,
+        Self::Pebble,
+        Self::Marble,
+        Self::Snail,
+        Self::Clip,
+        Self::Leaf,
+        Self::Clover,
+        Self::Coin,
+        Self::Gem,
+        Self::Star,
+    ];
+
+    /// It seldom finds one of these.
+    #[must_use]
+    pub const fn is_precious(self) -> bool {
+        matches!(self, Self::Clover | Self::Coin | Self::Gem | Self::Star)
+    }
+}
+
 /// What a text can be on besides a bubble.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2229,6 +2295,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         keepsakes: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        finds: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         watches_games: Option<bool>,

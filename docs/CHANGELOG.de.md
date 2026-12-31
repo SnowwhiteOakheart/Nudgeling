@@ -31,6 +31,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Gemeinsame Pausen, unter Einstellungen → Tagesablauf: Alle 20 bis 60 Minuten schaut ihr beide zwanzig Sekunden in die Ferne, und deine Figur sagt dir, wann es vorbei ist. Alle 45 bis 120 Minuten zeigt sie dir eine Minute lang Übungen für Schultern, Nacken, Rücken und Finger. Beides ist am Anfang aus; „Lass uns eine Augenpause machen“ und „Lass uns uns dehnen“ gehen jederzeit, und „Stopp“ beendet eine Pause.
 - Deine Figur erinnert dich nicht mehr an zwei Dinge kurz hintereinander. Was zusammenpasst, kommt in einer Pause, etwa Dehnen und Trinken, und was du zweimal übergehst, kommt nur noch halb so oft.
 - Feierabend, unter Einstellungen → Tagesablauf: Zu deiner Uhrzeit geht deine Figur die offenen Aufgaben durch und fragt, was morgen zuerst dran ist. Am nächsten Morgen erinnert sie dich daran. Am Anfang aus; „Ich mache Feierabend“ startet es jederzeit.
+- Fundstücke: Während du am Computer arbeitest, findet deine Figur ab und zu eine Kleinigkeit, selten etwas Kostbares, und zeigt sie dir auf der Hand. Zwölf verschiedene Dinge gibt es fürs Album; frag „Was hast du gefunden?“, und sie erzählt davon. Es zählt nur, wie lange du arbeitest, nicht was du tust, und wenn du weg bist, geht nichts verloren. Ausschalten kannst du das unter Einstellungen → Figur → Extras.
 
 ### Changed
 

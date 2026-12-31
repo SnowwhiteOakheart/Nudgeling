@@ -407,6 +407,13 @@ impl Stage {
             M::WantsFood { food } => self.treat.is_wanted(food),
             M::TakeFood { food } => self.serve(food),
             M::LowerLeg => c.lower_leg(),
+            M::ShowFind { find } => {
+                let is_busy = self.ball.is_playing() || self.corner.is_playing() || is_showing;
+                if !is_busy && !self.closeup.is_face_to_face() {
+                    self.find = Some(find);
+                    c.play(nudgeling_figure::Gesture::ShowFind);
+                }
+            }
             M::PlayGesture { gesture } => {
                 c.play(gesture_of(gesture));
                 if c.is_pushing_away() {
@@ -598,12 +605,14 @@ impl Stage {
             M::Album {
                 skills,
                 catches,
+                finds,
                 firsts,
                 pages,
             } => {
                 self.ui.album = Album {
                     skills,
                     catches,
+                    finds,
                     firsts,
                     pages,
                 }

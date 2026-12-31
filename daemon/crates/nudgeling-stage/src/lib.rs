@@ -21,6 +21,7 @@ pub mod door;
 pub mod doorway;
 pub mod emotes;
 pub mod figures;
+pub mod finds;
 pub mod foley;
 pub mod geom;
 pub mod groove;

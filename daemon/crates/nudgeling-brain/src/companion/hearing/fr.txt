@@ -49,6 +49,7 @@ appointments_are|quels rendez-vous ai-je|qu'est-ce qu'il y a dans mon agenda|mon
 day_ahead|qu'est-ce qui est prévu aujourd'hui|à quoi ressemble ma journée|résume-moi ma journée à venir|quel est le programme du jour
 day_back|comment était notre journée|qu'est-ce qu'on a fait aujourd'hui|fais le bilan de la journée|qu'est-ce que j'ai accompli aujourd'hui
 day_done|j'ai fini ma journée|c'est tout pour aujourd'hui|j'arrête de travailler pour aujourd'hui|terminons la journée
+finds|qu'est-ce que tu as trouvé|montre-moi tes trouvailles|as-tu trouvé quelque chose
 meeting_over|la réunion est finie|la réunion est terminée|tu peux reparler maintenant
 stay_here|reste sur cet écran|reste sur ce moniteur|ne change plus d'écran|déplace-toi seulement sur cet écran
 stay_free|tu peux à nouveau changer d'écran|tu peux aller sur les autres écrans|tu n'es plus obligé de rester sur cet écran|tu peux à nouveau aller partout

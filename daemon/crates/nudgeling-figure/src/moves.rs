@@ -585,6 +585,7 @@ impl Gesture {
             // Until the finger is there, and when it goes away again.
             Self::TouchNose => (within(0.15, 1.5) || within(2.5, 3.0)).then_some(false),
             Self::TouchBelly => within(0.2, 2.4).then_some(false),
+            Self::ShowFind => within(0.3, 2.0).then_some(false),
             Self::TouchShoulders => within(0.2, 1.1).then_some(true),
             Self::TouchArm | Self::TouchHands => within(0.2, 0.8).then_some(false),
             Self::HandsOnHips | Self::ThumbsUp | Self::Victory => {

@@ -307,7 +307,7 @@ fn place(food: Food, c: &Controller) -> Option<Affine3A> {
 }
 
 /// Where the thing in one hand is.
-fn in_hand(gesture: Gesture, is_left: bool, c: &Controller) -> Option<Affine3A> {
+pub(crate) fn in_hand(gesture: Gesture, is_left: bool, c: &Controller) -> Option<Affine3A> {
     let held = gesture.holds(is_left, c.gesture_time())?;
     let wrist = c.joint(if is_left { Joint::LHand } else { Joint::RHand })?;
     let (_, turn, _) = c.rig().pose().root.to_scale_rotation_translation();

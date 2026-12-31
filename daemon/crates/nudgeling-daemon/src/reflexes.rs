@@ -71,7 +71,7 @@ const ASKED_WITHIN: Duration = Duration::from_secs(90);
 const OFFERS: &[&str] = &[
     "time", "date", "weather", "song", "needs", "can_do", "joke", "story", "sing", "encourage", "pomodoro_on",
     "pomodoro_off", "coin", "dice", "guess", "number", "rps", "ball", "games_are", "play_hide_and_seek",
-    "play_tic_tac_toe", "play_four_in_a_row", "tasks_are", "appointments_are", "day_ahead", "day_back", "day_done", "stay_here", "stay_free",
+    "play_tic_tac_toe", "play_four_in_a_row", "tasks_are", "appointments_are", "day_ahead", "day_back", "day_done", "finds", "stay_here", "stay_free",
     "next_screen", "work_along", "about_user", "wave", "dance", "jump", "clap", "turn_around", "stretch",
     "heart", "cheer", "sit_down", "get_down", "come_here", "jump_to_next_window", "read_a_book", "drink_tea",
     "go_fishing", "sleep", "move_together", "rest_eyes",
@@ -490,7 +490,8 @@ impl Reflexes {
 
     /// What today brings or how it was, if that is what `meaning` stands for.
     async fn day(&self, meaning: Option<&str>, text: &str) -> Option<String> {
-        let meaning = meaning.filter(|m| matches!(*m, "day_ahead" | "day_back" | "day_done"))?;
+        let meaning =
+            meaning.filter(|m| matches!(*m, "day_ahead" | "day_back" | "day_done" | "finds"))?;
         let line = self.answer_to(meaning, text, &ZonedDateTime::now())?;
         let is_today = meaning == "day_ahead" && !is_about_tomorrow(text);
         if !is_today || !self.weather.has_place() || !self.everyday.discretion().may_tell_private()
@@ -1540,6 +1541,13 @@ impl Reflexes {
                 return Some(life::lock(&self.companion).says_day_back(&over, moment));
             }
             "day_done" => return Some(life::lock(&self.companion).closes_day(moment)),
+            "finds" => {
+                let (last, line) = life::lock(&self.companion).says_finds();
+                if let Some(find) = last {
+                    self.hub.send(DaemonToStage::ShowFind { find });
+                }
+                return Some(line);
+            }
             "tasks_are" => return Some(life::lock(&self.companion).says_tasks()),
             "know_name" => return Some(life::lock(&self.companion).says_name()),
             "about_user" => return Some(life::lock(&self.companion).says_profile()),

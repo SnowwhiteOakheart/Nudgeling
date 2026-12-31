@@ -2,7 +2,7 @@
 //! the user's list of tasks.
 
 use egui::{Align2, CornerRadius, FontId, Id, Rect, Sense, Stroke, Vec2, pos2, vec2};
-use nudgeling_protocol::{FirstItem, FirstPhoto, SkillItem};
+use nudgeling_protocol::{CatchItem, FirstItem, FirstPhoto, SkillItem};
 
 use super::bond::{friendship, inner_life};
 use super::photos::PAPER;
@@ -12,6 +12,33 @@ use crate::model::UiEvent;
 use crate::style::{ACCENT, ACCENT_HOVER, BAD, CARD, DIM, GOOD, RADIUS, SMALL_PX, TEXT, TEXT_PX};
 use crate::text::T;
 use crate::widgets::{self, Kind};
+
+/// Things it gathers: those it has by name, the others as a question mark.
+fn collected(ui: &mut egui::Ui, view: &View<'_>, (title, help): (T, T), items: &[CatchItem]) {
+    let known = items.iter().filter(|c| c.count > 0).count();
+    widgets::card(ui, |ui| {
+        let title = format!("{} ({known}/{})", view.t(title), items.len());
+        widgets::name_and_help(ui, &title, view.t(help));
+        ui.add_space(5.0);
+        let width = (ui.available_width() - 8.0) / 2.0;
+        for pair in items.chunks(2) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                for item in pair {
+                    let (words, color) = match item.count {
+                        0 => ("?".to_owned(), DIM),
+                        1 => (item.name.clone(), TEXT),
+                        more => (format!("{} ×{more}", item.name), TEXT),
+                    };
+                    ui.vertical(|ui| {
+                        ui.set_width(width);
+                        widgets::text(ui, &words, color, SMALL_PX + 1.0);
+                    });
+                }
+            });
+        }
+    });
+}
 
 impl Menu {
     pub(super) fn album(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
@@ -49,29 +76,10 @@ impl Menu {
                 progress(ui, skill);
             }
         });
-        let caught = album.catches.iter().filter(|c| c.count > 0).count();
-        widgets::card(ui, |ui| {
-            let title = format!("{} ({caught}/{})", view.t(T::Catches), album.catches.len());
-            widgets::name_and_help(ui, &title, view.t(T::CatchesHelp));
-            ui.add_space(5.0);
-            let width = (ui.available_width() - 8.0) / 2.0;
-            for pair in album.catches.chunks(2) {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    for item in pair {
-                        let (words, color) = match item.count {
-                            0 => ("?".to_owned(), DIM),
-                            1 => (item.name.clone(), TEXT),
-                            more => (format!("{} ×{more}", item.name), TEXT),
-                        };
-                        ui.vertical(|ui| {
-                            ui.set_width(width);
-                            widgets::text(ui, &words, color, SMALL_PX + 1.0);
-                        });
-                    }
-                });
-            }
-        });
+        if !album.finds.is_empty() {
+            collected(ui, view, (T::Finds, T::FindsHelp), &album.finds);
+        }
+        collected(ui, view, (T::Catches, T::CatchesHelp), &album.catches);
         // What happened first, then what is still to come.
         let (done, open): (Vec<_>, Vec<_>) = album.firsts.iter().partition(|f| f.day.is_some());
         widgets::card(ui, |ui| {
