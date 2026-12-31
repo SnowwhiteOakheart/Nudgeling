@@ -13,6 +13,7 @@ members = [
     "crates/nudgeling-stage-ui",
     "crates/nudgeling-setup",
     "crates/nudgeling-studio",
+    "crates/nudgeling-mobile",
 ]
 
 [workspace.package]
@@ -100,6 +101,11 @@ egui-winit = { version = "0.38", default-features = false, features = ["clipboar
 # Comes with egui-winit anyway.
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 bytemuck = { version = "1", features = ["derive"] }
+raw-window-handle = "0.6"
+# Bridge to Kotlin and the surface of an Android app (phone only)
+jni = "0.22"
+ndk = { version = "0.9", default-features = false, features = ["nativewindow", "rwh_06"] }
+ndk-sys = "0.6"
 pollster = "1"
 
 # Window of the setup assistant, its folder dialog, archives

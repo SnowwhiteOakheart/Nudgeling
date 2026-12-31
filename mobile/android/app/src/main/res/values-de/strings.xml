@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nudgeling Test</string>
+    <string name="loading">Snowwhite ist unterwegs …</string>
+    <string name="wave">Winken</string>
+    <string name="dance">Tanzen</string>
+    <string name="heart">Herz</string>
+    <string name="pod">Pod-Ansicht</string>
+    <string name="flip_x">Links/rechts tauschen</string>
+    <string name="flip_y">Oben/unten tauschen</string>
+    <string name="measure">Messen</string>
+    <string name="pod_hint">Leg das Handy flach unter die klare Folie. „Zurück“ beendet die Ansicht.</string>
+    <string name="failed">Hier klappt es nicht: %1$s</string>
+</resources>

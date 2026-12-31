@@ -4,10 +4,13 @@ pub mod front;
 pub mod headless;
 pub mod painter;
 pub mod photo;
+#[cfg(feature = "window")]
 mod platform;
 pub mod portrait;
+#[cfg(feature = "window")]
 pub mod window;
 
+#[cfg(feature = "window")]
 pub use platform::parent_program;
 
 use std::path::Path;

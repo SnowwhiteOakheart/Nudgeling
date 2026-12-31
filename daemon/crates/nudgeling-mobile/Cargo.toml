@@ -1,0 +1,37 @@
+[package]
+name = "nudgeling-mobile"
+description = "The figure on a phone: a room of fixed size, touch and the surface of the app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+# A library for Kotlin (cdylib) and one for Swift (staticlib).
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+nudgeling-figure = { workspace = true }
+nudgeling-protocol = { workspace = true }
+nudgeling-render = { workspace = true }
+# Without its window on the desktop.
+nudgeling-stage = { path = "../nudgeling-stage", default-features = false }
+anyhow = { workspace = true }
+glam = { workspace = true }
+raw-window-handle = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+wgpu = { workspace = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { workspace = true }
+ndk = { workspace = true }
+ndk-sys = { workspace = true }
+thiserror = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

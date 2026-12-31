@@ -10,6 +10,8 @@ before changing anything structural.
    in a process of its own. It never touches windows other than its own and runs no models.
    `nudgeling-setup` is a third process that only prepares files for the daemon.
 2. **Rust only.** No Python, no engine, no web view: not in the runtime, not in build steps, not in tooling scripts.
+   The one exception is the surface of the phone app (`mobile/`): Kotlin, later Swift, with their build tools. Figure,
+   behaviour and rules stay in Rust there too.
 3. **The protocol is a contract.** Any change to `nudgeling-protocol` message shapes requires:
    updated golden tests (`tests/golden.rs`), a matching change in `nudgeling-stage` in the same
    change set, and a `PROTOCOL_VERSION` bump if it is not purely additive.
@@ -86,7 +88,7 @@ Report honestly which of these you could not run.
   outside tests; `todo!()`/`unimplemented!()` are denied.
 * Every public item has a doc comment; every `unsafe` block has a `// SAFETY:` comment
   explaining why the invariants hold. Keep `unsafe` inside `nudgeling-desktop` platform modules
-  and `app/platform.rs` of the stage.
+  and `app/platform.rs` of the stage, and in the bridges of `nudgeling-mobile` (`android.rs`, `ios.rs`).
 * Platform code lives in `#[cfg(...)]` modules (`windows/`, `linux/`, `macos/`), never as
   scattered `cfg` attributes inside shared logic.
 * Async: `tokio`. Blocking work (SQLite, model loading, file IO) goes through
@@ -151,9 +153,11 @@ daemon/                     Rust workspace
   crates/nudgeling-render/      draws figure and props (wgpu)
   crates/nudgeling-stage-ui/    menu, speech bubble, games (egui)
   crates/nudgeling-stage/       the stage: behaviour, connection, window (`app/`)
+  crates/nudgeling-mobile/      the figure on a phone: the stage in a room, bridges to Kotlin and Swift (trial)
   crates/nudgeling-daemon/      binaries (`nudgeling` for users, `nudgeling-daemon`) + orchestration (+ tests/ipc_roundtrip.rs)
   crates/nudgeling-setup/       setup assistant and installer (+ tests/window.rs)
   crates/nudgeling-studio/      plays stories on a virtual screen, for the films (only for us, not in the program)
+mobile/android/             the Android app around it (trial, mobile/README.md)
 daemon/assets/              program icon and how it is made
 package.ps1                 builds dist/Nudgeling, the program for users; with -Setup its installer too, as EXE and ZIP
 package-linux.sh            the same for Linux, as an archive; files for it in packaging/linux/

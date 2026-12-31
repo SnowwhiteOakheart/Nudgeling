@@ -4,6 +4,7 @@
 //! as well; [`gpu::Gpu`] opens that device and the window's surface.
 //! What comes out is premultiplied: `encode(color) * alpha` in sRGB.
 
+pub mod backdrop;
 mod buffer;
 mod figure;
 pub mod gpu;

@@ -53,6 +53,7 @@ pub mod shove;
 mod snacks;
 pub mod space;
 pub mod stage;
+#[cfg(feature = "window")]
 pub mod starter;
 #[cfg(test)]
 mod test_rig;

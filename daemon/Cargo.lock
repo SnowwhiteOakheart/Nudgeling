@@ -2874,6 +2874,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "nudgeling-mobile"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "glam",
+ "jni",
+ "ndk",
+ "ndk-sys",
+ "nudgeling-figure",
+ "nudgeling-protocol",
+ "nudgeling-render",
+ "nudgeling-stage",
+ "raw-window-handle",
+ "serde_json",
+ "thiserror 2.0.27",
+ "tracing",
+ "tracing-subscriber",
+ "wgpu",
+]
+
+[[package]]
 name = "nudgeling-protocol"
 version = "0.14.0"
 dependencies = [

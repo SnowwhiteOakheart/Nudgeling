@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nudgeling Trial</string>
+    <string name="loading">Snowwhite is on her way …</string>
+    <string name="wave">Wave</string>
+    <string name="dance">Dance</string>
+    <string name="heart">Heart</string>
+    <string name="pod">Pod view</string>
+    <string name="flip_x">Swap left/right</string>
+    <string name="flip_y">Swap top/bottom</string>
+    <string name="measure">Measure</string>
+    <string name="pod_hint">Lay the phone flat below the clear sheet. Back ends the view.</string>
+    <string name="failed">It does not work here: %1$s</string>
+</resources>
