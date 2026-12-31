@@ -1,7 +1,7 @@
 # Roadmap
 
 Only what is still open. What is done stands in [CHANGELOG.md](CHANGELOG.md), how it works in
-[ARCHITECTURE.md](ARCHITECTURE.md). As of 30 December 2026.
+[ARCHITECTURE.md](ARCHITECTURE.md). As of 31 December 2026.
 
 ## Built, but not tried for real yet
 
@@ -72,6 +72,10 @@ All of this passes its tests, but only with played parts, made-up files or pictu
   - a script that builds the package, with the identity from Partner Center
 - An AppImage or Flatpak for Linux; so far there is an archive
 - macOS: the adapter (CoreGraphics, Accessibility) is an empty stub; needs a Mac
+
+**The figure on the phone**
+- The figure on Android and iOS. To begin with the daemon goes on running on the computer, and only the client with the figure runs
+  on the phone. The details are still open.
 
 **Reasons to come back every day**
 
