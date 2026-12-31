@@ -202,6 +202,8 @@ pub struct Stage {
     /// The size the user wants, 1.0 = as usual.
     size_share: f32,
     doorway: Doorway,
+    /// It told that it went out.
+    has_left: bool,
     relay: Relay,
     corner: Corner,
     clicks: ClickSwitch,
@@ -314,6 +316,7 @@ impl Stage {
             dice: DiceRoll::default(),
             size_share: 1.0,
             doorway: Doorway::default(),
+            has_left: false,
             relay: Relay::default(),
             corner: Corner::default(),
             clicks: ClickSwitch::default(),
@@ -355,7 +358,9 @@ impl Stage {
         };
         if stage.options.guest {
             stage.pastime.is_guest = true;
-            stage.doorway.wait_outside(&mut stage.controller);
+        }
+        if stage.options.guest || stage.options.at_door {
+            stage.goes_outside();
         }
         stage.fit_window();
         stage.update_ui();
@@ -597,6 +602,47 @@ impl Stage {
         self.last_state = None;
         self.tell_figure();
         self.tell_garments();
+        if self.options.at_door {
+            let goal = self.controller.anchor;
+            self.comes_in(goal);
+        }
+    }
+
+    /// Nobody is here any more, without a way out. See [`Self::comes_in`].
+    pub fn goes_outside(&mut self) {
+        self.doorway.wait_outside(&mut self.controller);
+        self.has_left = true;
+    }
+
+    /// If it is outside, it comes in through its door and goes to `goal`.
+    pub fn comes_in(&mut self, goal: Vec2) {
+        if self.doorway.is_outside() {
+            self.has_left = false;
+            self.doorway.enter(goal, 0.0, &mut self.controller);
+        }
+    }
+
+    /// Whether it is somewhere else.
+    #[must_use]
+    pub fn is_outside(&self) -> bool {
+        self.doorway.is_outside()
+    }
+
+    /// It comes in or walks somewhere.
+    #[must_use]
+    pub fn is_on_its_way(&self) -> bool {
+        self.doorway.is_crossing() || self.controller.is_walking()
+    }
+
+    /// Turns to whoever looks at the screen, unless it is busy.
+    pub fn turn_to_user(&mut self) {
+        self.controller.turn_to_user();
+    }
+
+    /// It is going out.
+    #[must_use]
+    pub fn is_leaving(&self) -> bool {
+        self.doorway.is_leaving()
     }
 
     pub fn on_disconnected(&mut self) {
@@ -1248,6 +1294,13 @@ impl Stage {
         }
     }
 
+    /// Without asking for the file first: from now on it is this figure, as soon
+    /// as it stands still or if nobody sees it.
+    pub fn turns_into(&mut self, path: PathBuf, rig: Box<dyn Rig>) {
+        self.controller.change_model(path.clone());
+        self.controller.model_loaded(&path, Some(rig));
+    }
+
     /// The monitors as they are now; call it about every two seconds or when
     /// the system says so. Nothing happens if they are the same.
     pub fn set_monitors(&mut self, monitors: Vec<Monitor>) {
@@ -1603,9 +1656,14 @@ impl Stage {
         self.update_clicks(delta);
         self.update_hand(delta);
         self.report_state(delta);
-        if self.doorway.is_gone() && self.quits_in.is_none() {
-            // The last report gets out first.
-            self.quits_in = Some(STATE_S);
+        if self.doorway.is_gone() && !self.has_left {
+            self.has_left = true;
+            if self.options.guest {
+                // The last report gets out first.
+                self.quits_in = Some(STATE_S);
+            } else {
+                self.outgoing.push(StageToDaemon::Left);
+            }
         }
         if self.is_question_due && (self.corner.looks() || !self.corner.is_playing()) {
             self.ask_to_stay();

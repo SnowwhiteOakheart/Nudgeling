@@ -97,10 +97,13 @@ remote control while the figure is in the pod, which has neither touch nor menu.
    finger; and the small life without a daemon: needs, mood, bond, sleep, pastimes and fixed lines, by the rules of the desktop, kept
    on the phone. In the Android app it is fed, petted, carried, sent to bed and danced with. Tried in the emulator only. Still to do:
    - a real phone, as in step 1, and TalkBack; iOS has the functions for Swift, but no app yet
-   - the bond of the phone and that of the computer are two until step 3 brings them together
-3. Connection, at home only: paired devices, encrypted, on a listener of its own with fewer rights than the stage (no console); moving
-   over, text chat, sending figures and photos instead of paths, bringing bond and needs together. Tried first with a second program
-   on the same computer.
+3. Connection, built: the phone is paired with a code (icon beside the clock → Phone), encrypted, at home only, on a door of its own with
+   fewer rights than the stage. The figure walks through its door from one device to the other, its file goes along, bond and needs are
+   one, and it can be written to from the phone wherever it is. Without the computer it still comes over, and both sides are brought
+   together later. Tried with a second program on the same computer and in the emulator. Still to do:
+   - a real phone in a real Wi-Fi, above all finding the computer without an address, and the question of the Windows firewall
+   - content folders, clothes from them and photos do not go along yet
+   - before the next release of the desktop program: hide the menu entry, or announce it together with the app (changelog, privacy page)
 4. Voice: the computer makes it with its emotions, the device plays it and reports the start for the lip-sync; microphone with echo
    cancellation (the phone brings its own, the pod needs one or listens only while the figure is silent).
 5. The clients: Android app; pod with its light ring following the mood, protection against burn-in, wings that fit the narrow picture,

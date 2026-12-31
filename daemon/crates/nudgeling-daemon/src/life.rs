@@ -705,6 +705,8 @@ pub struct Life {
     /// The user put it away: no stage, and it keeps quiet until an alarm.
     hidden: Arc<watch::Sender<bool>>,
     wants_front: Arc<Notify>,
+    /// It is on a device of the user, which shows what the stage is told.
+    on_device: Arc<AtomicBool>,
     /// It runs after the pointer to shove it, as a prank.
     swats: Arc<Mutex<bool>>,
     /// When it last said something about a move on the board.
@@ -798,6 +800,7 @@ impl Life {
             keepsakes: Arc::default(),
             hidden: Arc::default(),
             wants_front: Arc::default(),
+            on_device: Arc::default(),
             percher,
             desktop,
             hub,
@@ -971,8 +974,17 @@ impl Life {
         }
     }
 
+    /// Whether it is on a device that is connected right now: then it tells
+    /// there what it has to tell. See [`crate::devices`].
+    pub(crate) fn is_on_device(&self, is_there: bool) {
+        self.on_device.store(is_there, Ordering::Relaxed);
+    }
+
     /// Comes back if it was put away, and waits until it is there.
     async fn come_out(&self) {
+        if self.on_device.load(Ordering::Relaxed) {
+            return;
+        }
         self.wants_front.notify_one();
         if !self.is_hidden() {
             return;
@@ -2872,14 +2884,15 @@ impl Life {
         self.show(reaction);
         let line = reaction.line.as_deref().unwrap_or_default();
         self.hub.send(self.notes.message(line, ALARM_BUBBLE_MS));
-        let shown = self.hub.connected_stages() > 0;
+        let shown = self.hub.connected_stages() > 0 || self.on_device.load(Ordering::Relaxed);
         self.speak_when_free(line).await || shown
     }
 
     /// Only writes it, from where it is: the user is in a meeting. `false` if
     /// nobody could see that.
     fn whispers(&self, reaction: &Reaction) -> bool {
-        if self.is_hidden() || self.hub.connected_stages() == 0 {
+        let is_here = !self.is_hidden() && self.hub.connected_stages() > 0;
+        if !is_here && !self.on_device.load(Ordering::Relaxed) {
             return false;
         }
         if let Some((face, hold_ms)) = reaction.face {

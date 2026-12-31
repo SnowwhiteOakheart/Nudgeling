@@ -17,6 +17,10 @@ internal object Native {
         file: String,
         saved: String?,
         language: String,
+        /** Private to the app: what is known of the computer. */
+        folder: String,
+        /** Name of the phone, for the computer. */
+        device: String,
         width: Int,
         height: Int,
         isLean: Boolean,
@@ -31,6 +35,9 @@ internal object Native {
 
     /** `apple`, `cake`, `onigiri`, `tea`, `bed`, `wake` or `dance`. */
     @JvmStatic external fun act(what: String): Boolean
+
+    /** `pair` ([text]: the code, on a second line the address), `unpair`, `come`, `go` or `say` ([text]). */
+    @JvmStatic external fun home(what: String, text: String): Boolean
 
     /** JSON, see [News]. */
     @JvmStatic external fun news(): String?

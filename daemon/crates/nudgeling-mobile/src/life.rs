@@ -12,6 +12,7 @@ use nudgeling_brain::companion::hello::News;
 use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::needs::{IdleAction, Lounge, Temperament};
 use nudgeling_brain::companion::pastimes::Pastime;
+use nudgeling_brain::companion::travel::Traveller;
 use nudgeling_brain::companion::{Companion, CompanionState, Now, Reaction, Slumber, parts};
 use nudgeling_brain::initiative::is_quiet;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _, Personality, Stimulus};
@@ -20,12 +21,14 @@ use nudgeling_protocol::{
     MoodLabel, Posture, ScreenPoint, Show, StageToDaemon, TouchKind, TouchZone, UiLanguage,
     WindowId,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// Minutes of the day. The same as on the desktop before anybody changes it.
 const QUIET_HOURS: (u16, u16) = (22 * 60, 8 * 60);
 const TICK: Duration = Duration::from_secs(1);
 const MOOD_EVERY: Duration = Duration::from_secs(15);
+/// After something was said in a talk it waits so long for more.
+const TALKS_ON_MS: i64 = 30_000;
 const STROLL_SPEED_PX: f32 = 160.0;
 /// It does not announce everything it does.
 const TELLS: f32 = 0.35;
@@ -107,6 +110,8 @@ pub struct Life {
     until_mood: Duration,
     last_line: String,
     has_lost_state: bool,
+    /// It talks with the user; until then it begins nothing by itself.
+    talks_until_ms: i64,
 }
 
 impl Life {
@@ -160,6 +165,7 @@ impl Life {
             until_mood: MOOD_EVERY,
             last_line: String::new(),
             has_lost_state,
+            talks_until_ms: 0,
         };
         life.messages
             .push(DaemonToStage::SetMood(life.mood.snapshot()));
@@ -171,6 +177,50 @@ impl Life {
     pub fn opened(&mut self, now: Now) {
         self.touched_ms = now.ms;
         self.companion.user_active(now);
+    }
+
+    // --- Between the phone and the computer --------------------------------------------
+
+    /// Everything it takes along, as JSON.
+    pub(crate) fn travels(&self) -> Value {
+        let traveller = self.companion.travels(self.mood.vector());
+        serde_json::to_value(&traveller).unwrap_or_default()
+    }
+
+    /// From now on it is like that; its points, or `None` if nobody can read it.
+    pub(crate) fn becomes(&mut self, traveller: Value, now: Now) -> Option<u32> {
+        let traveller = serde_json::from_value::<Traveller>(traveller)
+            .inspect_err(|err| tracing::warn!(%err, "unreadable figure"))
+            .ok()?;
+        let points = traveller.points();
+        if let Some(mood) = self.companion.becomes(traveller, now) {
+            let mood = self.mood.set(mood);
+            self.messages.push(DaemonToStage::SetMood(mood));
+        }
+        Some(points)
+    }
+
+    /// It goes to its door, so nothing else goes on.
+    pub(crate) fn departs(&mut self, now: Now) {
+        self.companion.rouse(now);
+        self.stops();
+        self.is_in_hand = false;
+        // It does not come back with the face of a goodbye.
+        self.face_left = None;
+    }
+
+    /// The user wrote to it.
+    pub(crate) fn talked(&mut self, now: Now) {
+        self.touched_ms = now.ms;
+        self.talks_until_ms = now.ms + TALKS_ON_MS;
+        self.companion.talked(now);
+        self.wakes_up();
+    }
+
+    /// The computer made it say this.
+    pub(crate) fn said(&mut self, line: String, now: Now) {
+        self.talks_until_ms = now.ms + TALKS_ON_MS;
+        self.last_line = line;
     }
 
     /// The screen was turned.
@@ -207,11 +257,11 @@ impl Life {
         self.companion.is_asleep()
     }
 
-    /// What the app shows about it, as JSON: how well its needs are met
+    /// What the app shows about it: how well its needs are met
     /// (0..=100), how it feels, what it wishes, the bond, whether it sleeps and
     /// what it said last (for those who cannot read the bubble).
     #[must_use]
-    pub fn news(&self, now: Now) -> String {
+    pub fn news(&self, now: Now) -> Value {
         let doing = self.pastime();
         let feeling = (self.companion).feeling(now, self.mood.snapshot().label, doing);
         let bond = &self.companion.state().bond;
@@ -227,7 +277,6 @@ impl Life {
             "is_asleep": self.is_asleep(),
             "line": self.last_line,
         })
-        .to_string()
     }
 
     fn pastime(&self) -> Option<Activity> {
@@ -444,6 +493,9 @@ impl Life {
             if let Some(greeting) = greeting {
                 self.reacts(greeting);
             }
+            return;
+        }
+        if now.ms < self.talks_until_ms {
             return;
         }
         if let Some(reaction) = self.has_to_say(now) {
@@ -783,8 +835,7 @@ mod tests {
         assert!(said > 20, "{said}");
         assert!(did > 10, "{did}");
         assert!(slept, "alone it goes to bed");
-        let news: serde_json::Value =
-            serde_json::from_str(&life.news(Now::at(&start))).expect("JSON");
+        let news: serde_json::Value = life.news(Now::at(&start));
         assert!(news["needs"]["food"].is_u64() && news["is_asleep"] == true);
     }
 

@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/nudgeling-protocol",
+    "crates/nudgeling-link",
     "crates/nudgeling-games",
     "crates/nudgeling-desktop",
     "crates/nudgeling-brain",
@@ -25,6 +26,7 @@ license = "MIT"
 [workspace.dependencies]
 # Internal crates
 nudgeling-protocol = { path = "crates/nudgeling-protocol" }
+nudgeling-link = { path = "crates/nudgeling-link" }
 nudgeling-games = { path = "crates/nudgeling-games" }
 nudgeling-desktop = { path = "crates/nudgeling-desktop" }
 nudgeling-brain = { path = "crates/nudgeling-brain" }
@@ -70,6 +72,8 @@ getrandom = "0.4"
 
 # Checksums of downloaded files; already in the tree through sqlx/keyring
 sha2 = "0.11"
+# Encryption between the computer and the user's devices (Noise protocol)
+snow = { version = "0.10", default-features = false, features = ["std", "default-resolver", "use-blake2", "use-chacha20poly1305", "use-curve25519", "use-getrandom"] }
 lopdf = { version = "0.48", default-features = false }
 
 # Key of the remote model in the system's password store (Credential Manager,

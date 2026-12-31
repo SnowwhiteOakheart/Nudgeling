@@ -140,12 +140,14 @@ a mark), written by `nudgeling-setup --pack`.
 | `nudgeling-render` ✅ | Draws it | `Renderer`, `gpu::Gpu`, `offscreen` |
 | `nudgeling-stage-ui` ✅ | Wheel with the text field, menu (album, lists, boards, settings), bubble, games | `Ui`, `UiInput`, `UiEvent` |
 | `nudgeling-stage` ✅ | Behaviour, connection, window | `Stage`, `ipc::Client`, `app` |
-| `nudgeling-mobile` (trial) | The figure on a phone, with a small life of its own instead of the daemon | `Room`, `life::Life`, `View`, bridges `android`, `ios` |
+| `nudgeling-link` (trial) | Encrypted connection between the daemon and the user's devices | `secure`, `discovery`, `PairingCode`, `ToHome`, `ToDevice`, `Client` |
+| `nudgeling-mobile` (trial) | The figure on a phone, with a small life of its own; paired, the daemon thinks for it | `Room`, `life::Life`, `View`, bridges `android`, `ios` |
 | `nudgeling-setup` ✅ | Setup assistant and installer | `catalog::Plan`, `job::Job`, `view::Assistant`, `install` |
 | `nudgeling-studio` ✅ | Films on a virtual screen; not part of the program | `Story`, commands `props`, `lines`, `shoot`, `words` (see [film/README.md](film/README.md)) |
 
 Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol ← brain`, `protocol ← voice`,
-`{protocol, games} ← stage-ui`, `{protocol, games, desktop, brain, voice} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`,
+`{protocol, games} ← stage-ui`, `protocol ← link`,
+`{protocol, games, desktop, brain, voice, link} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`, `{protocol, brain, link, figure, render, stage} ← mobile`,
 `{desktop, brain, daemon, stage-ui} ← setup`, `{protocol, figure, render, stage-ui, stage, voice, daemon} ← studio`. Daemon and stage share only the protocol and the rules of the board games. `brain` and `desktop` never depend on each other.
 
 ---
@@ -525,8 +527,19 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   and `MoodEngine`, as far as that needs no windows, no language model and no voice. `nudgeling-brain` is used without its feature
   `models` (providers, memory database, tokio). `Companion::set_on_phone` swaps lines that speak of mouse, menu or windows
   (`lines/phone/`) and wishes it could not be granted there. The clock is handed in, so tests let a day pass in a moment. The app keeps
-  the `CompanionState` as JSON; one that cannot be read is put aside, not overwritten. This is no second daemon: once the phone is
-  connected, the daemon leads.
+  the `CompanionState` as JSON; one that cannot be read is put aside, not overwritten. This is no second daemon: it
+  neither thinks nor speaks by itself, see the next point.
+* **Phone and computer** (`nudgeling-link`, `devices.rs` in the daemon, `home.rs` in `nudgeling-mobile`): there is one figure.
+  * *Who leads:* while it is on the phone it counts as hidden on the computer, so nothing starts there by itself and the stage is off. The
+    phone moves the body and counts needs and bond (`Companion::set_led_elsewhere`); the daemon answers, and passes on those messages for the
+    stage that concern the body (`is_for_device`). An alarm rings where the figure is; without a connection it comes home for that.
+  * *Moving:* `leave` sends the figure to its door, the stage answers `left`; back it starts with `--at-door` and comes in. The room on the
+    phone uses the same door. If the phone is out of reach, the figure still comes with what was known last.
+  * *Meeting again:* `Hello` and `Welcome` settle where it is (the later move counts) and join both bonds: what one side gained since the last
+    time is added (`companion/travel.rs`). Needs and mood are those of the side that had the figure. Alarms, tasks, diary and memories
+    never leave the computer.
+  * *Its file* goes over in pieces with a checksum and can be continued. The phone keeps it as long as that figure lives on the computer.
+  * Tried without a phone: `nudgeling-daemon run --headless --devices 127.0.0.1:47811` and the example `phone` of `nudgeling-mobile`.
 * **Bridge to the app:** a handful of plain functions (JNI, C) that pass numbers, names of buttons and JSON (`Life::news`). A generator
   such as UniFFI would add a build step and a runtime for a dozen functions of which none passes an object.
 * **Picture** (`nudgeling-render`): forward renderer, one shader for toon (MToon's parameters) and PBR surfaces, outlines as
@@ -1251,6 +1264,13 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    header are rejected (blocks browser pages / DNS rebinding); strict hello + version check;
    malformed messages are dropped individually. Every run draws a random token into
    `<data dir>/session-<port>.token` (readable by the user only) that the stage must present.
+   **The user's devices** have a door of their own (TCP and UDP 47801, `nudgeling-link`), open only while a pairing runs or a device is
+   paired, and only for addresses of the network at home. Everything is encrypted with the Noise protocol (`snow`). A new device needs the
+   code that the computer shows (12 characters, five minutes, five attempts, one device); it is mixed into the handshake, so neither side
+   gets anywhere without it. Afterwards both know each other by their keys (`devices.json`, on the phone in the private folder of the app).
+   Calls for the computer on the network name neither the user nor the computer.
+   Devices can talk to the figure, bring it over and fetch the file of the current figure, nothing else: `/` commands are for the stage only,
+   and questions for consent are only asked at the computer.
 2. **Tool registry** ✅ (`tools.rs`): the conversation only knows `ToolRegistry`; every tool declares a JSON
    schema and a risk tier, unknown names are refused:
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,

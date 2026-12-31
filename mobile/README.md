@@ -1,7 +1,7 @@
 # Nudgeling on the phone (trial)
 
-Steps 1 and 2 of the plan in [ROADMAP.md](../ROADMAP.md): the figure of the desktop on a phone, with a small life of its own. It does not
-talk to the computer yet, has no voice and is in no store. The figure, its behaviour and the drawing are Rust (`daemon/crates/nudgeling-mobile`); the app around it is native.
+The plan is in [ROADMAP.md](../ROADMAP.md): the figure of the desktop on a phone, with a small life of its own. Paired with the computer it
+moves between the two, and one can talk with it. It is in no store. The figure, its behaviour and the drawing are Rust (`daemon/crates/nudgeling-mobile`); the app around it is native.
 
 ## Android
 
@@ -20,6 +20,10 @@ adb logcat -s nudgeling                                             # a line wit
   or waking up. Above are the bond, its needs, how it feels and what it wishes.
 * **By itself** it strolls, reads, drinks tea, watches television, lies on the floor, says something now and then and sleeps from 22 to
   8 o'clock. Its state is in `files/companion.json` of the app and is written every five seconds and on leaving.
+* **The computer:** the laptop button pairs. On the computer: icon beside the clock → Phone → Pair a phone; type the code. Both have to be on the
+  same Wi-Fi; an address is only needed if the computer is not found. Windows asks once whether Nudgeling may use the private network.
+  Then *Come over* and *Go home* move the figure, and the speech bubble opens the talk. What is known of the computer is in
+  `files/link.json`, its figure in `files/figures/`.
 * The gear opens views and measuring. **Measure** shows pictures per second, the longest pause between two, late ones (over 25 ms), the work of the processor per picture,
   memory, and how close the phone is to slowing down from heat (1.00 = there). For heat let it run for ten minutes, off the charger.
 * **Pod view** shows the figure in the middle, on black and turned over, for the optical test of the Holo-Pod: brightness up, lay the
@@ -27,6 +31,16 @@ adb logcat -s nudgeling                                             # a line wit
 
 Pictures of the same views without a phone:
 `cargo run --release -p nudgeling-mobile --example room -- ../avatars/snowwhite_oakheart.vrm <folder>` (from `daemon/`).
+
+The connection without a phone, against a daemon without a window (from `daemon/`; `send pair` prints the code):
+
+```powershell
+cargo run -p nudgeling-daemon -- --port 47899 run --data-dir <folder 1> --no-voice --headless --devices 127.0.0.1:47811
+cargo run -p nudgeling-daemon -- --port 47899 send pair
+cargo run -p nudgeling-mobile --example phone -- ../avatars/snowwhite_oakheart.vrm <folder 2> 127.0.0.1:47811 <code>
+```
+
+From the emulator that daemon has the address `10.0.2.2:47811`.
 
 ## iOS
 

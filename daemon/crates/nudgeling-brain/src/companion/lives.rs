@@ -26,14 +26,14 @@ const MOST_LIVES: usize = 200;
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Life {
-    bond: Bond,
-    needs: Needs,
-    meals: Vec<Food>,
-    snacks: Vec<Snack>,
-    wishes: Wishes,
-    starving_ms: i64,
-    rivalry: Rivalry,
-    mood: Option<MoodVector>,
+    pub(super) bond: Bond,
+    pub(super) needs: Needs,
+    pub(super) meals: Vec<Food>,
+    pub(super) snacks: Vec<Snack>,
+    pub(super) wishes: Wishes,
+    pub(super) starving_ms: i64,
+    pub(super) rivalry: Rivalry,
+    pub(super) mood: Option<MoodVector>,
 }
 
 /// Those lives by figure. The one that is here lives in the fields of

@@ -2382,3 +2382,42 @@ fn the_window_grows_for_a_menu_that_is_moved() {
     assert!(stage.ui().menu_at.is_none(), "next time beside the figure");
     assert!(stage.controller.space.window().size().x < grown.size().x);
 }
+
+#[test]
+fn it_goes_to_another_device_through_its_door_and_comes_back() {
+    let mut stage = stage_with(Options::default());
+    stage.on_connected();
+    run(&mut stage, 1.0);
+    drop(stage.take_outgoing());
+    stage.on_message(DaemonToStage::Leave);
+    run(&mut stage, 0.5);
+    assert!(stage.is_leaving() && !stage.is_outside());
+    run(&mut stage, 20.0);
+    assert!(stage.is_outside() && !stage.controller.visible);
+    let left = |all: Vec<StageToDaemon>| all.contains(&StageToDaemon::Left);
+    assert!(left(stage.take_outgoing()), "it says so");
+    assert!(!stage.take_requests().contains(&Request::Quit));
+    run(&mut stage, 3.0);
+    assert!(!left(stage.take_outgoing()), "once");
+
+    let goal = stage.controller.anchor - vec2(600.0, 0.0);
+    stage.comes_in(goal);
+    run(&mut stage, 15.0);
+    assert!(stage.controller.visible && !stage.is_outside());
+    assert!((stage.controller.anchor.x - goal.x).abs() < 3.0);
+}
+
+#[test]
+fn it_comes_in_if_it_was_somewhere_else() {
+    let mut stage = stage_with(Options {
+        at_door: true,
+        ..Options::default()
+    });
+    run(&mut stage, 1.0);
+    assert!(!stage.controller.visible, "it waits for the daemon");
+    stage.on_connected();
+    run(&mut stage, 20.0);
+    assert!(stage.controller.visible);
+    assert!(!stage.is_outside() && !stage.controller.is_walking());
+    assert!(!stage.take_outgoing().contains(&StageToDaemon::Left));
+}

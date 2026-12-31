@@ -601,6 +601,13 @@ impl Controller {
         }
     }
 
+    /// Turns to whoever looks at the screen, unless it is busy.
+    pub fn turn_to_user(&mut self) {
+        if self.may_turn() {
+            self.rig.set_facing(0.0);
+        }
+    }
+
     /// It stands there and does nothing that has a direction of its own.
     pub(super) fn may_turn(&self) -> bool {
         self.is_free() && !self.walk.is_moving && !self.is_gesturing() && !self.stands_sideways()

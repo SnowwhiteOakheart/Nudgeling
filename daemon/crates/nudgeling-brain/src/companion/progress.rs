@@ -99,6 +99,14 @@ impl Skills {
         share
     }
 
+    /// What was practised elsewhere counts as well.
+    pub(super) fn merge(&mut self, other: &Self) {
+        for (skill, practice) in &other.0 {
+            let own = self.0.entry(*skill).or_default();
+            *own = (*own).max(*practice);
+        }
+    }
+
     /// The new level if it rose.
     pub(super) fn practise(&mut self, skill: Skill) -> Option<usize> {
         let before = self.level(skill);

@@ -2,6 +2,7 @@ package nudgeling
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
@@ -18,7 +19,7 @@ import androidx.compose.runtime.setValue
 import java.util.concurrent.CountDownLatch
 
 private const val REPORT_EVERY_MS = 2000L
-private const val NEWS_EVERY_MS = 1000L
+private const val NEWS_EVERY_MS = 500L
 private const val SAVE_EVERY_MS = 5000L
 private const val FIGURE = "snowwhite_oakheart.vrm"
 
@@ -99,6 +100,14 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
         handler.post { Native.act(what) }
     }
 
+    /** See [Native.home]. */
+    fun home(what: String, text: String = "") {
+        handler.post {
+            Native.home(what, text)
+            Native.news()?.let { news = News.of(it) }
+        }
+    }
+
     /** Waits until everything is written: the system may end the app right after. */
     fun save() = andWait { keep() }
 
@@ -124,7 +133,10 @@ internal class Drawing(private val context: Context) : SurfaceHolder.Callback {
                     val start = System.nanoTime()
                     val figure = context.assets.open(FIGURE).use { it.readBytes() }
                     val language = context.resources.configuration.locales[0].language
-                    if (Native.open(figure, FIGURE, store.read(), language, width, height, false)) store.putAside()
+                    val hasLostState = Native.open(
+                        figure, FIGURE, store.read(), language, context.filesDir.path, Build.MODEL, width, height, false,
+                    )
+                    if (hasLostState) store.putAside()
                     isOpen = true
                     Log.i("nudgeling", "figure read in ${(System.nanoTime() - start) / 1_000_000} ms")
                 }

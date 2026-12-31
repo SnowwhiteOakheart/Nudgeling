@@ -8,6 +8,7 @@ use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use nudgeling_desktop::DesktopAdapter;
@@ -54,7 +55,7 @@ impl Default for Patience {
 }
 
 /// How to start the stage.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct StageCommand {
     /// Program.
     pub program: PathBuf,
@@ -62,6 +63,8 @@ pub struct StageCommand {
     pub args: Vec<String>,
     /// Gets the output; appended.
     pub log: PathBuf,
+    /// The next time the figure comes in through its door. Used up by that.
+    pub at_door: Arc<AtomicBool>,
 }
 
 /// Why nobody looks after the stage any more.
@@ -89,6 +92,7 @@ impl StageCommand {
             program,
             args: vec![format!("--port={port}")],
             log: log_dir.join("stage.log"),
+            at_door: Arc::default(),
         }
     }
 
@@ -152,6 +156,8 @@ impl StageCommand {
     #[must_use]
     pub fn as_guest(mut self) -> Self {
         self.args.push("--guest".to_owned());
+        // The figure's own way home is not that of its visitor.
+        self.at_door = Arc::default();
         self.log.set_file_name("visitor.log");
         self
     }
@@ -221,9 +227,12 @@ pub async fn look_after(
             let is_lean = *lean.borrow_and_update();
             command.trim_log();
             let logged = crash::length(&command.log);
-            let start = command
+            let mut start = command
                 .with_lean_graphics(is_lean)
                 .away_from_games(desktop.as_ref());
+            if command.at_door.swap(false, Ordering::Relaxed) {
+                start.args.push("--at-door".to_owned());
+            }
             let outcome = match start.spawn() {
                 Ok(mut child) => {
                     tracing::info!(pid = child.id(), is_lean, "stage started");
@@ -311,6 +320,7 @@ mod tests {
             program: program.into(),
             args: vec![flag.into(), line.into()],
             log,
+            at_door: Arc::default(),
         }
     }
 
@@ -449,7 +459,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("nudgeling-find-{}", std::process::id()));
         std::fs::create_dir_all(root.join("deps")).expect("folder");
         let find = |exe: &str| StageCommand::find(&root.join(exe), 4711, Path::new("logs"));
-        assert_eq!(find("nudgeling"), None);
+        assert!(find("nudgeling").is_none());
         let program = root.join(format!("nudgeling-stage{}", std::env::consts::EXE_SUFFIX));
         std::fs::write(&program, "").expect("program");
         for exe in ["nudgeling", "deps/test"] {
@@ -464,11 +474,11 @@ mod tests {
     fn stage_gets_its_options() {
         let c = StageCommand::new("stage".into(), 4711, Path::new("logs"));
         assert_eq!(c.log, Path::new("logs").join("stage.log"));
-        assert_eq!(c.with_lean_graphics(false), c);
+        assert_eq!(c.with_lean_graphics(false).args, c.args);
         assert_eq!(c.with_lean_graphics(true).args, ["--port=4711", "--lean"]);
         assert_eq!(c.clone().headless().args[1], "--headless");
         let desktop = MockDesktop::new();
-        assert_eq!(c.clone().away_from_games(&desktop), c);
+        assert_eq!(c.clone().away_from_games(&desktop).args, c.args);
         desktop.set_fullscreen_windows(vec![ScreenRect::new(-1920, 0, 1920, 1080)]);
         let away = c.clone().away_from_games(&desktop);
         assert_eq!(away.args[1..], ["--avoid=-1920,0,1920,1080"]);

@@ -482,6 +482,7 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
             vec!["30".into()]
         },
         log: log.join("visitor.log"),
+        at_door: Arc::default(),
     };
     let visiting =
         tokio::spawn(visits.run(move || std::future::ready(stage.clone()), shutdown.clone()));

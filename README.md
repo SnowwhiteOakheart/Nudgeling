@@ -205,6 +205,7 @@ cargo test --workspace
 | `nudgeling-figure` | VRM and GLB files, skeleton, springs and gestures |
 | `nudgeling-render` | The renderer |
 | `nudgeling-stage-ui` | Wheel, menu and speech bubbles |
+| `nudgeling-link`, `nudgeling-mobile` | The encrypted connection with a phone, and the figure there (trial, [mobile](mobile/README.md)) |
 | `nudgeling-games`, `nudgeling-protocol`, `nudgeling-setup` | Rules of the board games, messages between the programs, installer |
 | `nudgeling-studio` | Plays stories on a virtual screen, for [our films](film/README.md) |
 

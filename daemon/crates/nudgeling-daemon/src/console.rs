@@ -63,6 +63,9 @@ commands:
   backup                                    copy the memory now
   backups                                   list the copies
   restore <file>                            go back to a copy; starts again
+  pair                                      show a code for a phone, or stop waiting for one
+  devices                                   list paired phones
+  unpair <number>                           separate one of them
   say <text>                                talk to the buddy (voice loop)
   quit                                      shut down";
 
@@ -168,6 +171,12 @@ pub enum ConsoleCommand {
     Pomodoro(bool),
     /// Hide the figure (`true`) or let it come back.
     Hide(bool),
+    /// Wait for a new device, or not any more.
+    Pair,
+    /// List the paired ones.
+    Devices,
+    /// Separate one of them.
+    Unpair(usize),
     /// Only write.
     Mute(bool),
     /// Copy the memory.
@@ -345,6 +354,15 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             _ => return err("usage: mute <on|off>"),
         },
         "backup" => ConsoleCommand::BackUp,
+        "pair" => ConsoleCommand::Pair,
+        "devices" => ConsoleCommand::Devices,
+        "unpair" => match rest.as_slice() {
+            [number] => match number.parse() {
+                Ok(number) => ConsoleCommand::Unpair(number),
+                Err(_) => return err("usage: unpair <number from 'devices'>"),
+            },
+            _ => return err("usage: unpair <number from 'devices'>"),
+        },
         "backups" => ConsoleCommand::Backups,
         "restore" => match rest.as_slice() {
             [name] => ConsoleCommand::Restore((*name).to_owned()),
@@ -591,7 +609,11 @@ mod tests {
             parse("forget 12").expect("ok"),
             Some(ConsoleCommand::Forget(12))
         );
-        assert!(parse("forget alles").is_err());
+        assert!(parse("forget alles").is_err() && parse("unpair x").is_err());
+        assert_eq!(
+            parse("unpair 2").expect("ok"),
+            Some(ConsoleCommand::Unpair(2))
+        );
         assert_eq!(
             parse("show").expect("ok"),
             Some(ConsoleCommand::Hide(false))

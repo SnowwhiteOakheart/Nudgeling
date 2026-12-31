@@ -67,6 +67,13 @@ enum Command {
         /// Do not start a stage; one may still connect.
         #[arg(long, conflicts_with = "stage")]
         no_stage: bool,
+        /// The stage has no window, for tests.
+        #[arg(long)]
+        headless: bool,
+        /// Where phones may connect, such as 127.0.0.1:47801 for tests or
+        /// 0.0.0.0:47801; without it, none may.
+        #[arg(long)]
+        devices: Option<SocketAddr>,
     },
     /// Store the key of the remote language model in the system's password store.
     SetKey {
@@ -377,6 +384,8 @@ async fn main() -> anyhow::Result<()> {
         temperament: TemperamentArg::Curious,
         stage: None,
         no_stage: false,
+        headless: false,
+        devices: None,
     }) {
         Command::Run {
             data_dir,
@@ -385,6 +394,8 @@ async fn main() -> anyhow::Result<()> {
             temperament,
             stage,
             no_stage,
+            headless,
+            devices,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
             let logs = data_dir.join("logs");
@@ -392,6 +403,11 @@ async fn main() -> anyhow::Result<()> {
                 Some(dir) => Some(StageCommand::new(dir, cli.port, &logs)),
                 None if no_stage => None,
                 None => StageCommand::find(&std::env::current_exe()?, cli.port, &logs),
+            };
+            let stage = if headless {
+                stage.map(StageCommand::headless)
+            } else {
+                stage
             };
             crash::watch_panics(logs, "nudgeling-daemon");
             let ending = app::run(DaemonConfig {
@@ -408,6 +424,7 @@ async fn main() -> anyhow::Result<()> {
                 watches_keys: false,
                 updates_itself: None,
                 kept_dir: None,
+                devices,
             })
             .await?;
             if ending == Ending::Restart {

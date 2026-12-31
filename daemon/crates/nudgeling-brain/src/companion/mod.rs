@@ -47,6 +47,7 @@ mod speaker;
 pub mod tasks;
 pub mod threads;
 pub mod touch;
+pub mod travel;
 pub mod will;
 pub mod wishes;
 
@@ -322,6 +323,8 @@ pub struct Companion {
     strict: bool,
     /// See [`Self::set_on_phone`].
     is_on_phone: bool,
+    /// Another device leads it, see [`Self::set_led_elsewhere`].
+    is_led_elsewhere: bool,
     asleep_since: Option<i64>,
     /// Sent to bed: the user may go on working until then.
     sleeps_until_ms: i64,
@@ -395,6 +398,7 @@ impl Companion {
             reading: book::Reading::default(),
             strict: false,
             is_on_phone: false,
+            is_led_elsewhere: false,
             asleep_since: None,
             sleeps_until_ms: 0,
             awake_until_ms: now.ms + FIRST_AWAKE_MS,
@@ -502,6 +506,12 @@ impl Companion {
         self.is_on_phone = is_on_phone;
     }
 
+    /// It is on a device that counts what the user does with it. Here the same
+    /// would count twice.
+    pub fn set_led_elsewhere(&mut self, is_led_elsewhere: bool) {
+        self.is_led_elsewhere = is_led_elsewhere;
+    }
+
     fn lines(&self) -> &'static Lines {
         if self.is_on_phone {
             return lines::of_phone(self.language);
@@ -562,7 +572,8 @@ impl Companion {
         }
         self.first(now, First::Met);
         // Only an arrival counts as a visit, not a day changing mid-work.
-        if first || gap >= presence::PAUSE_MS {
+        let arrives = first || gap >= presence::PAUSE_MS;
+        if arrives && !self.is_led_elsewhere {
             let punctual = self.state.habits.is_punctual(now.minute);
             let visit = self.state.bond.visit(now.day);
             if self.strict && visit.days_away > 1 {
@@ -996,6 +1007,9 @@ impl Companion {
         self.user_active(now);
         // They are talking already, a late "hello" would be odd.
         self.greeting = None;
+        if self.is_led_elsewhere {
+            return;
+        }
         self.care(now, Care::Talk);
         self.first(now, First::Talked);
         self.state.needs.happened(now, Happening::Talked);
@@ -1010,6 +1024,9 @@ impl Companion {
     }
 
     fn played_together(&mut self, now: Now, deed: Wish) {
+        if self.is_led_elsewhere {
+            return;
+        }
         self.care(now, Care::Play);
         self.first(now, First::Played);
         self.state.needs.happened(now, Happening::Played);
@@ -1628,6 +1645,14 @@ impl Companion {
         } else {
             format!("It is {weekday}, {time}. You two are {title} (day {days} together).")
         };
+        if self.is_on_phone {
+            note.push_str(language.pick(
+                " Du bist gerade auf dem Handy des Nutzers: Von dort siehst und bewegst du keine \
+                 Fenster.",
+                " You are on the user's phone right now: from there you neither see nor move \
+                 windows.",
+            ));
+        }
         if let Some(needs) = self.state.needs.prompt_note(at, language) {
             note.push(' ');
             note.push_str(&needs);

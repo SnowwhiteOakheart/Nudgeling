@@ -19,7 +19,9 @@ before changing anything structural.
    it via `Capabilities`; the daemon must degrade gracefully.
 5. **Never touch the user's windows in tests or demos.** Use `MockDesktop` or the
    daemon-owned `TestWindow`.
-6. **Security tiers apply to every new tool** (see ARCHITECTURE.md §9). New capabilities that
+6. **The user's devices are guests.** A phone talks to the daemon only through `nudgeling-link`: no console, no paths, no windows, no
+   consent. The WebSocket of the stage stays on loopback. Tests bind to 127.0.0.1 only: 0.0.0.0 lets the firewall ask the user.
+7. **Security tiers apply to every new tool** (see ARCHITECTURE.md §9). New capabilities that
    act on the system default to `confirm`.
 
 ## Verification before you call something done
@@ -146,6 +148,7 @@ ARCHITECTURE.md  ROADMAP.md  AGENTS.md  CLAUDE.md  README.md  CHANGELOG.md
 daemon/                     Rust workspace
   crates/nudgeling-protocol/    wire contract (+ tests/golden.rs)
   crates/nudgeling-games/       rules of the board games
+  crates/nudgeling-link/        the encrypted connection between the computer and the user's phone
   crates/nudgeling-desktop/     DesktopAdapter + platform backends, icon beside the clock, autostart
   crates/nudgeling-brain/       LLM routing, memory, mood, companion (needs, bond, words)
   crates/nudgeling-voice/       microphone, speaker, speech detection, lip-sync, beat

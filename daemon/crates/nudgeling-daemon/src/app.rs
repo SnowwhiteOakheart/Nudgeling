@@ -43,6 +43,7 @@ use crate::confirm::{Confirmer, Decision};
 use crate::console::{self, ConsoleCommand, ExploreWish};
 use crate::conversation::Conversation;
 use crate::dance_pack;
+use crate::devices::Devices;
 use crate::discretion::{self, Discretion};
 use crate::drops::{self, Kind};
 use crate::everyday::{Everyday, Mode};
@@ -79,7 +80,11 @@ use crate::voice_config::{PersonaConfig, VoiceConfig};
 use crate::voice_tools::{DesktopTools, NotepadOrder, RestrictedDesktop};
 use crate::wardrobe::{self, Parts};
 use crate::weather::{Weather, WeatherError};
+
+mod household;
+
 use crate::web_search::Search;
+use household::Household;
 
 /// Pointer updates for a stage that cannot see the mouse itself.
 const CURSOR_TICK: Duration = Duration::from_millis(66);
@@ -121,6 +126,9 @@ pub struct DaemonConfig {
     pub watches_keys: bool,
     /// What happens if there is a newer version; `None`: nobody looks for one.
     pub updates_itself: Option<Way>,
+    /// Where the user's own devices come in; closed as long as there are none.
+    /// `None`: never.
+    pub devices: Option<SocketAddr>,
 }
 
 /// Why [`run`] ended.
@@ -226,6 +234,8 @@ struct Ctx {
     logs: PathBuf,
     /// Set once the voice stack is up.
     conversation: Arc<OnceLock<Arc<Conversation>>>,
+    /// The user's phone and the like, once the door for them is there.
+    devices: Arc<OnceLock<Devices>>,
 }
 
 /// How the voice is doing.
@@ -278,30 +288,39 @@ impl Ctx {
                 });
             }
             None => {
-                let now = Now::at(&ZonedDateTime::now());
-                life::lock(self.life.companion()).talked(now);
-                life::lock(self.life.companion()).hears_about(now, &text);
-                self.apply_mood(Stimulus::ConversationTurn);
-                let tone = self.reflexes.hear_tone(&text);
-                if let Some(stimulus) = tone.and_then(|t| t.stimulus) {
-                    self.apply_mood(stimulus);
-                }
-                let is_loading = self.voice().state == VoiceState::Loading;
-                let excuse = is_loading.then(|| waking_up(self.settings().ui_language));
-                let (life, reflexes) = (self.life.clone(), self.reflexes.clone());
+                let this = self.clone();
                 tokio::spawn(async move {
-                    let reply = reflexes.reply(&text).await;
-                    reflexes.until_shown().await;
-                    let line = match excuse {
-                        Some(excuse) if !reply.understood => excuse.to_owned(),
-                        _ => reply.line,
-                    };
-                    life.react(Reaction {
-                        line: Some(line),
-                        ..Reaction::default()
-                    });
+                    let line = this.answers_alone(&text).await;
+                    this.says(line);
                 });
             }
+        }
+    }
+
+    fn says(&self, line: String) {
+        self.life.react(Reaction {
+            line: Some(line),
+            ..Reaction::default()
+        });
+    }
+
+    /// What it answers while the voice stack is not running.
+    async fn answers_alone(&self, text: &str) -> String {
+        let now = Now::at(&ZonedDateTime::now());
+        life::lock(self.life.companion()).talked(now);
+        life::lock(self.life.companion()).hears_about(now, text);
+        self.apply_mood(Stimulus::ConversationTurn);
+        let tone = self.reflexes.hear_tone(text);
+        if let Some(stimulus) = tone.and_then(|t| t.stimulus) {
+            self.apply_mood(stimulus);
+        }
+        let is_loading = self.voice().state == VoiceState::Loading;
+        let excuse = is_loading.then(|| waking_up(self.settings().ui_language));
+        let reply = self.reflexes.reply(text).await;
+        self.reflexes.until_shown().await;
+        match excuse {
+            Some(excuse) if !reply.understood => excuse.to_owned(),
+            _ => reply.line,
         }
     }
 
@@ -1143,6 +1162,29 @@ impl Ctx {
             self.life.drops_everything();
         }
         self.life.hidden().send_replace(hide);
+    }
+
+    /// Waits for a new device and shows the code for it; the second time not any
+    /// more.
+    fn pairs(&self) -> anyhow::Result<()> {
+        const SHOWN_MS: u32 = 120_000;
+        let devices = self.devices.get().context("no door for devices")?;
+        if devices.pairing().is_some() {
+            devices.closes_pairing();
+            return Ok(());
+        }
+        let code = devices.opens_pairing()?;
+        // Written, never spoken, and it also stands in the menu.
+        let text = match self.settings().ui_language {
+            UiLanguage::De => format!("Gib das auf deinem Handy ein:\n{code}"),
+            UiLanguage::En => format!("Type this on your phone:\n{code}"),
+            UiLanguage::Zh => format!("请在手机上输入：\n{code}"),
+        };
+        self.hub.send(DaemonToStage::ShowBubble {
+            text,
+            duration_ms: SHOWN_MS,
+        });
+        Ok(())
     }
 
     /// The stage shows the figure of `file`: it speaks as the user chose for it.
@@ -2755,11 +2797,23 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         life,
         shutdown: shutdown.clone(),
         conversation,
+        devices: Arc::default(),
     };
 
     let gave_up = Arc::new(AtomicBool::new(false));
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(server.run(shutdown.clone()));
+    if let Some(address) = config.devices {
+        let at_door = (config.stage.as_ref()).map(|stage| Arc::clone(&stage.at_door));
+        let house = Household {
+            ctx: ctx.clone(),
+            at_door: at_door.unwrap_or_default(),
+        };
+        // Before the stage starts: the figure may be somewhere else.
+        let devices = Devices::new(&config.data_dir, address, Arc::new(house));
+        let _ = ctx.devices.set(devices.clone());
+        tasks.spawn(devices.run(shutdown.clone()));
+    }
     if let Some(command) = config.stage {
         // From the first moment as the figure the user chose.
         let figure = ctx.avatar().await.unwrap_or_else(|err| {
@@ -3052,6 +3106,10 @@ async fn tray_loop(ctx: Ctx) {
             public: settings.in_public,
             meeting: ctx.everyday.discretion().meeting,
             backups: all.borrow().clone(),
+            devices: (ctx.devices.get()).map(Devices::shown).unwrap_or_default(),
+            pairing: (ctx.devices.get())
+                .and_then(Devices::pairing)
+                .map(|code| code.to_string()),
         };
         if shown.as_ref() != Some(&view) {
             tray.set_menu(view.entries());
@@ -3133,6 +3191,19 @@ async fn fulfil(ctx: &Ctx, wish: Wish) {
                     }
                 });
             });
+            Ok(())
+        }
+        Wish::Pair => ctx.pairs(),
+        Wish::MoveTo(key) => {
+            if let Some(devices) = ctx.devices.get().cloned() {
+                tokio::spawn(async move { devices.move_to(key).await });
+            }
+            Ok(())
+        }
+        Wish::Separate(key) => {
+            if let Some(devices) = ctx.devices.get().cloned() {
+                tokio::spawn(async move { devices.forgets(key).await });
+            }
             Ok(())
         }
         Wish::PutBack(backup) => {
@@ -3771,6 +3842,8 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::BoardGame { result } => ctx.life.finished_board(result),
             StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),
             StageToDaemon::SeatDragged { by } => ctx.life.body().pastimes.slide_seat(by),
+            // Whoever sent it away waits for that.
+            StageToDaemon::Left => {}
             StageToDaemon::AvatarLetGo { seat } => {
                 match ctx.life.percher().catch(seat, SIT_ON_COMMAND) {
                     Ok(window) => tracing::info!(window = %window.id, "lands on a window"),
@@ -4153,6 +4226,36 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
                 "no backups".to_owned()
             } else {
                 names.join("\n")
+            }
+        }
+        ConsoleCommand::Pair => match ctx.pairs() {
+            Ok(()) => (ctx.devices.get().and_then(Devices::pairing))
+                .map_or_else(|| "waits for nobody".to_owned(), |code| code.to_string()),
+            Err(err) => format!("error: {err:#}"),
+        },
+        ConsoleCommand::Devices => {
+            let shown = ctx.devices.get().map(Devices::shown).unwrap_or_default();
+            let line = |(at, d): (usize, crate::devices::Shown)| {
+                let there = if d.is_connected { ", connected" } else { "" };
+                let figure = if d.has_figure { ", has the figure" } else { "" };
+                format!("{}: {}{there}{figure}", at + 1, d.name)
+            };
+            let lines: Vec<String> = shown.into_iter().enumerate().map(line).collect();
+            if lines.is_empty() {
+                "no devices".to_owned()
+            } else {
+                lines.join("\n")
+            }
+        }
+        ConsoleCommand::Unpair(number) => {
+            let shown = ctx.devices.get().map(Devices::shown).unwrap_or_default();
+            let device = number.checked_sub(1).and_then(|at| shown.get(at));
+            match (ctx.devices.get(), device) {
+                (Some(devices), Some(device)) => {
+                    devices.forgets(device.key).await;
+                    format!("separated: {}", device.name)
+                }
+                _ => "no such device".to_owned(),
             }
         }
         ConsoleCommand::Restore(name) => match ctx.put_back(&name).await {

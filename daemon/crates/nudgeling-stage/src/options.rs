@@ -32,6 +32,8 @@ pub struct Options {
     /// `--guest`: a visitor. Not `figure` but another one; it comes in when the
     /// daemon says so and has no menu.
     pub guest: bool,
+    /// `--at-door`: it was on another device and comes in through its door.
+    pub at_door: bool,
     /// Pretends that this is the only monitor (tests put it out of sight).
     pub monitor: Option<ScreenRect>,
 }
@@ -50,6 +52,7 @@ impl Default for Options {
             headless: false,
             moves_window: true,
             guest: false,
+            at_door: false,
             monitor: None,
         }
     }
@@ -80,6 +83,7 @@ impl Options {
                 "--lean" | "gl_compatibility" => options.lean_graphics = true,
                 "--headless" => options.headless = true,
                 "--guest" => options.guest = true,
+                "--at-door" => options.at_door = true,
                 _ => tracing::debug!(arg, "ignored"),
             }
         }

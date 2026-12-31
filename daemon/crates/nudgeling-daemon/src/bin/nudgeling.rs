@@ -176,6 +176,8 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<Ending
         tray: !cli.unattended,
         watches_keys: !cli.unattended,
         updates_itself,
+        devices: (!cli.unattended)
+            .then(|| SocketAddr::from((Ipv4Addr::UNSPECIFIED, nudgeling_link::PORT))),
     })
     .await
 }

@@ -6,6 +6,7 @@
 use std::cell::RefCell;
 use std::ffi::CString;
 use std::io::Write;
+use std::path::PathBuf;
 
 use glam::vec2;
 use jni::errors::ThrowRuntimeExAndDefault;
@@ -77,7 +78,8 @@ fn size(width: jint, height: jint) -> (u32, u32) {
     (width.max(1).unsigned_abs(), height.max(1).unsigned_abs())
 }
 
-/// Reads the figure; takes a moment. `saved`: what `takeSaved` gave, or `null`.
+/// Reads the figure; takes a moment. `saved`: what `takeSaved` gave, or `null`;
+/// `folder`: private to the app; `device`: name of the phone.
 /// `true`: that could not be read, it starts afresh.
 // SAFETY: the name is that of the native method in Kotlin and of nothing else.
 #[unsafe(no_mangle)]
@@ -88,6 +90,8 @@ extern "system" fn Java_nudgeling_Native_open<'a>(
     file: JString<'a>,
     saved: JString<'a>,
     tag: JString<'a>,
+    folder: JString<'a>,
+    device: JString<'a>,
     width: jint,
     height: jint,
     is_lean: jboolean,
@@ -107,7 +111,9 @@ extern "system" fn Java_nudgeling_Native_open<'a>(
             saved: saved.as_deref(),
             language: language(&tag.try_to_string(env)?),
         };
-        let room = Room::new(resident, size(width, height), is_lean)
+        let folder = PathBuf::from(folder.try_to_string(env)?);
+        let device = device.try_to_string(env)?;
+        let room = Room::with_home(resident, size(width, height), is_lean, &folder, &device)
             .map_err(|err| BridgeError::Room(format!("{err:#}")))?;
         let has_lost_state = room.has_lost_state();
         ROOM.set(Some(room));
@@ -203,6 +209,21 @@ extern "system" fn Java_nudgeling_Native_act<'a>(
     bridge(env, |env| {
         let what = what.try_to_string(env)?;
         Ok(with_room(|room| room.act(&what)).unwrap_or(false))
+    })
+}
+
+/// See [`Room::home`].
+// SAFETY: as above.
+#[unsafe(no_mangle)]
+extern "system" fn Java_nudgeling_Native_home<'a>(
+    env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    what: JString<'a>,
+    text: JString<'a>,
+) -> jboolean {
+    bridge(env, |env| {
+        let (what, text) = (what.try_to_string(env)?, text.try_to_string(env)?);
+        Ok(with_room(|room| room.home(&what, &text)).unwrap_or(false))
     })
 }
 

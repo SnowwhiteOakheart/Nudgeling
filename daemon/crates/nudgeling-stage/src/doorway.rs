@@ -1,4 +1,5 @@
-//! How a visitor comes and goes: through a [`Door`] at the right edge of the
+//! How a visitor comes and goes, and the figure itself on its way to another
+//! device and back: through a [`Door`] at the right edge of the
 //! desktop. It opens the door itself, and the door is gone when nobody needs it.
 
 use std::f32::consts::FRAC_PI_2;
@@ -81,7 +82,7 @@ impl Doorway {
 
     /// Its closed door pops up, the visitor stands behind it.
     pub fn stand_at_door(&mut self, c: &mut Controller) {
-        if self.phase != Phase::Outside || self.door.is_there() {
+        if !self.is_outside() || self.door.is_there() {
             return;
         }
         let (edge, floor) = right_edge(c);
@@ -94,7 +95,7 @@ impl Doorway {
     /// `true`: on its way in, it goes to `goal` afterwards.
     pub fn enter(&mut self, goal: Vec2, speed: f32, c: &mut Controller) -> bool {
         match self.phase {
-            Phase::Outside => {
+            Phase::Outside | Phase::Gone => {
                 self.stand_at_door(c);
                 self.goes_on(Phase::Opens);
             }
@@ -124,6 +125,22 @@ impl Doorway {
     #[must_use]
     pub fn is_gone(&self) -> bool {
         self.phase == Phase::Gone
+    }
+
+    /// Nobody is here: it is not to be seen and does nothing.
+    #[must_use]
+    pub fn is_outside(&self) -> bool {
+        matches!(self.phase, Phase::Outside | Phase::Gone)
+    }
+
+    /// It is on its way out.
+    #[must_use]
+    pub fn is_leaving(&self) -> bool {
+        self.turns_back
+            || matches!(
+                self.phase,
+                Phase::Leaves | Phase::OpensAgain | Phase::Turns | Phase::Vanishes | Phase::Closes
+            )
     }
 
     /// It is in the door, or the door is still to be seen.

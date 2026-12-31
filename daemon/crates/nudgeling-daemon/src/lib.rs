@@ -47,6 +47,7 @@ mod cooking;
 pub mod crash;
 pub mod dance_pack;
 mod datebook;
+pub mod devices;
 pub mod dice;
 pub mod discretion;
 mod doing;

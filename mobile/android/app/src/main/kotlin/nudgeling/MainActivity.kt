@@ -89,13 +89,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class Open { Nothing, Chat, Computer, Options }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Room(drawing: Drawing, fillScreen: (Boolean) -> Unit) {
     var isPod by rememberSaveable { mutableStateOf(false) }
     var flipsX by rememberSaveable { mutableStateOf(false) }
     var flipsY by rememberSaveable { mutableStateOf(true) }
-    var hasOptions by rememberSaveable { mutableStateOf(false) }
+    // What is open above the buttons.
+    var open by rememberSaveable { mutableStateOf(Open.Nothing) }
+    val opens = { what: Open -> open = if (open == what) Open.Nothing else what }
     var isMeasuring by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(isPod, flipsX, flipsY, drawing.isReady) {
@@ -121,6 +125,18 @@ private fun Room(drawing: Drawing, fillScreen: (Boolean) -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        val home = drawing.news?.home
+        if (drawing.news?.isAway == true && home != null && open == Open.Nothing) {
+            Column(
+                Modifier.align(Alignment.Center).padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val where = if (home.place == "elsewhere") R.string.is_elsewhere else R.string.is_home
+                Text(stringResource(where, home.computer), color = Color.White)
+                Come(home, drawing::home)
+            }
+        }
         drawing.news?.let { news ->
             if (!isMeasuring) State(news, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp))
             // The bubble is part of the picture; TalkBack reads this instead.
@@ -135,7 +151,11 @@ private fun Room(drawing: Drawing, fillScreen: (Boolean) -> Unit) {
             Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (hasOptions) {
+            drawing.news?.home?.let { home ->
+                if (open == Open.Chat) Chat(home, drawing::home)
+                if (open == Open.Computer) Computer(home, drawing::home)
+            }
+            if (open == Open.Options) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { isPod = true }) { Text(stringResource(R.string.pod)) }
                     FilterChip(flipsX, { flipsX = !flipsX }, { Text(stringResource(R.string.flip_x)) })
@@ -149,18 +169,23 @@ private fun Room(drawing: Drawing, fillScreen: (Boolean) -> Unit) {
                 )
             }
             val isAsleep = drawing.news?.isAsleep == true
+            val isHere = drawing.news?.isAway == false
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Care("🍎", R.string.apple, !isAsleep) { drawing.act("apple") }
-                Care("🍰", R.string.cake, !isAsleep) { drawing.act("cake") }
-                Care("🍙", R.string.onigiri, !isAsleep) { drawing.act("onigiri") }
-                Care("🍵", R.string.tea, !isAsleep) { drawing.act("tea") }
-                Care("🎵", R.string.dance, !isAsleep) { drawing.act("dance") }
+                Care("🍎", R.string.apple, isHere && !isAsleep) { drawing.act("apple") }
+                Care("🍰", R.string.cake, isHere && !isAsleep) { drawing.act("cake") }
+                Care("🍙", R.string.onigiri, isHere && !isAsleep) { drawing.act("onigiri") }
+                Care("🍵", R.string.tea, isHere && !isAsleep) { drawing.act("tea") }
+                Care("🎵", R.string.dance, isHere && !isAsleep) { drawing.act("dance") }
                 if (isAsleep) {
-                    Care("☀️", R.string.wake) { drawing.act("wake") }
+                    Care("☀️", R.string.wake, isHere) { drawing.act("wake") }
                 } else {
-                    Care("🌙", R.string.bed) { drawing.act("bed") }
+                    Care("🌙", R.string.bed, isHere) { drawing.act("bed") }
                 }
-                Care("⚙️", R.string.options) { hasOptions = !hasOptions }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Care("💬", R.string.chat) { opens(Open.Chat) }
+                Care("💻", R.string.computer) { opens(Open.Computer) }
+                Care("⚙️", R.string.options) { opens(Open.Options) }
             }
         }
     }

@@ -5,6 +5,7 @@
 //! may walk with room for wings and arms; for its furniture the picture steps
 //! back. It is drawn as finely as the real screen is.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
@@ -29,6 +30,7 @@ use wgpu::{
     TextureViewDescriptor,
 };
 
+use crate::home::{Home, Order};
 use crate::life::{Care, Ground, Life};
 use crate::pace::{Pace, Report};
 
@@ -182,6 +184,14 @@ pub struct Room {
     screen: Option<(Gpu, Easel)>,
     last: Instant,
     pace: Pace,
+    /// The user's computer, if the app gave a folder for it.
+    home: Option<Home>,
+    /// It was sent to its door.
+    departs: bool,
+    /// It comes in, and does nothing else until it is there.
+    arrives: bool,
+    /// It was on its way in the last frame.
+    walked: bool,
 }
 
 impl Room {
@@ -189,6 +199,54 @@ impl Room {
     /// If the file cannot be read as a figure.
     pub fn new(resident: Resident<'_>, size: (u32, u32), is_lean: bool) -> anyhow::Result<Self> {
         Self::with_clock(resident, size, is_lean, now)
+    }
+
+    /// The same with the user's computer: what is known of it is kept in `dir`,
+    /// a private folder of the app. `device`: name of the phone. If another
+    /// figure lives on the computer, that one is shown.
+    ///
+    /// # Errors
+    /// If the file cannot be read as a figure.
+    pub fn with_home(
+        resident: Resident<'_>,
+        size: (u32, u32),
+        is_lean: bool,
+        dir: &Path,
+        device: &str,
+    ) -> anyhow::Result<Self> {
+        Self::at_home(resident, size, is_lean, Home::open(dir, device), now)
+    }
+
+    fn at_home(
+        resident: Resident<'_>,
+        size: (u32, u32),
+        is_lean: bool,
+        mut home: Home,
+        clock: fn() -> Now,
+    ) -> anyhow::Result<Self> {
+        let others = home.figure_file().and_then(|path| std::fs::read(path).ok());
+        let others = others.and_then(|bytes| {
+            let resident = Resident {
+                figure: &bytes,
+                ..resident
+            };
+            let room = Self::with_clock(resident, size, is_lean, clock);
+            room.inspect_err(|err| tracing::error!("the figure from the computer: {err:#}"))
+                .ok()
+                .map(|room| (room, bytes))
+        });
+        let mut room = if let Some((room, bytes)) = others {
+            home.shows(&bytes);
+            room
+        } else {
+            home.shows(resident.figure);
+            Self::with_clock(resident, size, is_lean, clock)?
+        };
+        if !home.is_here() || !home.has_figure() {
+            room.stage.goes_outside();
+        }
+        room.home = Some(home);
+        Ok(room)
     }
 
     fn with_clock(
@@ -234,6 +292,10 @@ impl Room {
             screen: None,
             last: Instant::now(),
             pace: Pace::default(),
+            home: None,
+            departs: false,
+            arrives: false,
+            walked: false,
         };
         // On the desktop it starts beside the middle, where there is more room.
         room.center();
@@ -271,6 +333,7 @@ impl Room {
         self.ui.textures.clear();
         self.ui.shapes.clear();
         self.life.opened((self.clock)());
+        self.connect();
         // The time without a screen is no slow picture.
         self.last = Instant::now();
         Ok(())
@@ -280,6 +343,110 @@ impl Room {
     pub fn detach(&mut self) {
         self.screen = None;
         self.lift_finger();
+        if self.departs {
+            // Nobody sees the rest of the way.
+            self.stage.goes_outside();
+            self.is_out();
+        }
+        if let Some(home) = &mut self.home {
+            home.disconnect();
+        }
+    }
+
+    // --- The user's computer ----------------------------------------------------------
+
+    /// Looks for the computer, if one is paired. [`Self::attach`] does it by
+    /// itself.
+    pub fn connect(&mut self) {
+        if let Some(home) = &mut self.home {
+            home.connect();
+        }
+    }
+
+    /// What the user wants of the computer: `pair` (`text` is the code and, on a
+    /// line of its own, the address if the user typed one), `unpair`, `come`,
+    /// `go` or `say` (`text`). `false`: that is not possible now.
+    pub fn home(&mut self, what: &str, text: &str) -> bool {
+        let now = (self.clock)();
+        let Some(home) = &mut self.home else {
+            return false;
+        };
+        match what {
+            "pair" => {
+                let (code, address) = text.split_once('\n').unwrap_or((text, ""));
+                home.pair(code, address)
+            }
+            "unpair" => {
+                home.unpair();
+                true
+            }
+            "come" => home.calls(now.ms),
+            "go" => home.sends_home(),
+            "say" => {
+                let is_said = home.says(text);
+                if is_said && home.is_here() {
+                    self.life.talked(now);
+                    self.pass_on();
+                }
+                is_said
+            }
+            _ => false,
+        }
+    }
+
+    /// Nobody is in the room to play with.
+    fn is_empty(&self) -> bool {
+        self.stage.is_outside()
+    }
+
+    fn hears_home(&mut self, delta: Duration) {
+        let Some(home) = &mut self.home else {
+            return;
+        };
+        let now = (self.clock)();
+        for order in home.poll(delta) {
+            match order {
+                Order::Greets => home.greets(self.life.travels()),
+                Order::Becomes(life) => {
+                    if let Some(points) = self.life.becomes(life, now) {
+                        home.is_even(points);
+                    }
+                }
+                Order::Does(message) => self.stage.on_message(message),
+                Order::Says(line) => self.life.said(line, now),
+                Order::Looks(path, avatar) => self.stage.turns_into(path, avatar),
+            }
+        }
+        if home.is_here() && home.is_curious() {
+            home.tells(self.life.travels());
+        }
+        let is_wanted = home.is_here() && home.has_figure();
+        if self.stage.is_outside() {
+            if self.departs {
+                self.is_out();
+            } else if is_wanted {
+                self.life.opened(now);
+                self.stage.comes_in(vec2(middle(self.size), FLOOR));
+                self.arrives = true;
+                // The empty room looks the same everywhere: its door is there.
+                (self.middle, self.width) = self.wanted();
+            }
+        } else if !is_wanted && !self.departs {
+            (self.departs, self.arrives) = (true, false);
+            self.lift_finger();
+            self.life.departs(now);
+            self.pass_on();
+            self.stage.on_message(DaemonToStage::Leave);
+        }
+    }
+
+    /// It went through its door.
+    fn is_out(&mut self) {
+        self.departs = false;
+        let now = (self.clock)();
+        if let Some(home) = &mut self.home {
+            home.went(self.life.travels(), now.ms);
+        }
     }
 
     /// The screen was turned or has another size.
@@ -307,6 +474,9 @@ impl Room {
     /// The first finger, `at` in pixels of the screen: a tap touches the figure,
     /// sliding strokes it, and after resting on it for a moment it holds on.
     pub fn touch(&mut self, touch: Touch, at: Vec2) {
+        if self.is_empty() || self.departs {
+            return;
+        }
         let at = self.point_at(at);
         match touch {
             Touch::Down if self.finger.is_some() => {}
@@ -380,7 +550,7 @@ impl Room {
     /// The user has this for it: what it likes it takes by itself, the rest has
     /// to be brought to its mouth.
     pub fn give(&mut self, food: Food) {
-        if self.life.is_asleep() || self.finger.is_some() {
+        if self.life.is_asleep() || self.finger.is_some() || self.is_empty() || self.departs {
             return;
         }
         let feet = self.stage.anchor();
@@ -393,6 +563,9 @@ impl Room {
 
     /// The user does something for it with a button.
     pub fn care(&mut self, care: Care) {
+        if self.is_empty() || self.departs {
+            return;
+        }
         self.life.cares(care, (self.clock)());
         self.pass_on();
     }
@@ -424,10 +597,15 @@ impl Room {
         self.stage.on_message(message);
     }
 
-    /// See [`Life::news`].
+    /// How it is and what is known of the computer, as JSON. See [`Life::news`].
     #[must_use]
     pub fn news(&self) -> String {
-        self.life.news((self.clock)())
+        let mut news = self.life.news((self.clock)());
+        if let Some(home) = &self.home {
+            news["home"] = home.news();
+            news["is_away"] = self.is_empty().into();
+        }
+        news.to_string()
     }
 
     /// Its state to be kept by the app, if it changed. See [`Resident::saved`].
@@ -448,6 +626,7 @@ impl Room {
 
     /// Goes on by so much time, without drawing.
     pub fn update(&mut self, delta: Duration) {
+        self.hears_home(delta);
         if let Some(Finger::Rests(at, since)) = &mut self.finger {
             *since += delta;
             if *since >= HOLDS_AFTER {
@@ -461,8 +640,13 @@ impl Room {
         // Loading files and the like is for the desktop.
         drop(self.stage.take_requests());
         let happened = self.stage.take_outgoing();
-        let is_due = self.life.pass(delta);
-        if is_due || !happened.is_empty() {
+        // Elsewhere somebody else looks after it.
+        self.faces_user();
+        let is_led = self.is_empty() || self.departs || self.arrives;
+        let is_due = !is_led && self.life.pass(delta);
+        if is_led {
+            // Nothing else comes to its mind on the way from or to its door.
+        } else if is_due || !happened.is_empty() {
             let now = (self.clock)();
             for message in &happened {
                 self.life.hears(message, now);
@@ -473,6 +657,18 @@ impl Room {
         }
         self.pass_on();
         self.write(delta);
+    }
+
+    /// There is nothing else to look at than the user: after a walk it turns to
+    /// them, and it waves when it comes home.
+    fn faces_user(&mut self) {
+        let walks = self.stage.is_on_its_way();
+        if std::mem::replace(&mut self.walked, walks) && !walks && !self.departs {
+            self.stage.turn_to_user();
+            if std::mem::take(&mut self.arrives) {
+                self.play("wave");
+            }
+        }
     }
 
     fn pass_on(&mut self) {
@@ -530,9 +726,13 @@ impl Room {
             let width = home.max(scene.size().x + 2.0 * BESIDE).min(room);
             (scene.center().x, width)
         } else {
-            // Still, unless it stands somewhere else.
+            // Still, unless it stands somewhere else, as at its door.
             let ground = ground(self.size);
-            let feet = self.stage.anchor().x;
+            let feet = if self.is_empty() {
+                middle(self.size)
+            } else {
+                self.stage.anchor().x
+            };
             let beyond = feet - feet.clamp(ground.from, ground.to);
             (middle(self.size) + beyond, home)
         };
@@ -693,6 +893,7 @@ fn monitor(size: (u32, u32)) -> Monitor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::home::tests::{folder, paired};
 
     const PHONE: (u32, u32) = (1080, 2400);
     const STEP: Duration = Duration::from_millis(16);
@@ -892,5 +1093,37 @@ mod tests {
         });
         room.update(STEP);
         assert!((room.stage.anchor().x - 450.0).abs() < 2.0);
+    }
+
+    #[test]
+    fn it_comes_in_through_its_door_and_leaves_again() {
+        let dir = folder("room");
+        let bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../avatars/snowwhite_oakheart.vrm"
+        ))
+        .expect("the bundled figure");
+        let resident = Resident {
+            figure: &bytes,
+            file: "snowwhite_oakheart.vrm",
+            saved: None,
+            language: UiLanguage::De,
+        };
+        let home = paired(&dir, &bytes);
+        let mut room = Room::at_home(resident, PHONE, false, home, noon).expect("room");
+        go_on(&mut room, 60);
+        assert!(room.is_empty(), "it is on the computer");
+        room.act("cake");
+        assert!(!room.stage.is_holding_food(), "nobody is there to eat it");
+        assert!(room.home("come", ""));
+        go_on(&mut room, 900);
+        let feet = room.stage.anchor();
+        assert!(!room.is_empty() && (feet.x - 450.0).abs() < 2.0, "{feet}");
+        assert!((room.shown().center().x - 450.0).abs() < 1.0);
+        assert!(room.home("go", ""));
+        go_on(&mut room, 900);
+        assert!(room.is_empty());
+        assert!(room.news().contains(r#""place":"home""#));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -2,9 +2,11 @@
 //! is hidden.
 
 use nudgeling_desktop::{KeyChord, TrayEntry};
+use nudgeling_link::PublicKey;
 use nudgeling_protocol::UiLanguage;
 
 use crate::backup::Backup;
+use crate::devices::Shown;
 
 /// What the menu depends on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +35,10 @@ pub struct View {
     pub meeting: bool,
     /// Copies of the memory, newest first.
     pub backups: Vec<Backup>,
+    /// The user's phone and the like.
+    pub devices: Vec<Shown>,
+    /// A new one is waited for: this has to be typed in there.
+    pub pairing: Option<String>,
 }
 
 /// What the user chose.
@@ -54,6 +60,12 @@ pub enum Wish {
     BackUp,
     /// Go back to this copy.
     PutBack(Backup),
+    /// Wait for a new device, or not any more.
+    Pair,
+    /// The figure goes to this device.
+    MoveTo(PublicKey),
+    /// This device may not come in any more.
+    Separate(PublicKey),
     /// Open the folder of the logs.
     Logs,
     /// Switch the key combination on or off.
@@ -72,6 +84,10 @@ const QUIT: u16 = 7;
 const BEHIND: u16 = 8;
 const PUBLIC: u16 = 9;
 const END_MEETING: u16 = 10;
+const PAIR: u16 = 11;
+/// The first device; the others follow.
+const MOVE_TO: u16 = 200;
+const SEPARATE: u16 = 300;
 /// The first copy; the others follow.
 const PUT_BACK: u16 = 100;
 
@@ -87,7 +103,9 @@ impl View {
             enabled,
         };
         let name = |key: KeyChord| key.name(self.language);
-        let mut hide = if self.hidden {
+        let mut hide = if self.devices.iter().any(|device| device.has_figure) {
+            t("Nach Hause holen", "Call home", "叫回家")
+        } else if self.hidden {
             t("Zeigen", "Show", "显示")
         } else {
             t("Verstecken", "Hide", "隐藏")
@@ -118,6 +136,28 @@ impl View {
                 "直播和演示",
             )
         };
+        let pair = match &self.pairing {
+            Some(code) => format!("{} {code}", t("Code:", "Code:", "配对码：")),
+            None => t("Handy koppeln …", "Pair a phone …", "配对手机……"),
+        };
+        let mut devices = vec![choice(PAIR, pair, self.pairing.is_some(), true)];
+        for (at, device) in (0..100).zip(&self.devices) {
+            let name = &device.name;
+            let go = match self.language {
+                UiLanguage::De => format!("Auf „{name}“ schicken"),
+                UiLanguage::En => format!("Send to “{name}”"),
+                UiLanguage::Zh => format!("去“{name}”"),
+            };
+            let separate = match self.language {
+                UiLanguage::De => format!("„{name}“ trennen"),
+                UiLanguage::En => format!("Unpair “{name}”"),
+                UiLanguage::Zh => format!("取消配对“{name}”"),
+            };
+            devices.push(TrayEntry::Line);
+            let can_go = device.is_connected && !device.has_figure;
+            devices.push(choice(MOVE_TO + at, go, device.has_figure, can_go));
+            devices.push(choice(SEPARATE + at, separate, false, true));
+        }
         vec![
             choice(HIDE, hide, false, true),
             choice(
@@ -140,6 +180,10 @@ impl View {
                 false,
                 self.meeting,
             ),
+            TrayEntry::More {
+                text: t("Handy", "Phone", "手机"),
+                entries: devices,
+            },
             TrayEntry::Line,
             choice(
                 BACK_UP,
@@ -189,6 +233,9 @@ impl View {
             LOGS => Wish::Logs,
             SHORTCUT => Wish::Shortcut,
             QUIT => Wish::Quit,
+            PAIR => Wish::Pair,
+            MOVE_TO..SEPARATE => Wish::MoveTo(self.devices.get(usize::from(id - MOVE_TO))?.key),
+            SEPARATE.. => Wish::Separate(self.devices.get(usize::from(id - SEPARATE))?.key),
             _ => {
                 let index = usize::from(id.checked_sub(PUT_BACK)?);
                 Wish::PutBack(self.backups.get(index)?.clone())
@@ -220,6 +267,7 @@ mod tests {
                 .expect("day")
                 .at(9, 5, 0, 0),
         };
+        let phone = nudgeling_link::Keys::generate().expect("keys").public();
         let mut view = View {
             language: UiLanguage::De,
             hidden: false,
@@ -237,6 +285,13 @@ mod tests {
             public: false,
             meeting: false,
             backups: vec![backup(24), backup(23)],
+            devices: vec![Shown {
+                key: phone,
+                name: "Pixel".into(),
+                is_connected: true,
+                has_figure: false,
+            }],
+            pairing: None,
         };
         let entries = view.entries();
         let all = choices(&entries);
@@ -244,6 +299,7 @@ mod tests {
         assert_eq!(wishes.len(), all.len());
         assert_eq!(wishes.last(), Some(&Wish::Quit));
         assert!(wishes.contains(&Wish::PutBack(backup(23))));
+        assert!(wishes.contains(&Wish::MoveTo(phone)) && wishes.contains(&Wish::Separate(phone)));
         assert_eq!(all[0].1, "Verstecken\tStrg+Alt+N");
         assert_eq!(all[1].1, "Hinter den Fenstern\tMaustaste 4");
         assert!(
@@ -262,5 +318,11 @@ mod tests {
         assert_eq!((view.wish(0), view.wish(102)), (None, None));
         (view.hidden, view.shortcut, view.language) = (true, false, UiLanguage::En);
         assert_eq!(choices(&view.entries())[0].1, "Show");
+        view.devices[0].has_figure = true;
+        view.pairing = Some("ABCD".into());
+        let entries = view.entries();
+        let all = choices(&entries);
+        assert_eq!(all[0].1, "Call home");
+        assert!(all.contains(&(PAIR, "Code: ABCD")));
     }
 }

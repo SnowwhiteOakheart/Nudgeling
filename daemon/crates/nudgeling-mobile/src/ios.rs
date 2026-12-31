@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_void};
+use std::path::Path;
 use std::ptr::NonNull;
 
 use glam::vec2;
@@ -68,7 +69,8 @@ fn hand_over(text: Option<String>) -> *mut c_char {
 }
 
 /// Reads the figure; `false` if that fails. `file` is its name, `saved` what
-/// [`nudgeling_take_saved`] gave or null, `tag` the language (`de`).
+/// [`nudgeling_take_saved`] gave or null, `tag` the language (`de`), `folder` one
+/// that is private to the app, `device` the name of the phone.
 ///
 /// # Safety
 /// `figure` points to `length` bytes, the others are C strings or null; all of
@@ -80,6 +82,8 @@ pub unsafe extern "C" fn nudgeling_open(
     file: *const c_char,
     saved: *const c_char,
     tag: *const c_char,
+    folder: *const c_char,
+    device: *const c_char,
     width: u32,
     height: u32,
 ) -> bool {
@@ -90,13 +94,17 @@ pub unsafe extern "C" fn nudgeling_open(
     let bytes = unsafe { std::slice::from_raw_parts(figure, length) };
     // SAFETY: as above.
     let (file, saved, tag) = unsafe { (text(file), text(saved), text(tag)) };
+    // SAFETY: as above.
+    let (folder, device) = unsafe { (text(folder), text(device)) };
     let resident = Resident {
         figure: bytes,
         file: file.unwrap_or_default(),
         saved,
         language: language(tag.unwrap_or_default()),
     };
-    let room = Room::new(resident, (width, height), false).ok();
+    let folder = Path::new(folder.unwrap_or_default());
+    let device = device.unwrap_or("iPhone");
+    let room = Room::with_home(resident, (width, height), false, folder, device).ok();
     let is_open = room.is_some();
     ROOM.set(room);
     is_open
@@ -154,6 +162,18 @@ pub unsafe extern "C" fn nudgeling_act(what: *const c_char) -> bool {
     // SAFETY: that is what the caller promises.
     let what = unsafe { text(what) };
     what.is_some_and(|what| with_room(|room| room.act(what)).unwrap_or(false))
+}
+
+/// See [`Room::home`].
+///
+/// # Safety
+/// Both are null or C strings that stay as they are during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nudgeling_home(what: *const c_char, words: *const c_char) -> bool {
+    // SAFETY: that is what the caller promises.
+    let (what, words) = unsafe { (text(what), text(words)) };
+    let words = words.unwrap_or_default();
+    what.is_some_and(|what| with_room(|room| room.home(what, words)).unwrap_or(false))
 }
 
 /// See [`Room::news`]; null: no figure is open. For [`nudgeling_free`].

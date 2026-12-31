@@ -1980,6 +1980,11 @@ fn let_go_in_the_air() {
 }
 
 #[test]
+fn it_went_out() {
+    assert_stage(&StageToDaemon::Left, json!({"type": "left"}));
+}
+
+#[test]
 fn hide_and_seek() {
     for (state, s) in [
         (HideState::Counting, "counting"),

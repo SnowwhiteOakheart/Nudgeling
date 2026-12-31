@@ -956,7 +956,9 @@ pub enum DaemonToStage {
     /// [`MoveAvatar`](Self::MoveAvatar) opens it and lets the visitor in.
     StandAtDoor,
 
-    /// Only for a visitor: goes out through its door, then its stage ends.
+    /// Goes out through a door at the edge of the desktop. The stage of a visitor
+    /// ends then; the figure itself answers with [`StageToDaemon::Left`] and
+    /// stays away.
     Leave,
 
     /// How close the buddy and the user are, for the menu. Sent after
@@ -2457,6 +2459,9 @@ pub enum StageToDaemon {
         /// Where its seat is right now.
         seat: ScreenPoint,
     },
+
+    /// It went out through its door and cannot be seen any more.
+    Left,
 
     /// The user changed switches in the menu; missing ones stay as they are.
     /// Answered by [`DaemonToStage::StageSettings`].
