@@ -325,7 +325,8 @@ fn slides_sideways_with_its_furniture_and_goes_on() {
         };
         told(&mut stage);
         let (start, before) = (stage.controller.anchor, extent(&stage));
-        drags(&mut stage, vec2(-300.0, -400.0));
+        // Not quite level, as hands are.
+        drags(&mut stage, vec2(-300.0, -80.0));
         let off = stage.controller.anchor - start;
         assert!(near(off, vec2(-300.0, 0.0)), "{activity:?}: {off}");
         assert!((extent(&stage).min.x - before.min.x + 300.0).abs() < 1.0);
@@ -367,6 +368,54 @@ fn slides_sideways_with_its_furniture_and_goes_on() {
     }
 }
 
+#[test]
+fn a_clear_pull_upwards_takes_it_off_its_furniture() {
+    use nudgeling_protocol::Activity;
+    for activity in [
+        Activity::Sleep,
+        Activity::Television,
+        Activity::Cards,
+        Activity::Tea,
+        Activity::Read,
+    ] {
+        let mut stage = stage();
+        stage.on_message(DaemonToStage::StartActivity {
+            activity,
+            at: None,
+            show: None,
+        });
+        run(&mut stage, 40.0);
+        let start = stage.controller.anchor;
+        told(&mut stage);
+        drags(&mut stage, vec2(-200.0, -400.0));
+        assert!(stage.controller.is_in_hand(), "{activity:?}");
+        let up = stage.controller.pointer;
+        for _ in 0..60 {
+            stage.update(DT, Some(up));
+        }
+        let off = stage.controller.anchor - start;
+        assert!(
+            off.y < -300.0 && (off.x + 200.0).abs() < 60.0,
+            "{activity:?}: {off}"
+        );
+        let lifted = told(&mut stage)
+            .iter()
+            .filter(|m| matches!(m, StageToDaemon::AvatarCarried { .. }))
+            .count();
+        assert_eq!(lifted, 1, "{activity:?}");
+        stage.on_pointer(PointerEvent::Released(MouseButton::Left), up);
+        // As the daemon does when it hears of it.
+        stage.on_message(DaemonToStage::StopActivity);
+        run(&mut stage, 5.0);
+        assert!(!stage.controller.is_in_hand(), "{activity:?}");
+        assert!(
+            (stage.controller.anchor.y - start.y).abs() < 2.0,
+            "{activity:?} lands"
+        );
+        assert!(!stage.bedtime.is_playing() && stage.pastime.doing().is_none());
+    }
+}
+
 /// What the daemon heard last about it: busy, face to face.
 fn is_close(stage: &mut Stage) -> Option<(bool, bool)> {
     let last = |m| match m {
@@ -392,7 +441,7 @@ fn stands_face_to_face_until_it_is_sent_back() {
     assert!(stage.controller.anchor.y > 2000.0);
     assert_eq!(stage.window().bottom(), PRIMARY.floor as i32);
 
-    // It can be petted, tapped and pushed aside, but not picked up.
+    // It can be petted, tapped and pushed aside.
     let at = head.center();
     stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
     stage.on_pointer(PointerEvent::Released(MouseButton::Left), at);
@@ -400,9 +449,9 @@ fn stands_face_to_face_until_it_is_sent_back() {
     assert!(stage.take_outgoing().iter().any(tapped));
     stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
     for i in 1..=20 {
-        stage.update(DT, Some(at + vec2(-10.0, -10.0) * i as f32));
+        stage.update(DT, Some(at + vec2(-10.0, -4.0) * i as f32));
     }
-    let to = at - 200.0;
+    let to = at + vec2(-200.0, -80.0);
     stage.on_pointer(PointerEvent::Released(MouseButton::Left), to);
     run(&mut stage, 0.5);
     let moved = stage.closeup.head().expect("a head").center() - at;
@@ -444,6 +493,41 @@ fn stands_face_to_face_until_it_is_sent_back() {
     assert_eq!(stage.controller.space.pixels_per_meter(), scale);
     assert!(near(stage.controller.anchor, start));
     assert_eq!(stage.window(), window);
+}
+
+#[test]
+fn a_clear_pull_upwards_picks_it_up_from_close() {
+    let mut stage = stage();
+    run(&mut stage, 0.5);
+    let scale = stage.controller.space.pixels_per_meter();
+    stage.on_message(DaemonToStage::ComeClose { on: true });
+    run(&mut stage, 2.0);
+    let at = stage.closeup.head().expect("a head").center();
+    told(&mut stage);
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    let to = at + vec2(60.0, -300.0);
+    for i in 1..=30 {
+        stage.update(DT, Some(at.lerp(to, i as f32 / 30.0)));
+    }
+    for _ in 0..60 {
+        stage.update(DT, Some(to));
+    }
+    assert!(stage.controller.is_in_hand() && !stage.closeup.is_playing());
+    assert_eq!(stage.controller.space.pixels_per_meter(), scale);
+    // Held by the head, as it was grabbed.
+    let bounds = Rect::from(stage.controller.screen_bounds());
+    let height = stage.controller.height_px();
+    assert!(
+        (to.y - bounds.min.y).abs() < height * 0.3,
+        "{to} in {bounds:?}"
+    );
+    assert!((to.x - bounds.center().x).abs() < height * 0.3);
+    let carried = |m: &StageToDaemon| matches!(m, StageToDaemon::AvatarCarried { .. });
+    assert_eq!(told(&mut stage).iter().filter(|m| carried(m)).count(), 1);
+    stage.on_pointer(PointerEvent::Released(MouseButton::Left), to);
+    run(&mut stage, 4.0);
+    assert!(!stage.controller.is_in_hand());
+    assert_eq!(stage.controller.anchor.y, PRIMARY.floor);
 }
 
 #[test]

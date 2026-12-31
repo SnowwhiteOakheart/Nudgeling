@@ -5,6 +5,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Changed
+
+- Du kannst deine Figur wieder aus Sessel, Sofa oder Bett heben: Zieh sie mit der Maus deutlich nach oben, zum Beispiel beim Lesen. Das geht auch, wenn sie ganz nah vor dir steht. Nach links und rechts schiebst du sie weiterhin samt Möbeln.
+
 ## [0.14.0] - 2026-12-31
 
 ### Added

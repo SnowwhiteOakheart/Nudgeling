@@ -191,6 +191,11 @@ impl Closeup {
         self.before.take()
     }
 
+    /// It has its size again and only appears.
+    pub fn fade_in(&mut self) {
+        self.enter(Phase::FadesIn);
+    }
+
     #[must_use]
     pub fn is_playing(&self) -> bool {
         self.phase != Phase::Off

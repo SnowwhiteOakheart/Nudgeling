@@ -1,6 +1,7 @@
 //! Turns the mouse on the figure into touches: a tap, petting (wiggling the
 //! pointer over it without a button) and carrying it around by dragging. On its
-//! furniture it is not carried: that slides along with it.
+//! furniture it slides sideways along with it, and only a clear pull upwards
+//! takes it off there.
 //!
 //! Only recognises what the user did and moves the body; how the buddy feels
 //! about it is decided by the daemon (`avatar_touched`, `avatar_carried`).
@@ -17,6 +18,9 @@ use crate::interaction::Interaction;
 
 /// The pointer must travel this far with the button down to pick the figure up.
 const DRAG_START_PX: f32 = 8.0;
+/// Pulled up so far (body heights) it comes off its furniture. Less is only a
+/// hand that is not quite steady while it pushes to the side.
+const OFF_SEAT_SHARE: f32 = 0.35;
 /// So far beside the figure a click still counts.
 const EDGE_PX: f32 = 6.0;
 /// Held by a hand or foot for so long (s) it says something about it.
@@ -96,6 +100,18 @@ impl Default for Touch {
             press: None,
         }
     }
+}
+
+/// What holds the figure where it is when somebody drags it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seat {
+    /// Nothing, it can be picked up.
+    Free,
+    /// It sits or lies on something that moves with it to the side.
+    Furniture,
+    /// It stands face to face with the user: the stage lifts it, as it changes
+    /// its size then.
+    FaceToFace,
 }
 
 impl Touch {
@@ -250,6 +266,38 @@ impl Touch {
         )
     }
 
+    /// How far the pointer pulls it up (pixels) while it is pushed to the side.
+    #[must_use]
+    pub fn pulls_up(&self, pointer: Vec2) -> f32 {
+        match self.press {
+            Some(press) if self.is_sliding() => press.at.y - pointer.y,
+            _ => 0.0,
+        }
+    }
+
+    /// Where the point is now that the user took hold of, as it went along.
+    #[must_use]
+    pub fn grabbed(&self) -> Option<Vec2> {
+        let press = self.press?;
+        Some(match press.hold {
+            Hold::Slides(done) => press.at + Vec2::new(done, 0.0),
+            _ => press.at,
+        })
+    }
+
+    /// From now on it is carried by what is at `at`, not pushed any more.
+    pub fn lifts_off(
+        &mut self,
+        c: &mut Controller,
+        i: &mut Interaction,
+        at: Vec2,
+        out: &mut Vec<StageToDaemon>,
+    ) {
+        if let Some(press) = &mut self.press {
+            press.hold = lift(c, i, at, out);
+        }
+    }
+
     /// The furniture went so far.
     pub fn slid(&mut self, by: f32) {
         if let Some(Press {
@@ -261,20 +309,19 @@ impl Touch {
         }
     }
 
-    /// Every frame, and before the button goes up. `has_furniture`: it sits or
-    /// lies on something that moves with it, so nobody takes it off there.
+    /// Every frame, and before the button goes up.
     pub fn drag(
         &mut self,
         c: &mut Controller,
         i: &mut Interaction,
         pointer: Vec2,
-        has_furniture: bool,
+        seat: Seat,
         out: &mut Vec<StageToDaemon>,
     ) {
         let Some(press) = &mut self.press else { return };
         let begins =
             matches!(press.hold, Hold::Rests) && pointer.distance(press.at) >= DRAG_START_PX;
-        if begins && has_furniture {
+        if begins && seat != Seat::Free {
             press.hold = Hold::Slides(0.0);
         } else if begins && let Some((limb, zone, is_left)) = limb_at(c, press.at) {
             press.hold = Hold::Pulls(zone, is_left, false);
@@ -282,6 +329,13 @@ impl Touch {
             c.take_by(limb, press.at);
         } else if begins {
             press.hold = lift(c, i, press.at, out);
+        }
+        if let Hold::Slides(done) = press.hold
+            && seat == Seat::Furniture
+            && press.at.y - pointer.y > OFF_SEAT_SHARE * c.height_px()
+        {
+            // By what was grabbed, which went along to the side.
+            press.hold = lift(c, i, press.at + Vec2::new(done, 0.0), out);
         }
         if let Hold::Pulls(zone, is_left, was_told) = &mut press.hold {
             c.pull_to(pointer);
@@ -521,7 +575,7 @@ mod tests {
             (up(60.0), TouchZone::Body),
         ] {
             touch.press(&c, at);
-            touch.drag(&mut c, &mut i, at + vec2(3.0, 0.0), false, &mut out);
+            touch.drag(&mut c, &mut i, at + vec2(3.0, 0.0), Seat::Free, &mut out);
             touch.release(&mut c, &mut out);
             assert_eq!(
                 out.pop(),
@@ -552,7 +606,7 @@ mod tests {
 
         touch.press(&c, belly);
         let to = belly + vec2(-200.0, -500.0);
-        touch.drag(&mut c, &mut i, to, false, &mut out);
+        touch.drag(&mut c, &mut i, to, Seat::Free, &mut out);
         assert_eq!(
             out,
             [StageToDaemon::AvatarCarried {

@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Changed
+
+- You can lift your companion off its armchair, sofa or bed again: pull it clearly upwards with the mouse, for example while it reads. This also works when it stands very close to you. To the left and right it still moves together with its furniture.
+
 ## [0.14.0] - 2026-12-31
 
 ### Added

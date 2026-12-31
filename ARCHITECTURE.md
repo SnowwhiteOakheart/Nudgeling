@@ -438,7 +438,9 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 ### 4.2 Carrying and ragdoll (`nudgeling-figure::ragdoll`)
 
 * On its own furniture (`Pastime::can_slide`, `Bedtime::can_slide`) dragging does not pick it up: `Touch` slides it sideways with the furniture,
-  which stays on the monitors whose floor is at the same height (`Layout::slides_by`), and the activity goes on.
+  which stays on the monitors whose floor is at the same height (`Layout::slides_by`), and the activity goes on. Pulled up by more than a third
+  of its height (`OFF_SEAT_SHARE`) it comes off and is carried, which ends the activity. Face to face half the height
+  of its head is enough (`lifts_from_close`): it has its usual size again and hangs from where it was grabbed.
 
 * With `ragdoll_falls` off (default) it dangles upright like a pendulum and lands on its feet; the
   following is with the switch on (menu or `ragdoll on`, stored in the memory database).

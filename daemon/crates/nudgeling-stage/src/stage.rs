@@ -57,7 +57,7 @@ use crate::shove::Shove;
 use crate::space::{Camera, Space};
 use crate::throws::{CoinToss, DiceRoll};
 use crate::toss::Toss;
-use crate::touch::Touch;
+use crate::touch::{Seat, Touch};
 use crate::treat::{Can, Treat};
 use crate::ui_model::{UiCommand, UiEvent, UiModel};
 use crate::weather_props;
@@ -97,6 +97,8 @@ const PORTRAIT_PATIENCE_S: f32 = 8.0;
 const STATE_S: f32 = 0.1;
 /// The daemon moves a shared seat within this time, or it is asked again.
 const ANSWERS_WITHIN_S: f64 = 0.5;
+/// Pulled up so far (heights of its head) it is picked up face to face.
+const OFF_CLOSE_SHARE: f32 = 0.5;
 /// Every frame counts so long after the furniture was pushed.
 const SLIDES_ON_S: f64 = 0.3;
 
@@ -708,22 +710,26 @@ impl Stage {
     }
 
     /// The mouse with the button down is at `at`: carries the figure, or pushes
-    /// it to the side with what it sits or lies on.
+    /// it to the side with what it sits or lies on, until it is pulled up.
     fn drag(&mut self, at: Vec2) {
         let is_close = self.closeup.is_face_to_face();
-        let has_furniture = is_close || self.bedtime.can_slide() || self.pastime.can_slide();
+        let seat = if is_close {
+            Seat::FaceToFace
+        } else if self.bedtime.can_slide() || self.pastime.can_slide() {
+            Seat::Furniture
+        } else {
+            Seat::Free
+        };
         let c = &mut self.controller;
-        self.touch.drag(
-            c,
-            &mut self.interaction,
-            at,
-            has_furniture,
-            &mut self.outgoing,
-        );
-        let Some(by) = self.touch.slides_by(at).filter(|_| has_furniture) else {
+        self.touch
+            .drag(c, &mut self.interaction, at, seat, &mut self.outgoing);
+        let Some(by) = self.touch.slides_by(at).filter(|_| seat != Seat::Free) else {
             return;
         };
         if is_close {
+            if self.lifts_from_close(at) {
+                return;
+            }
             let went = self.closeup.slide(by);
             self.touch.slid(went);
             return;
@@ -757,6 +763,27 @@ impl Stage {
                 self.slide_seat(by);
             }
         }
+    }
+
+    /// Pulled up clearly while it stands face to face, it has its size again and
+    /// hangs from the pointer by what was grabbed.
+    fn lifts_from_close(&mut self, at: Vec2) -> bool {
+        let head = self.closeup.head().map_or(f32::MAX, |head| head.size().y);
+        let Some(grabbed) = self.touch.grabbed() else {
+            return false;
+        };
+        if self.touch.pulls_up(at) < head * OFF_CLOSE_SHARE {
+            return false;
+        }
+        let c = &self.controller;
+        let from_feet = (grabbed - c.anchor) / c.space.pixels_per_meter();
+        self.cancel_closeup();
+        self.closeup.fade_in();
+        let c = &mut self.controller;
+        c.teleport(at - from_feet * c.space.pixels_per_meter());
+        self.touch
+            .lifts_off(c, &mut self.interaction, at, &mut self.outgoing);
+        true
     }
 
     /// The seat that it shares with a friend goes so many pixels to the right.

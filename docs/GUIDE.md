@@ -44,7 +44,7 @@ of your windows. Behind them it always works like that, as long as **Join in whe
 Pull harder or upwards, and you lift it.
 **Carry it** by dragging it anywhere else: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. In its bed, on its sofa or in its armchair it stays where it is comfortable:
-dragging then pushes it to the left or right with its furniture, and it goes on with what it does. **Right-click** it (or click it with
+dragging then pushes it to the left or right with its furniture, and it goes on with what it does. Pull clearly upwards, and you lift it out. **Right-click** it (or click it with
 the middle button) and a wheel opens around it, with a field to write in below. Just type: Enter sends, Shift+Enter starts a new line.
 
 * **Feed**, **Play** and **Keep busy** open a second ring with foods, games and things to do. Food is in your hand first: if your companion likes it or is hungry, it comes and takes it;
@@ -62,7 +62,7 @@ really mean it.
 away, "Look in from the corner" brings it on.
 
 **Come closer** in the wheel, or said, brings it right in front of you to talk: only its head and shoulders are in the picture then. There you can
-still pet and feed it, play games that need no legs, and drag it to the left or right. "Step back" sends it to its place again.
+still pet and feed it, play games that need no legs, and drag it to the left or right, or clearly upwards to pick it up. "Step back" sends it to its place again.
 
 **Ask it to do things**: "Raise your right arm", "Turn around", "Jump onto the next window" or "Come here". It
 mostly does, but it has a will of its own; ask again and it gives in.
