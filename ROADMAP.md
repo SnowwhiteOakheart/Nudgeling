@@ -76,9 +76,32 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - An AppImage or Flatpak for Linux; so far there is an archive
 - macOS: the adapter (CoreGraphics, Accessibility) is an empty stub; needs a Mac
 
-**The figure on the phone**
-- The figure on Android and iOS. To begin with the daemon goes on running on the computer, and only the client with the figure runs
-  on the phone. The details are still open.
+**The figure on other devices: phone and Holo-Pod**
+
+Both show the figure away from the desktop, while the daemon with language model, voice and memory stays on the computer. So they share
+one core and one connection. There is one figure: it leaves one device through its door and arrives on the next. What a device can do is
+told by abilities (shows the figure, plays sound, hears, sees, controls, has light), not by its kind. That way the phone can be the
+remote control while the figure is in the pod, which has neither touch nor menu.
+
+- *Phone* (Android and iOS): the core stays Rust, the surface is native (Kotlin with Jetpack Compose, Swift with SwiftUI), with a narrow
+  bridge between them (UniFFI). Without the computer it has a small life of its own: the figure, caring for it and fixed lines.
+- *Holo-Pod* ([docs/diy-pod](docs/diy-pod/README.md)): the stage for Linux on a Raspberry Pi 5, full screen, upright, mirrored, on black.
+
+1. Feasibility: a bundled figure on a real Android phone, with touch; frame rate, memory and heat measured. The same app gets a view on
+   black that can be mirrored, for the optical test of the pod before anything is bought. A first build for iOS and for the Pi.
+2. Core: the stage without its desktop window, a room of fixed size in place of monitors and windows, the small life without a daemon.
+3. Connection, at home only: paired devices, encrypted, on a listener of its own with fewer rights than the stage (no console); moving
+   over, text chat, sending figures and photos instead of paths, bringing bond and needs together. Tried first with a second program
+   on the same computer.
+4. Voice: the computer makes it with its emotions, the device plays it and reports the start for the lip-sync; microphone with echo
+   cancellation (the phone brings its own, the pod needs one or listens only while the figure is silent).
+5. The clients: Android app; pod with its light ring following the mood, protection against burn-in, wings that fit the narrow picture,
+   and the camera only on request; then the iOS app, which needs a Mac.
+6. Stores: test versions, privacy, age rating, submission. Apple wants an app that works without another one (4.2.3), Android 17 a
+   permission for the local network.
+
+Open for the pod: frame rate and memory on the Pi, and how dark hair and clothes look, since black is invisible in the reflection.
+Not planned at first: use away from home and push messages, which need a server or a VPN; a language model on phone or pod.
 
 ## Known limits
 
