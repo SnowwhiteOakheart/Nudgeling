@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use jiff::ZonedDateTime;
 use nudgeling_brain::companion::alarms::{Alarm, AlarmWish, ClockTime};
+use nudgeling_brain::companion::closing::is_nothing;
 use nudgeling_brain::companion::friends::cards::wants_card;
 use nudgeling_brain::companion::friends::words::Say;
 use nudgeling_brain::companion::hearing;
@@ -70,7 +71,7 @@ const ASKED_WITHIN: Duration = Duration::from_secs(90);
 const OFFERS: &[&str] = &[
     "time", "date", "weather", "song", "needs", "can_do", "joke", "story", "sing", "encourage", "pomodoro_on",
     "pomodoro_off", "coin", "dice", "guess", "number", "rps", "ball", "games_are", "play_hide_and_seek",
-    "play_tic_tac_toe", "play_four_in_a_row", "tasks_are", "appointments_are", "day_ahead", "day_back", "stay_here", "stay_free",
+    "play_tic_tac_toe", "play_four_in_a_row", "tasks_are", "appointments_are", "day_ahead", "day_back", "day_done", "stay_here", "stay_free",
     "next_screen", "work_along", "about_user", "wave", "dance", "jump", "clap", "turn_around", "stretch",
     "heart", "cheer", "sit_down", "get_down", "come_here", "jump_to_next_window", "read_a_book", "drink_tea",
     "go_fishing", "sleep", "move_together", "rest_eyes",
@@ -489,7 +490,7 @@ impl Reflexes {
 
     /// What today brings or how it was, if that is what `meaning` stands for.
     async fn day(&self, meaning: Option<&str>, text: &str) -> Option<String> {
-        let meaning = meaning.filter(|m| matches!(*m, "day_ahead" | "day_back"))?;
+        let meaning = meaning.filter(|m| matches!(*m, "day_ahead" | "day_back" | "day_done"))?;
         let line = self.answer_to(meaning, text, &ZonedDateTime::now())?;
         let is_today = meaning == "day_ahead" && !is_about_tomorrow(text);
         if !is_today || !self.weather.has_place() || !self.everyday.discretion().may_tell_private()
@@ -913,6 +914,7 @@ impl Reflexes {
             .or_else(|| self.task(text))
             .or_else(|| self.switches_mode(text))
             .or_else(|| self.pomodoro_goal(text))
+            .or_else(|| self.hears_plan(text))
             .or_else(|| self.hears_evening(text))
             .or_else(|| self.listens(text))
             .or_else(|| self.guesses_charades(text, true))
@@ -1085,6 +1087,39 @@ impl Reflexes {
         Some(Handled {
             for_model: ForModel::Note(note.to_owned()),
             line: self.pomodoro_for(&goal),
+        })
+    }
+
+    /// What comes first tomorrow, if it asked for that.
+    fn hears_plan(&self, text: &str) -> Option<Handled> {
+        let now = Now::at(&ZonedDateTime::now());
+        let is_question = text.trim_end().ends_with(['?', '？']);
+        if is_question || !life::lock(&self.companion).waits_for_plan(now) || hear(text).is_some() {
+            return None;
+        }
+        let prompts = self.language().of_prompts();
+        let (line, note) = match self.meaning(text) {
+            meaning if meaning == Some("disagree") || is_nothing(text) => (
+                life::lock(&self.companion).no_plan(),
+                prompts.pick(
+                    "(Für morgen ist nichts geplant. Das ist in Ordnung, wünsch einen schönen Feierabend.)",
+                    "(Nothing is planned for tomorrow. That is fine, wish the user a nice evening.)",
+                ),
+            ),
+            Some(_) => return None,
+            None => (
+                life::lock(&self.companion).hears_plan(now, text),
+                prompts.pick(
+                    "(Das will der Nutzer morgen als Erstes tun; es ist gemerkt, und du erinnerst \
+                     morgen früh daran. Bestätige es kurz und wünsch einen schönen Feierabend.)",
+                    "(This is what the user wants to do first tomorrow; it is noted, and you will \
+                     remind them in the morning. Confirm it briefly and wish them a nice evening.)",
+                ),
+            ),
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note.to_owned()),
+            line,
         })
     }
 
@@ -1458,7 +1493,7 @@ impl Reflexes {
         if !self.everyday.discretion().may_tell_private()
             && matches!(
                 meaning,
-                "tasks_are" | "know_name" | "about_user" | "day_ahead" | "day_back"
+                "tasks_are" | "know_name" | "about_user" | "day_ahead" | "day_back" | "day_done"
             )
         {
             return Some(self.words(Topic::NotInPublic));
@@ -1504,6 +1539,7 @@ impl Reflexes {
                 let over = self.everyday.day_back(now);
                 return Some(life::lock(&self.companion).says_day_back(&over, moment));
             }
+            "day_done" => return Some(life::lock(&self.companion).closes_day(moment)),
             "tasks_are" => return Some(life::lock(&self.companion).says_tasks()),
             "know_name" => return Some(life::lock(&self.companion).says_name()),
             "about_user" => return Some(life::lock(&self.companion).says_profile()),

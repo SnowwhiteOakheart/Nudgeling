@@ -3543,6 +3543,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::ChangeEveryday {
                 morning_summary,
                 evening_chat,
+                closes_at,
                 drink_minutes,
                 eyes_minutes,
                 moves_minutes,
@@ -3554,6 +3555,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 let change = |s: &mut Settings| {
                     s.morning_summary = morning_summary.unwrap_or(s.morning_summary);
                     s.evening_chat = evening_chat.unwrap_or(s.evening_chat);
+                    s.closes_at = closes_at.unwrap_or(s.closes_at);
                     s.drink_minutes = drink_minutes.unwrap_or(s.drink_minutes);
                     s.eyes_minutes = eyes_minutes.unwrap_or(s.eyes_minutes);
                     s.moves_minutes = moves_minutes.unwrap_or(s.moves_minutes);

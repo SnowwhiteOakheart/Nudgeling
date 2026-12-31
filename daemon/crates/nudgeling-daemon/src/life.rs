@@ -3041,9 +3041,15 @@ impl Life {
             // Whoever types is thinking.
             if reaction.is_none() && !typing {
                 let evening = settings.evening_chat && has_stage;
-                reaction = evening
-                    .then(|| companion.take_evening(now, settings.quiet_hours.from))
-                    .flatten()
+                let closes_at = if has_stage { settings.closes_at } else { 0 };
+                reaction = companion
+                    .take_closing(now, closes_at)
+                    .or_else(|| {
+                        evening
+                            .then(|| companion.take_evening(now, settings.quiet_hours.from))
+                            .flatten()
+                    })
+                    .inspect(|_| companion.wants_something(now))
                     .or_else(|| companion.take_break_hint(now, every));
                 if reaction.is_none() {
                     rests = companion.take_rests(now, every);

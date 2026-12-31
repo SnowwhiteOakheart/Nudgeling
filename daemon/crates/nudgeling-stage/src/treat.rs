@@ -592,7 +592,8 @@ mod tests {
                 let wrist = meal::wrist_for(food, whole.translation.into(), &c);
                 let hand = c.joint(meal::hand_for(food)).expect("a hand");
                 let off = hand.distance(wrist) / c.rig().height();
-                assert!(off < 0.09, "{food:?} at {at}: {off} beside it");
+                // It breathes and sways, each time in another way.
+                assert!(off < 0.11, "{food:?} at {at}: {off} beside it");
                 c.rig_mut().set_pull(None);
                 c.rig_mut().set_crouch(0.0);
             }

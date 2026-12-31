@@ -1710,6 +1710,7 @@ fn silent_and_discreet_are_seen_on_every_page_and_end_there() {
             stays_on_monitor: None,
             morning_summary: None,
             evening_chat: None,
+            closes_at: None,
             drink_minutes: None,
             eyes_minutes: None,
             moves_minutes: None,
@@ -1732,6 +1733,7 @@ fn a_switch_of_the_day_sends_only_itself() {
             still_in_public: None,
             morning_summary: None,
             evening_chat: None,
+            closes_at: None,
             drink_minutes: None,
             eyes_minutes: None,
             moves_minutes: None,
@@ -1779,6 +1781,32 @@ fn chooses_how_often_it_takes_a_break_with_the_user() {
     else {
         panic!("{told:?}");
     };
+}
+
+#[test]
+fn chooses_when_the_working_day_ends() {
+    let closes = |now: u16, press: fn(&mut Harness<'static, State>)| {
+        let mut input = input();
+        input.everyday.closes_at = now;
+        let mut h = open(input, Page::Daily);
+        press(&mut h);
+        let told = events(&mut h);
+        let [
+            UiEvent::Everyday(StageToDaemon::ChangeEveryday {
+                closes_at: Some(next),
+                evening_chat: None,
+                ..
+            }),
+        ] = told.as_slice()
+        else {
+            panic!("{told:?}");
+        };
+        *next
+    };
+    assert_eq!(closes(0, |h| switch(h, "Feierabend")), 1020);
+    assert_eq!(closes(1020, |h| switch(h, "Feierabend")), 0);
+    assert_eq!(closes(1020, |h| click(h, "Feierabend später")), 1050);
+    assert_eq!(closes(1020, |h| click(h, "Feierabend früher")), 990);
 }
 
 #[test]

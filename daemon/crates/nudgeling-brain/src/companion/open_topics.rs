@@ -414,8 +414,10 @@ impl Companion {
             self.asks_from_ms.take_if(|from| *from <= now.ms);
             return None;
         }
-        let waits_for_answer =
-            self.asked(now).is_some() || self.waits_for_evening(now) || self.waits_for_goal(now);
+        let waits_for_answer = self.asked(now).is_some()
+            || self.waits_for_evening(now)
+            || self.waits_for_plan(now)
+            || self.waits_for_goal(now);
         if !self.user_present(now) || self.is_asleep() || self.is_sulking(now) || waits_for_answer {
             return None;
         }

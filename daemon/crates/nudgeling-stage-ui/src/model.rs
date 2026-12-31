@@ -453,6 +453,8 @@ pub struct Everyday {
     pub morning_summary: bool,
     /// It asks in the evening how the day was.
     pub evening_chat: bool,
+    /// Minute of the day at which it asks what comes first tomorrow; 0 = never.
+    pub closes_at: u16,
     /// It reminds the user to drink after so many minutes, 0 = never.
     pub drink_minutes: u16,
     /// The same for a rest of the eyes together.

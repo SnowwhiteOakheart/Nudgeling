@@ -325,6 +325,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             meeting: model.everyday.meeting.clone(),
             morning_summary: model.everyday.morning_summary,
             evening_chat: model.everyday.evening_chat,
+            closes_at: model.everyday.closes_at,
             drink_minutes: model.everyday.drink_minutes,
             eyes_minutes: model.everyday.eyes_minutes,
             moves_minutes: model.everyday.moves_minutes,

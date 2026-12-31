@@ -92,6 +92,7 @@ climbs with a ladder, which had better have something to lean on.
 * **A to-do list:** "Add buy milk to my list", "Buy milk is done".
 * **Cooks with you:** "Let's make pancakes". It goes through the recipe step by step and sets the timers, also without a language model.
 * **Knows your day:** "What's on today?" and "How was our day?".
+* **Ends the working day with you,** if you want it: it goes through your open tasks, asks what comes first tomorrow, and reminds you of it in the morning.
 * **Breaks that are good for you,** if you want them: it raises a glass of water to you and drinks along, looks into the distance with you to rest your eyes, or shows you a minute of exercises. Never two reminders in a row, and less often if you pass them over.
 * **Weather** for today and tomorrow, after you name your town. It also acts it out: it shivers in frost and cheers about snow.
 * **Starting programs and games** from your start menu: "Open the calculator".

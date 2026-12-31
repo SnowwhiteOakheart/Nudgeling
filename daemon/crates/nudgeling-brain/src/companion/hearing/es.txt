@@ -48,6 +48,7 @@ tasks_are|qué hay en mi lista|enséñame mis tareas|qué me falta por hacer
 appointments_are|qué citas tengo|qué hay en mi agenda|enséñame mis citas
 day_ahead|qué hay planeado para hoy|cómo se presenta mi día|dame un resumen de lo que toca hoy|cuál es el plan de hoy
 day_back|cómo fue nuestro día|qué hemos hecho hoy|haz un repaso del día|qué he logrado hoy
+day_done|he terminado por hoy|eso es todo por hoy|dejo de trabajar por hoy|cerremos el día
 meeting_over|la reunión ha terminado|se acabó la reunión|ya puedes volver a hablar
 stay_here|quédate en este monitor|quédate en esta pantalla|no cambies más de monitor|muévete solo en esta pantalla
 stay_free|ya puedes cambiar de monitor|puedes ir a los otros monitores|ya no tienes que quedarte en este monitor|ya puedes moverte por todas partes

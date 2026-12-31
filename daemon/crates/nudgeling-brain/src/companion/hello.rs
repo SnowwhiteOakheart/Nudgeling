@@ -147,7 +147,8 @@ impl Companion {
             None
         };
         let day = day.map(|day| Some(self.looks_ahead(&day)));
-        for more in [weather, past, day].into_iter().flatten().flatten() {
+        let plan = wants.day.then(|| self.says_plan(now.day));
+        for more in [weather, past, day, plan].into_iter().flatten().flatten() {
             line = joined(&line, &more);
         }
         Some(Reaction {

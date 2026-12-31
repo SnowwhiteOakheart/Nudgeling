@@ -522,6 +522,7 @@ impl Menu {
         self.toggle_day(ui, view, events, morning, day.morning_summary, |c| {
             &mut c.morning_summary
         });
+        self.closing(ui, view, events, day.closes_at);
         let evening = (T::EveningChat, T::EveningChatHelp);
         self.toggle_day(ui, view, events, evening, day.evening_chat, |c| {
             &mut c.evening_chat
@@ -580,6 +581,40 @@ impl Menu {
                 });
             });
         });
+    }
+
+    /// When the user's working day ends (minute of the day, 0 = never).
+    fn closing(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>, now: u16) {
+        const USUAL: u16 = 17 * 60;
+        const STEP: u16 = 30;
+        const LAST: u16 = 24 * 60 - STEP;
+        let mut next = now;
+        if self.switch(ui, view, (T::Closing, T::ClosingHelp), now > 0, true) {
+            next = if now > 0 { 0 } else { USUAL };
+        }
+        let title = view.t(T::ClosingTime);
+        if now > 0 && self.search.wants(ui, view, &[title]) {
+            widgets::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(title);
+                    if step_button(ui, view.t(T::ClosingEarlier), "−") {
+                        next = now.saturating_sub(STEP).max(STEP);
+                    }
+                    ui.allocate_ui_with_layout(
+                        vec2(52.0, 28.0),
+                        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                        |ui| ui.label(text::time(now)),
+                    );
+                    if step_button(ui, view.t(T::ClosingLater), "+") {
+                        next = (now + STEP).min(LAST);
+                    }
+                });
+            });
+        }
+        if next != now {
+            events.push(day::change(|c| c.closes_at = Some(next)));
+        }
     }
 
     fn quiet_hours(&mut self, ui: &mut egui::Ui, view: &View<'_>) {

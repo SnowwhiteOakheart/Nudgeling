@@ -263,7 +263,7 @@ impl Companion {
         if let Some(about) = about {
             return self.state.profile.forget(about);
         }
-        let mut forgot = false;
+        let mut forgot = self.state.closing.plan.take().is_some();
         for about in About::ALL {
             forgot |= self.state.profile.forget(about);
         }

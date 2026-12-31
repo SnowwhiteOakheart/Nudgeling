@@ -17,6 +17,8 @@ use crate::voice_config::VoiceConfig;
 
 const KEY: &str = "settings";
 
+/// The working day ends at half past eleven at the latest.
+const LAST_CLOSING: u16 = 23 * 60 + 30;
 /// Reminders to drink, to rest the eyes and to move come this many minutes
 /// apart, if at all.
 const REST_MINUTES: std::ops::RangeInclusive<u16> = 15..=240;
@@ -142,6 +144,8 @@ pub struct Settings {
     pub morning_summary: bool,
     /// It asks in the evening how the day was. Off unless the user wants it.
     pub evening_chat: bool,
+    /// Minute of the day at which it ends the user's working day; 0 = never.
+    pub closes_at: u16,
     /// It reminds the user to drink after so many minutes at the computer. 0, off,
     /// unless the user wants it.
     pub drink_minutes: u16,
@@ -262,6 +266,7 @@ impl Default for Settings {
             behind_for_meeting: false,
             morning_summary: false,
             evening_chat: false,
+            closes_at: 0,
             drink_minutes: 0,
             eyes_minutes: 0,
             moves_minutes: 0,
@@ -443,6 +448,7 @@ impl Settings {
         };
         Self {
             volume: self.volume.min(100),
+            closes_at: self.closes_at.min(LAST_CLOSING),
             drink_minutes: minutes(self.drink_minutes),
             eyes_minutes: minutes(self.eyes_minutes),
             moves_minutes: minutes(self.moves_minutes),
@@ -647,6 +653,7 @@ mod tests {
             behind_for_meeting: true,
             morning_summary: true,
             evening_chat: true,
+            closes_at: 17 * 60,
             drink_minutes: 45,
             eyes_minutes: 20,
             moves_minutes: 60,

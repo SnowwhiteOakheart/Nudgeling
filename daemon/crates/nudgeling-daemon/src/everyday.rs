@@ -312,6 +312,7 @@ impl Everyday {
             }),
             morning_summary: settings.morning_summary,
             evening_chat: settings.evening_chat,
+            closes_at: settings.closes_at,
             drink_minutes: settings.drink_minutes,
             eyes_minutes: settings.eyes_minutes,
             moves_minutes: settings.moves_minutes,

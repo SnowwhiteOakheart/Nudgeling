@@ -30,6 +30,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Neu unter Einstellungen → Tagesablauf: Deine Figur erinnert dich ans Trinken, alle 30, 45, 60 oder 90 Minuten am Computer. Sie prostet dir mit einem Glas Wasser zu und trinkt selbst mit Strohhalm mit. Am Anfang ist das aus.
 - Gemeinsame Pausen, unter Einstellungen → Tagesablauf: Alle 20 bis 60 Minuten schaut ihr beide zwanzig Sekunden in die Ferne, und deine Figur sagt dir, wann es vorbei ist. Alle 45 bis 120 Minuten zeigt sie dir eine Minute lang Übungen für Schultern, Nacken, Rücken und Finger. Beides ist am Anfang aus; „Lass uns eine Augenpause machen“ und „Lass uns uns dehnen“ gehen jederzeit, und „Stopp“ beendet eine Pause.
 - Deine Figur erinnert dich nicht mehr an zwei Dinge kurz hintereinander. Was zusammenpasst, kommt in einer Pause, etwa Dehnen und Trinken, und was du zweimal übergehst, kommt nur noch halb so oft.
+- Feierabend, unter Einstellungen → Tagesablauf: Zu deiner Uhrzeit geht deine Figur die offenen Aufgaben durch und fragt, was morgen zuerst dran ist. Am nächsten Morgen erinnert sie dich daran. Am Anfang aus; „Ich mache Feierabend“ startet es jederzeit.
 
 ### Changed
 

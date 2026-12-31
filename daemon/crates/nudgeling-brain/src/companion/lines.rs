@@ -305,6 +305,16 @@ topics! {
     WantsFood,
     /// Drinks something itself and reminds the user to do so.
     DrinkReminder,
+    /// The user's working day is over.
+    ClosingTime,
+    /// Asks what comes first tomorrow.
+    ClosingAsk,
+    /// It will remind of `{goal}`.
+    ClosingPlan,
+    /// Nothing is planned for tomorrow.
+    ClosingNone,
+    /// The user wanted to do `{goal}` first today.
+    DayPlan,
     /// Invites the user to move for a minute.
     MoveTogether,
     /// Exercise: stretching up.

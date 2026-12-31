@@ -104,6 +104,7 @@ pub struct Everyday {
     pub meeting: Option<String>,
     pub morning_summary: bool,
     pub evening_chat: bool,
+    pub closes_at: u16,
     pub drink_minutes: u16,
     pub eyes_minutes: u16,
     pub moves_minutes: u16,

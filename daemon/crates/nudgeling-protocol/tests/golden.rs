@@ -794,6 +794,7 @@ fn everyday_life() {
             meeting: Some("15:00".into()),
             morning_summary: true,
             evening_chat: false,
+            closes_at: 1020,
             drink_minutes: 60,
             eyes_minutes: 20,
             moves_minutes: 0,
@@ -804,7 +805,7 @@ fn everyday_life() {
         json!({
             "type": "everyday",
             "appointments": [{"id": 2, "text": "morgen um 14:00–15:00, „Zahnarzt“"}],
-            "meeting": "15:00", "morning_summary": true, "evening_chat": false,
+            "meeting": "15:00", "morning_summary": true, "evening_chat": false, "closes_at": 1020,
             "drink_minutes": 60, "eyes_minutes": 20, "moves_minutes": 0, "stays_on_monitor": true, "in_public": false, "still_in_public": true
         }),
     );
@@ -812,6 +813,7 @@ fn everyday_life() {
         &StageToDaemon::ChangeEveryday {
             morning_summary: None,
             evening_chat: Some(true),
+            closes_at: Some(1050),
             drink_minutes: Some(0),
             eyes_minutes: None,
             moves_minutes: Some(90),
@@ -819,7 +821,7 @@ fn everyday_life() {
             in_public: Some(true),
             still_in_public: None,
         },
-        json!({"type": "change_everyday", "evening_chat": true, "drink_minutes": 0, "moves_minutes": 90, "in_public": true}),
+        json!({"type": "change_everyday", "evening_chat": true, "closes_at": 1050, "drink_minutes": 0, "moves_minutes": 90, "in_public": true}),
     );
     assert_stage(
         &StageToDaemon::AddReminder {

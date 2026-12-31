@@ -221,7 +221,10 @@ impl Companion {
                 }
             })
             .collect();
-        let line = self.looks_ahead(day);
+        let mut line = self.looks_ahead(day);
+        if let Some(plan) = self.says_plan(Now::at(now).day) {
+            line = joined(&line, &plan);
+        }
         if rings.is_empty() {
             return line;
         }
@@ -265,6 +268,7 @@ impl Companion {
             || self.state.evening.asked == Some(now.day)
             || !self.user_present(now)
             || self.is_asleep()
+            || self.has_closed(now)
         {
             return None;
         }

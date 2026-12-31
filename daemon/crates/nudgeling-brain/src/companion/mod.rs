@@ -14,6 +14,7 @@ pub mod appointments;
 pub mod bond;
 mod calendar;
 pub mod character;
+pub mod closing;
 mod diary;
 pub mod feeling;
 pub mod friends;
@@ -225,6 +226,8 @@ pub struct CompanionState {
     pub journal: Journal,
     /// The chat in the evening.
     pub evening: Evening,
+    /// The end of the user's working day.
+    pub closing: closing::Closing,
     /// Alarms whose words it kept to itself while others watched.
     pub withheld: Vec<String>,
     /// How the games against the user went.
@@ -334,6 +337,8 @@ pub struct Companion {
     playing: play::Playing,
     /// When it asked how the day was.
     evening_ms: Option<i64>,
+    /// When it asked what comes first tomorrow.
+    closing_ms: Option<i64>,
     /// How the other figures felt.
     reasons: std::collections::BTreeMap<String, lives::Reasons>,
 }
@@ -384,6 +389,7 @@ impl Companion {
             asks_from_ms: None,
             playing: play::Playing::default(),
             evening_ms: None,
+            closing_ms: None,
             reasons: std::collections::BTreeMap::new(),
         }
     }
@@ -1611,6 +1617,13 @@ impl Companion {
                 "The user's tasks"
             };
             note.push_str(&format!(" {label}: {}.", tasks.join("; ")));
+        }
+        if let Some(plan) = self.plan_for(at.day) {
+            let label = language.pick(
+                "Das wollte der Nutzer heute als Erstes tun",
+                "This is what the user wanted to do first today",
+            );
+            note.push_str(&format!(" {label}: {plan}."));
         }
         if let Some(topics) = self.topics_note(at, language) {
             note.push(' ');

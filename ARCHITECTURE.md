@@ -196,7 +196,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `character` | sentences about what it is like, for the menu, whether it `has_changed` since it moved in, its six `traits` in percent and the `story` the user wrote; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
-| `everyday` | appointments, until when a meeting lasts, and the switches `morning_summary`, `evening_chat`, `stays_on_monitor`, `in_public`, `still_in_public`, and `drink_minutes`, `eyes_minutes`, `moves_minutes` (0 = no reminder), for the menu; after connecting and on change |
+| `everyday` | appointments, until when a meeting lasts, and the switches `morning_summary`, `evening_chat`, `stays_on_monitor`, `in_public`, `still_in_public`, `closes_at` (minute of the day at which the working day ends, 0 = never) and `drink_minutes`, `eyes_minutes`, `moves_minutes` (0 = no reminder), for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
 | `take_food` | it takes the snack of `food_offered` and eats it |
 | `wants_food` | it likes the snack of `food_held` or is hungry: it goes there and takes it out of the user's hand |
@@ -869,6 +869,9 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   Asked for it, `says_day_ahead` tells the same with the weather and today's alarms, and `says_day_back` how the day was: past
   appointments, tasks and pomodoros done, what they did, or its diary page once that is written. A model gets the line as a note.
 * **Evening chat** (`routine.rs`, only with `evening_chat`): asks once in the evening how the day was; the answer is a fact for the diary page.
+* **End of the working day** (`closing.rs`, only with `closes_at`, or when asked): goes through the open tasks and asks what comes first tomorrow. The
+  answer (`Plan`, tied to the task if it is one) is told with the first greeting of a later day, unless the task is done by then, and stands in the
+  context note that day. The evening chat waits 15 min after it.
 * **Breaks** (`rests.rs` decides, `recess.rs` in the daemon guides): one beat for the drink, the rest of the eyes, the exercises and the
   suggestion of a break. Each counts its minutes at the computer; 5 min without input start eyes and exercises over, 20 min the drink.
   There are 10 min between two, and what would be due within those comes along; exercises rest the eyes as well. Passed over twice in a

@@ -252,6 +252,7 @@ fn mode(ui: &mut egui::Ui, title: &str, help: &str, end: &str) -> bool {
 pub(super) struct Changes {
     pub(super) morning_summary: Option<bool>,
     pub(super) evening_chat: Option<bool>,
+    pub(super) closes_at: Option<u16>,
     pub(super) drink_minutes: Option<u16>,
     pub(super) eyes_minutes: Option<u16>,
     pub(super) moves_minutes: Option<u16>,
@@ -265,6 +266,7 @@ impl Changes {
         UiEvent::Everyday(StageToDaemon::ChangeEveryday {
             morning_summary: self.morning_summary,
             evening_chat: self.evening_chat,
+            closes_at: self.closes_at,
             drink_minutes: self.drink_minutes,
             eyes_minutes: self.eyes_minutes,
             moves_minutes: self.moves_minutes,

@@ -772,6 +772,10 @@ pub enum DaemonToStage {
         morning_summary: bool,
         /// It asks in the evening how the day was.
         evening_chat: bool,
+        /// Minute of the day at which it goes through what is open and asks what
+        /// comes first tomorrow; 0 = never.
+        #[serde(default)]
+        closes_at: u16,
         /// It reminds the user to drink after so many minutes, 0 = never.
         #[serde(default)]
         drink_minutes: u16,
@@ -2275,6 +2279,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::Everyday`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         evening_chat: Option<bool>,
+        /// See [`DaemonToStage::Everyday`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        closes_at: Option<u16>,
         /// See [`DaemonToStage::Everyday`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         drink_minutes: Option<u16>,

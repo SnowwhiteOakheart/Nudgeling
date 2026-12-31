@@ -31,6 +31,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - New under Settings → Daily life: your companion reminds you to drink, every 30, 45, 60 or 90 minutes at the computer. It raises a glass of water to you and drinks along with a straw. It is off at first.
 - Breaks together, under Settings → Daily life: every 20 to 60 minutes you both look into the distance for twenty seconds, and your companion tells you when it is over. Every 45 to 120 minutes it shows you a minute of exercises for shoulders, neck, back and fingers. Both are off at first; “Let's take an eye break” and “Let's stretch together” work at any time, and “stop” ends a break.
 - Your companion no longer reminds you of two things in a row. What fits together comes in one break, such as stretching and drinking, and what you pass over twice comes half as often.
+- End of the working day, under Settings → Daily life: at the time you choose, your companion goes through your open tasks and asks what comes first tomorrow. The next morning it reminds you of it. Off at first; “I'm done for today” starts it at any time.
 
 ### Changed
 
