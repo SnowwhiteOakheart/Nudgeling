@@ -19,6 +19,9 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - The setup assistant now also offers uncensored community variants of Gemma 4 12B and Qwen3.5 4B, marked clearly for use at your own risk.
 - Snowwhite has four outfits now: her dress, a bikini, sportswear with sneakers, and casual clothes. Choose one in the wardrobe, or just say “Put on your bikini” or “Change your clothes”. She changes behind a little cloud, like in the morning.
 - You can move the shoes your companion took off with the mouse, or hide them in the wardrobe or by saying “Put your shoes away”. It remembers both, also after a restart.
+- Your companion knows more of its body: it rubs its arm, folds its hands, scratches its neck and puts its hands on its thighs, by itself or when you ask. Its hands lie on what it is wearing at the moment.
+- After a fall on its bottom your companion rubs it with a sour face, and after stumbling it scratches its neck, embarrassed.
+- If your companion has several outfits, you can now change them in the wheel around it under “Clothes”.
 
 ### Changed
 
@@ -29,6 +32,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - When graphics memory is short, your companion now estimates much better what its models need. It moves a part to the processor in time instead of overfilling the card and getting very slow.
 - Models from OpenAI that think before they answer now work, and other online models of this kind no longer run out of room before they say anything.
+- A new version of a figure's file now goes on with the life of the old one. Until now, your companion began again at day 1 when you dragged a newer file of the same figure onto it. If that happened to you, its days and your friendship come back by themselves.
 - Snowwhite's brooch now moves with the bodice it is pinned to, instead of standing still while the cloth around it moves.
 - No skin shows through the bodice of Snowwhite's dress at the belly any more.
 

@@ -65,15 +65,7 @@ impl Menu {
                 widgets::text(ui, view.t(T::WardrobeLooks), TEXT, TEXT_PX);
                 let width = ui.available_width();
                 for look in looks {
-                    // Those of the figure that comes along have names of ours.
-                    let title = match look.title.as_str() {
-                        "" => view.t(T::WardrobeOriginal),
-                        "Dress" => view.t(T::LookDress),
-                        "Bikini" => view.t(T::LookBikini),
-                        "Sport" => view.t(T::LookSport),
-                        "Casual" => view.t(T::LookCasual),
-                        title => title,
-                    };
+                    let title = text::look(&look.title, view.language);
                     let button = widgets::Button::new(title, Kind::Choice)
                         .selected(look.is_on)
                         .sized(ui, vec2(width, 28.0));

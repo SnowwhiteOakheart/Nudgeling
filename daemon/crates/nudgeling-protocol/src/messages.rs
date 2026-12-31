@@ -1749,6 +1749,17 @@ pub enum Gesture {
     TouchShoulders,
     /// Bends down and lays its hands on its knees.
     TouchKnees,
+    /// Lays its right hand on its left arm and strokes it.
+    TouchArm,
+    /// Lays one hand on the other.
+    TouchHands,
+    /// Scratches its neck, a little embarrassed.
+    TouchNeck,
+    /// Lays its hands on its thighs.
+    TouchThighs,
+    /// Rubs its bottom with both hands. After a fall on it the stage does this by
+    /// itself; it is nothing to ask it for.
+    RubBottom,
     /// Puts its hands on its hips.
     HandsOnHips,
     /// Shows the user a thumb.
@@ -1809,6 +1820,8 @@ impl Gesture {
                 | Self::CoverEyes
                 | Self::TouchHead
                 | Self::TouchShoulders
+                | Self::TouchArm
+                | Self::TouchNeck
                 | Self::ThumbsUp
                 | Self::Victory
         )

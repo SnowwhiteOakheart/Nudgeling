@@ -235,7 +235,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `leave` | only for a visitor: goes out through its door, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg (raising a leg and arms one right after the other, or arms while it stands on one leg, the stage does both at once), push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, hands_on_hips, thumbs_up, victory |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg (raising a leg and arms one right after the other, or arms while it stands on one leg, the stage does both at once), push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, touch_arm, touch_hands, touch_neck, touch_thighs, rub_bottom (the stage does it by itself after a fall on it), hands_on_hips, thumbs_up, victory |
 | `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
 | `friend_board` | the board between two figures after every move, or `null`: goes to both stages, and the one whose figure moves draws it |
 | `friend_ball` | a throw between two figures, or `null`: goes to both stages, each with its own role; the one of the host draws the ball |
@@ -843,7 +843,8 @@ quoted one.
 Pure state (time and randomness are passed in), stored as JSON in the `facts` table
 (`companion_state`). Works without a language model or voice.
 
-* **One life per figure** (`lives.rs`): bond, days, needs, meals, wishes, rivalry and mood belong to the figure file. `moves_in`
+* **One life per figure** (`lives.rs`): bond, days, needs, meals, wishes, rivalry and mood belong to the figure file. A newer version of a figure (the same
+  telling name in the file, or `mia_2.vrm` next to `mia.vrm`, as `drops.rs` stores it) goes on with the life of the older one (`Companion::lives_as`). `moves_in`
   puts away what the last figure had and brings back the other's, or starts a new one. Alarms, tasks, profile, diary, album,
   catches and unlocked gifts are shared.
 * **Alarms** count in seconds. The prompt lists what runs with the exact time left, so the model need not guess.
@@ -1033,7 +1034,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Remarks**: while it stands on its hands and after landing it says something
   (`Stunt` in `life.rs`), unless somebody talks. The anchor stays, so two cartwheels lead there and back.
 * **Hands that find their place** (`touch.rs`, `ik.rs` in `nudgeling-figure`): nose, ears, crown and so on are measured on the
-  surface of each figure at rest and follow its bones, so a fingertip ends on the skin. In a handstand the hips move so that the palms reach the floor.
+  surface of each figure at rest and follow its bones, so a fingertip ends on the skin. They are measured again for
+  each outfit, so that no hand floats where a skirt was. After a fall on its bottom (`is_sore` in `controller/carry.rs`) it rubs it. In a handstand the hips move so that the palms reach the floor.
 * **Loose sleeves** (`sleeves.rs`): most files fix wide sleeves to the forearm. On loading they get a ring of eight spring chains;
   tight sleeves and those with bones of their own stay as they are. **Shoes** are found by their surfaces (`wardrobe.rs`); barefoot the figure stands lower.
   Taken off, they stand on the floor (`nudgeling-stage/src/shoes.rs`): the user can move them with the mouse, and the garment `shoes:out`,

@@ -128,6 +128,11 @@ gestures! {
     TouchBelly "touch_belly" 3.4,
     TouchShoulders "touch_shoulders" 3.4,
     TouchKnees "touch_knees" 3.8,
+    TouchArm "touch_arm" 3.8,
+    TouchHands "touch_hands" 3.8,
+    TouchNeck "touch_neck" 3.8,
+    TouchThighs "touch_thighs" 3.8,
+    RubBottom "rub_bottom" 4.2,
     HandsOnHips "hands_on_hips" 4.0,
     ThumbsUp "thumbs_up" 3.0,
     Victory "victory" 3.0,
@@ -246,6 +251,7 @@ impl Gesture {
                 | Self::CartwheelLeft
                 | Self::CartwheelRight
                 | Self::TouchKnees
+                | Self::RubBottom
                 | Self::CatchBreath
                 | Self::Shoes
         ) || self.is_on_one_leg()
@@ -381,6 +387,11 @@ impl Gesture {
                 | Self::TouchBelly
                 | Self::TouchShoulders
                 | Self::TouchKnees
+                | Self::TouchArm
+                | Self::TouchHands
+                | Self::TouchNeck
+                | Self::TouchThighs
+                | Self::RubBottom
                 | Self::CatchBreath
         )
     }
@@ -514,6 +525,8 @@ impl Gesture {
             | Self::TouchNose
             | Self::FingerToLips
             | Self::TouchHead
+            | Self::TouchArm
+            | Self::TouchNeck
             | Self::ThumbsUp
             | Self::Victory
             | Self::Fan => !is_left,
@@ -801,6 +814,8 @@ impl Gesture {
             Self::WiggleFingers => Some((Vec3::new(out * 0.15, 1.0, 0.1), Vec3::Z)),
             Self::ThumbsUp => Some((Vec3::new(-out * 0.35, 0.1, 1.0), Vec3::new(-out, 0.0, 0.0))),
             Self::Victory => Some((Vec3::new(out * 0.2, 1.0, 0.1), Vec3::Z)),
+            // Before the belly, with the back of the hand to the front.
+            Self::TouchHands => Some((Vec3::new(-out, -0.15, 0.1), Vec3::NEG_Z)),
             Self::Eat | Self::EatApple | Self::EatCake | Self::Drink => {
                 self.holds(is_left, t).map(Held::aim)
             }
@@ -876,6 +891,7 @@ impl Gesture {
                 from_hips(at.x, at.y, at.z)
             }
             Self::Shrug => from_hips(out * 0.22, 0.17, 0.09),
+            Self::TouchHands => from_hips(out * 0.045, 0.09, 0.14),
             // Arms wide, or drawn back; from there to the friend.
             Self::Hug => from_hips(out * 0.2, 0.22, 0.14),
             Self::FistBump => from_hips(out * 0.1, 0.16, 0.08),
@@ -965,6 +981,9 @@ impl Gesture {
             Self::FingerToLips => Vec3::X * 0.08,
             Self::CoverEyes => Vec3::X * 0.18,
             Self::Victory => Vec3::Z * -0.14,
+            // A little embarrassed.
+            Self::TouchNeck => Vec3::new(0.14, 0.0, 0.1),
+            Self::RubBottom => Vec3::X * 0.06,
             Self::Shoes => Vec3::X * 0.2,
             _ => self.head_move(t),
         }
@@ -991,6 +1010,8 @@ impl Gesture {
             }
             Self::Backflip | Self::Frontflip => 0.2 * self.squat(t),
             Self::Shoes => 0.45 * self.squat(t),
+            Self::RubBottom => 0.14 * w,
+            Self::TouchThighs => 0.1 * w,
             Self::TouchKnees | Self::CatchBreath => 0.4 * self.bows_to_its_knees(t),
             Self::Kick => -0.1 * w,
             // It doubles up with laughter.

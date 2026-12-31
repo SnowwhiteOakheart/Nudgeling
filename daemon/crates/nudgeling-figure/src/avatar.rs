@@ -180,7 +180,7 @@ impl Avatar {
         };
         let mut ik = Ik::new(&skeleton, height);
         ik.look_at = model.look;
-        ik.touch = Touch::measure(&model, &skeleton, height);
+        ik.touch = Touch::measure(&model, &skeleton, height, &[]);
         let hoop = Hoop::new(&model, &skeleton);
         ik.lounge.has_skirt = hoop.is_some();
         let faces = Faces::new(&model);
@@ -273,6 +273,9 @@ impl Avatar {
         }
         if self.pose.hidden != changes.hidden {
             self.shape = BodyShape::new(&self.model, &self.skeleton, &changes.hidden);
+            // A hand lies on the skirt or, without one, on what is below it.
+            let hidden = &changes.hidden;
+            self.ik.touch = Touch::measure(&self.model, &self.skeleton, self.height, hidden);
             self.pose.hidden = changes.hidden;
         }
     }

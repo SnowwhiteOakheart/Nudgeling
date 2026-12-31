@@ -65,6 +65,8 @@ struct State {
     visitor: Option<Visitor>,
     /// File of the figure on screen and what it is called there.
     file: String,
+    /// The file it had first, in small letters: this may be a newer version.
+    first_file: String,
     own_name: Option<String>,
     /// Another one if the file was changed.
     stamp: u64,
@@ -86,7 +88,15 @@ impl State {
     }
 
     fn given(&self) -> Option<&str> {
-        self.given.get(&self.file).map(String::as_str)
+        let first = || {
+            let mut all = self.given.iter();
+            all.find(|(file, _)| file.to_lowercase() == self.first_file)
+                .map(|(_, name)| name)
+        };
+        self.given
+            .get(&self.file)
+            .or_else(first)
+            .map(String::as_str)
     }
 
     fn name(&self) -> &str {
@@ -210,10 +220,12 @@ impl Identity {
         });
     }
 
-    /// The stage shows this figure now.
-    pub fn shown(&self, file: &str, name: Option<&str>, stamp: u64) {
+    /// The stage shows this figure now; `first_file` is what its file was called
+    /// first, in small letters.
+    pub fn shown(&self, file: &str, first_file: &str, name: Option<&str>, stamp: u64) {
         let mut state = self.state();
         file.clone_into(&mut state.file);
+        first_file.clone_into(&mut state.first_file);
         state.own_name = name.map(tidy).filter(|name| !name.is_empty());
         state.stamp = stamp;
         drop(state);
@@ -247,7 +259,10 @@ impl Identity {
         let mut state = self.state();
         let file = state.file.clone();
         if name.is_empty() {
-            state.given.remove(&file);
+            let first = state.first_file.clone();
+            state
+                .given
+                .retain(|other, _| *other != file && other.to_lowercase() != first);
         } else if state.given.len() < MOST_NAMES || state.given.contains_key(&file) {
             state.given.insert(file, name);
         }
@@ -656,7 +671,7 @@ mod tests {
     fn is_called_as_its_file_or_the_user_says() {
         let (who, memory) = identity();
         assert_eq!(who.name(), "Nudgeling");
-        who.shown("mira.vrm", Some("Mira \"Falk\""), 1);
+        who.shown("mira.vrm", "mira.vrm", Some("Mira \"Falk\""), 1);
         assert_eq!(who.name(), "Mira Falk");
         assert_eq!(*who.calls().borrow(), ["Mira Falk", "Mira", "Nudgeling"]);
         who.give("  Lumi. ");
@@ -666,10 +681,10 @@ mod tests {
             ["Lumi", "Mira Falk", "Mira", "Nudgeling"]
         );
         // The name belongs to this figure, and stays after a start.
-        who.shown("kai.glb", Some("Kai"), 1);
+        who.shown("kai.glb", "kai.glb", Some("Kai"), 1);
         assert_eq!(who.name(), "Kai");
         let who = Identity::load(Some(memory), StageHub::new());
-        who.shown("mira.vrm", Some("Mira Falk"), 1);
+        who.shown("mira.vrm", "mira.vrm", Some("Mira Falk"), 1);
         assert_eq!(who.name(), "Lumi");
         who.give("");
         assert_eq!(who.name(), "Mira Falk");
@@ -678,9 +693,9 @@ mod tests {
     #[test]
     fn knows_who_visits_it() {
         let (who, _) = identity();
-        who.shown("kai.glb", Some("Kai"), 1);
+        who.shown("kai.glb", "kai.glb", Some("Kai"), 1);
         who.give("Lumi");
-        who.shown("mira.vrm", Some("Mira"), 1);
+        who.shown("mira.vrm", "mira.vrm", Some("Mira"), 1);
         assert_eq!(who.visit_note(PromptLanguage::De), None);
         who.visitor_talked("Hallo", "Hallo");
         assert_eq!(who.visit_note(PromptLanguage::De), None, "nobody is there");
@@ -713,7 +728,7 @@ mod tests {
         let mut config = VoiceConfig::default();
         config.persona.name = "Pixel".into();
         who.configure(&config);
-        who.shown("mira.vrm", Some("Mira Falk"), 1);
+        who.shown("mira.vrm", "mira.vrm", Some("Mira Falk"), 1);
         assert_eq!(who.name(), "Pixel", "the user wrote it there");
         config.wake_words = vec!["Computer".into()];
         who.configure(&config);
@@ -726,7 +741,7 @@ mod tests {
     fn the_prompt_knows_name_and_looks() {
         let (who, _) = identity();
         let persona = PersonaConfig::default();
-        who.shown("mira.vrm", Some("Mira Falk"), 1);
+        who.shown("mira.vrm", "mira.vrm", Some("Mira Falk"), 1);
         let prompt = who.prompt(&persona, Language::De);
         assert!(prompt.starts_with("Du bist Mira Falk,"), "{prompt}");
         assert!(!prompt.contains("Spiegel"), "{prompt}");
@@ -740,7 +755,7 @@ mod tests {
         assert!(prompt.contains("heißt deine Figur Mira Falk"), "{prompt}");
         assert!(prompt.contains("rotes Haar"), "{prompt}");
         // Those are not the looks of another figure or of a changed file.
-        who.shown("mira.vrm", Some("Mira Falk"), 2);
+        who.shown("mira.vrm", "mira.vrm", Some("Mira Falk"), 2);
         assert!(!who.prompt(&persona, Language::De).contains("rotes Haar"));
         let own = PersonaConfig {
             system_prompt: "Sei still.".into(),
@@ -763,7 +778,7 @@ mod tests {
     #[test]
     fn commands_may_begin_with_any_name() {
         let (who, _) = identity();
-        who.shown("mira.vrm", Some("Mira Falk"), 1);
+        who.shown("mira.vrm", "mira.vrm", Some("Mira Falk"), 1);
         who.give("Zoë");
         for (said, usual) in [
             ("Zoë, tanz mal!", "Nudgeling, tanz mal!"),

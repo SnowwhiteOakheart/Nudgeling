@@ -2,7 +2,7 @@
 
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::rig::BodyState;
-use nudgeling_figure::{Joint, Ragdoll};
+use nudgeling_figure::{Gesture, Joint, Ragdoll};
 use nudgeling_protocol::Locomotion;
 
 use super::perch::Perch;
@@ -26,6 +26,11 @@ const GET_UP_TIME: f32 = 0.9;
 /// once the body lies nearly still (m/s).
 const TUMBLE_TIME: (f32, f32) = (0.8, 3.5);
 const LIES_STILL: f32 = 0.35;
+/// It landed on its bottom if its hips came this close to the floor (body
+/// heights) this fast (m/s), and its front looks down no more than this.
+const LANDS_AT: f32 = 0.11;
+const HURTS_FROM: f32 = 1.2;
+const FACE_DOWN: f32 = -0.35;
 /// Losing its balance it goes over this fast (m/s).
 pub(super) const TOPPLE_SPEED: f32 = 1.3;
 
@@ -56,6 +61,10 @@ pub(super) struct Carrying {
     /// World position of the root when the ragdoll was last updated.
     doll_root: Vec3,
     pub tumble_time: f32,
+    /// Its hips fall this fast (m/s).
+    sinks: f32,
+    /// It fell on its bottom, which it rubs once it stands again.
+    pub is_sore: bool,
 }
 
 impl Controller {
@@ -213,7 +222,17 @@ impl Controller {
         let wall = |edge: Vec2| self.space.screen_to_world(edge, 0.0).x;
         doll.walls = vec2(wall(area.min), wall(area.max));
         doll.hand = self.space.screen_to_world(at, 0.0);
+        let before = doll.at(Joint::Hips);
         doll.step(delta);
+        if self.carry.state == Carry::Tumbling && delta > 0.0 {
+            let at = doll.at(Joint::Hips);
+            let is_down = at.y - doll.floor_y < LANDS_AT * self.rig.height();
+            let is_on_it = doll.frame().z_axis.y > FACE_DOWN;
+            if is_down && is_on_it && self.carry.sinks > HURTS_FROM {
+                self.carry.is_sore = true;
+            }
+            self.carry.sinks = (before.y - at.y) / delta;
+        }
         let hips = self.space.world_to_screen(doll.at(Joint::Hips));
         self.anchor = hips + vec2(0.0, self.rig.hips_height() * self.space.pixels_per_meter());
         self.carry.body.feet = self.anchor;
@@ -309,12 +328,15 @@ impl Controller {
                 if self.carry.landing_time >= LANDING_TIME && self.carry.doll.is_none() {
                     self.carry.state = Carry::None;
                     self.rig.set_body_state(BodyState::Idle);
+                    let is_sore = std::mem::take(&mut self.carry.is_sore);
                     if let Some(x) = self.carry.walk_after.take() {
                         self.start_moving(
                             vec2(x, self.anchor.y),
                             Locomotion::Walk,
                             self.walk.speed,
                         );
+                    } else if is_sore {
+                        self.play(Gesture::RubBottom);
                     }
                 }
             }

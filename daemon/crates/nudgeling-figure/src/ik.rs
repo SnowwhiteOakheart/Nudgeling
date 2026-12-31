@@ -24,6 +24,10 @@ use crate::touch::{Contact, Touch};
 const ELBOW_POLE: Vec3 = Vec3::new(0.0, -1.0, -0.6);
 /// For gestures with the elbows out to the sides (left arm).
 const ELBOW_POLE_OUT: Vec3 = Vec3::new(1.0, 0.0, -0.2);
+/// Up beside the head, for a hand on the nape.
+const ELBOW_POLE_UP: Vec3 = Vec3::new(1.0, 0.25, 0.35);
+/// Behind it.
+const ELBOW_POLE_BACK: Vec3 = Vec3::new(0.75, 0.0, -1.0);
 /// For small movements beside the words (left arm): a little away from the body.
 const ELBOW_POLE_TALK: Vec3 = Vec3::new(0.5, -1.0, -0.6);
 /// Knees point forward.
@@ -710,7 +714,11 @@ impl Ik {
             let pole = if gesture.elbows_out() {
                 ELBOW_POLE_OUT * Vec3::new(side(is_left), 1.0, 1.0)
             } else {
-                ELBOW_POLE
+                match gesture {
+                    Gesture::TouchNeck => ELBOW_POLE_UP * Vec3::new(side(is_left), 1.0, 1.0),
+                    Gesture::RubBottom => ELBOW_POLE_BACK * Vec3::new(side(is_left), 1.0, 1.0),
+                    _ => ELBOW_POLE,
+                }
             };
             let mut target = gesture.hand_target(is_left, t, head_at, hips_at, self.height);
             if let (Some(held), Some(lips)) = (
@@ -776,17 +784,19 @@ impl Ik {
         let Some(hand) = skeleton.bone(ARMS[usize::from(is_left)][2]) else {
             return;
         };
-        let contact = contact.turned(skeleton);
+        let contact = contact.turned(&self.touch, skeleton, is_left);
         let fingers = contact.fingers.normalize_or(Vec3::Y);
         let (Some(spot), Some(part), Some(wanted)) = (
-            self.touch.spot(skeleton, contact.spot, is_left),
+            self.touch
+                .spot(skeleton, contact.spot, is_left != contact.crosses),
             self.touch.part(skeleton, contact.part, is_left),
             hand_turn(skeleton, is_left, fingers, contact.palm),
         ) else {
             return;
         };
         let from_wrist = skeleton.turn(hand).inverse() * (part - skeleton.at(hand));
-        let away = contact.away(near) * self.height;
+        let rubs = self.gesture.map_or(0.0, |g| g.rubs(self.gesture_time));
+        let away = (contact.away(near) + contact.rubs * rubs) * self.height;
         let wrist = spot + away - wanted * from_wrist;
         solve_limb(skeleton, ARMS[usize::from(is_left)], wrist, weight, pole);
         aim_hand(skeleton, is_left, fingers, contact.palm, weight);

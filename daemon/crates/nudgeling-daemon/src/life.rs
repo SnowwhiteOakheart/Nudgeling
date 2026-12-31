@@ -1626,19 +1626,26 @@ impl Life {
         self.apply_mood(pull);
     }
 
-    /// Another figure is shown: it has its own friendship, needs and mood.
-    pub fn figure_moves_in(&self, file: &str) {
+    /// Another figure is shown, whose file calls it `name`: it has its own
+    /// friendship, needs and mood. Returns the file it had first, see
+    /// [`Companion::first_file`].
+    pub fn figure_moves_in(&self, file: &str, name: Option<&str>) -> String {
         let (mood, resting) = {
             let engine = self.lock_mood();
             (engine.vector(), engine.baseline())
         };
         let now = Now::at(&ZonedDateTime::now());
-        let its_mood = lock(&self.companion).moves_in(file, now, mood, resting);
+        let (its_mood, first_file) = {
+            let mut companion = lock(&self.companion);
+            let mood = companion.moves_in(file, name, now, mood, resting);
+            (mood, companion.first_file().to_owned())
+        };
         if let Some(mood) = its_mood {
             let snapshot = self.lock_mood().set(mood);
             self.hub.send(DaemonToStage::SetMood(snapshot));
             self.hub.send(self.bond());
         }
+        first_file
     }
 
     /// The user chose something to do together in the menu.

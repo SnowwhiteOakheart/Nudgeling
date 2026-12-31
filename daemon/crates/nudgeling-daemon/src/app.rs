@@ -3354,9 +3354,10 @@ async fn stage_event_loop(ctx: Ctx) {
                 stamp,
                 height_cm,
             } => {
-                ctx.identity.shown(&file, name.as_deref(), stamp);
+                let first_file = ctx.life.figure_moves_in(&file, name.as_deref());
+                ctx.identity
+                    .shown(&file, &first_file, name.as_deref(), stamp);
                 ctx.identity.is_tall(height_cm);
-                ctx.life.figure_moves_in(&file);
                 if let Err(err) = ctx.speak_as(&file).await {
                     tracing::warn!("voice of the figure not stored: {err:#}");
                 }

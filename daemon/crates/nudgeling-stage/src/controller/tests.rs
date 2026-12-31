@@ -106,6 +106,32 @@ fn tumbles_as_a_ragdoll() {
 }
 
 #[test]
+fn rubs_its_bottom_after_a_fall_on_it() {
+    let mut c = controller();
+    c.ragdoll_falls = true;
+    let start = c.anchor;
+    // Held by its collar it comes down upright and sits down hard.
+    thrown(&mut c, start - vec2(0.0, 500.0));
+    run(&mut c, 1.5);
+    c.let_go();
+    let mut rubbed = false;
+    for _ in 0..600 {
+        c.update(DT);
+        rubbed |= c.gesture() == Some(Gesture::RubBottom);
+        assert!(!rubbed || !c.is_carried(), "only once it stands");
+    }
+    assert!(rubbed && c.is_free() && !c.is_gesturing());
+    // Not if it goes somewhere else.
+    c.topple(1.0);
+    c.carry.is_sore = true;
+    c.carry.walk_after = Some(start.x);
+    for _ in 0..600 {
+        c.update(DT);
+        assert_ne!(c.gesture(), Some(Gesture::RubBottom));
+    }
+}
+
+#[test]
 fn sits_on_windows() {
     let (mut c, seen) = controller_and_rig();
     let sunk = vec2(0.0, c.rig().seat_height() * 190.0);
@@ -1094,6 +1120,7 @@ fn stumbles_and_finds_its_feet() {
         let seen = seen.borrow();
         assert_eq!((seen.tilt, seen.state), (0.0, BodyState::Idle));
         assert_eq!(seen.hands.2, 0.0);
+        assert_eq!(c.gesture(), Some(Gesture::TouchNeck), "embarrassed");
     }
     // Sent away in the middle of it.
     let mut c = controller();

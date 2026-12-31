@@ -369,6 +369,17 @@ impl Gesture {
         there_and_back(0.45, 0.85, self.duration(), t)
     }
 
+    /// How far a hand is on its way along the skin while it rubs, -1 to 1.
+    pub(crate) fn rubs(self, t: f32) -> f32 {
+        let strokes = match self {
+            Self::TouchArm | Self::TouchNeck | Self::TouchHands => 1.1,
+            Self::TouchThighs => 0.8,
+            Self::RubBottom => 1.5,
+            _ => return 0.0,
+        };
+        self.near(t) * ((t - 0.85) * strokes * TAU).sin()
+    }
+
     /// How far the hands are on the floor.
     fn hands_down(self, t: f32) -> f32 {
         smoothstep(0.6, 1.3, self.tumble(t).angle())
@@ -575,6 +586,7 @@ impl Gesture {
             Self::TouchNose => (within(0.15, 1.5) || within(2.5, 3.0)).then_some(false),
             Self::TouchBelly => within(0.2, 2.4).then_some(false),
             Self::TouchShoulders => within(0.2, 1.1).then_some(true),
+            Self::TouchArm | Self::TouchHands => within(0.2, 0.8).then_some(false),
             Self::HandsOnHips | Self::ThumbsUp | Self::Victory => {
                 within(0.15, 0.85).then_some(false)
             }

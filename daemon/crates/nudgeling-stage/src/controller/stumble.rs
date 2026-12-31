@@ -2,6 +2,7 @@
 //! has its balance back.
 
 use glam::vec2;
+use nudgeling_figure::Gesture;
 use nudgeling_figure::rig::BodyState;
 use nudgeling_protocol::Loss;
 
@@ -78,6 +79,8 @@ impl Controller {
         if share >= 1.0 {
             self.set_tilt(0.0);
             self.set_hands_px(self.anchor, self.anchor, 0.0);
+            // How embarrassing.
+            self.play(Gesture::TouchNeck);
             return;
         }
         let sways = TIPS * (-2.6 * share).exp() * (share * 8.0).sin();

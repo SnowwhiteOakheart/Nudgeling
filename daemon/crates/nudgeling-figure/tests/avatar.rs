@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::collections::BTreeMap;
+
 use common::avatars;
 use glam::Vec3;
 use nudgeling_figure::dancing;
@@ -864,6 +866,100 @@ fn puts_its_hands_on_the_floor_and_its_finger_on_its_nose() {
             "{name}: its finger is {closest} from the nose"
         );
         avatar.set_gesture("", 0.0);
+    }
+}
+
+#[test]
+fn finds_its_arm_its_hand_its_neck_its_thighs_and_its_bottom() {
+    // From which bone to which one it is, how far from there the hand may be
+    // with the cloth between them (body heights), and on which side.
+    let touches = [
+        (
+            "touch_arm",
+            B::RightHand,
+            [B::LeftUpperArm, B::LeftLowerArm],
+            0.05,
+            0.0,
+        ),
+        ("touch_hands", B::RightHand, [B::LeftHand; 2], 0.05, 0.0),
+        ("touch_neck", B::RightHand, [B::Neck, B::Head], 0.05, -1.0),
+        (
+            "touch_thighs",
+            B::RightHand,
+            [B::RightUpperLeg, B::RightLowerLeg],
+            0.11,
+            1.0,
+        ),
+        (
+            "touch_thighs",
+            B::LeftHand,
+            [B::LeftUpperLeg, B::LeftLowerLeg],
+            0.11,
+            1.0,
+        ),
+        (
+            "rub_bottom",
+            B::RightHand,
+            [B::RightUpperLeg; 2],
+            0.13,
+            -1.0,
+        ),
+        ("rub_bottom", B::LeftHand, [B::LeftUpperLeg; 2], 0.13, -1.0),
+    ];
+    for (name, mut avatar) in avatars() {
+        if avatar.model().skins.is_empty() || name == "placeholder" {
+            continue;
+        }
+        let h = avatar.height();
+        for (how, hand, [from, to], most, ahead) in touches {
+            hold(&mut avatar, how);
+            let at = |bone| avatar.bone_position(bone).expect("a bone");
+            let (from, way) = (at(from), at(to) - at(from));
+            let closest = skin(&avatar, hand)
+                .iter()
+                .map(|c| {
+                    let along = (*c - from).dot(way) / way.length_squared().max(1e-6);
+                    c.distance(from + way * along.clamp(0.0, 1.0)) / h
+                })
+                .fold(f32::MAX, f32::min);
+            println!("{name}: {how} {hand:?} {closest}");
+            assert!(closest < most, "{name}: {how}, {hand:?} {closest} away");
+            assert!((at(hand).z - from.z) * ahead >= 0.0, "{name}: {how}");
+        }
+    }
+}
+
+/// In the middle of a gesture.
+fn hold(avatar: &mut Avatar, how: &str) {
+    avatar.set_gesture("", 0.0);
+    run(avatar, 0.7);
+    for _ in 0..40 {
+        avatar.set_gesture(how, 1.9);
+        avatar.update(FRAME);
+    }
+}
+
+#[test]
+fn its_hands_lie_on_what_it_wears() {
+    let (_, mut avatar) = avatars()
+        .into_iter()
+        .find(|(name, _)| name.starts_with("snowwhite"))
+        .expect("bundled Snowwhite");
+    let h = avatar.height();
+    avatar.dress(&BTreeMap::from([("look:bikini".to_owned(), true)]));
+    for (how, leg) in [
+        ("rub_bottom", B::RightUpperLeg),
+        ("touch_thighs", B::RightUpperLeg),
+    ] {
+        hold(&mut avatar, how);
+        let there = skin(&avatar, leg);
+        let closest = skin(&avatar, B::RightHand)
+            .iter()
+            .step_by(3)
+            .flat_map(|c| there.iter().map(move |to| c.distance(*to)))
+            .fold(f32::MAX, f32::min);
+        println!("{how} {}", closest / h);
+        assert!(closest < 0.012 * h, "{how}: {closest} above the skin");
     }
 }
 

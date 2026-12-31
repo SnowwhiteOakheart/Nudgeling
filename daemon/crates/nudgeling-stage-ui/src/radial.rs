@@ -6,6 +6,8 @@
 //! the slices and the panel take clicks. As long as nothing is written, arrows or Tab choose and
 //! Enter does it; Escape goes back and closes. When it goes away by itself is up to the stage.
 
+use std::borrow::Cow;
+
 use egui::{
     Align2, Area, Color32, Context, FontId, Id, Key, Mesh, Modifiers, Order, Painter, Pos2, Rect,
     Sense, Shape, Stroke, StrokeKind, Vec2, pos2, vec2,
@@ -14,7 +16,7 @@ use nudgeling_protocol::{Activity, Card, CardGame, Food, Rank, Suit, Together, U
 
 use crate::draw;
 use crate::menu::{LOW, Page, View};
-use crate::model::{UiEvent, UiInput};
+use crate::model::{GarmentEntry, UiEvent, UiInput};
 use crate::style::{ACCENT, ACCENT_HOVER, BACK, DIM, EDGE, GOOD, HEART, TEXT, WAITING};
 use crate::talk::{self, Talk};
 use crate::text::{self, T};
@@ -72,6 +74,8 @@ pub(crate) enum Level {
     Busy,
     Day,
     Away,
+    /// Its looks.
+    Clothes,
 }
 
 impl Level {
@@ -95,6 +99,8 @@ enum Act {
     Quit,
     Feed(Food),
     HideAndSeek,
+    /// The look in this place, see [`looks`].
+    Wear(usize),
     Back,
     Close,
 }
@@ -117,6 +123,15 @@ pub(crate) struct Ring {
     talk: Talk,
     /// Height of the panel with a single line in its field.
     panel: Option<f32>,
+}
+
+/// More looks than this do not fit around the wheel: then the wardrobe opens.
+const MOST_LOOKS: usize = 8;
+
+/// The looks it can change between; empty if there is only one.
+fn looks(input: &UiInput) -> Vec<&GarmentEntry> {
+    let looks: Vec<_> = input.wardrobe.iter().filter(|g| g.is_look).collect();
+    if looks.len() > 1 { looks } else { Vec::new() }
 }
 
 /// What can be chosen on this level.
@@ -144,6 +159,16 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
                     Act::Quit
                 },
             ];
+            let looks = looks(input).len();
+            if looks > 0 {
+                let act = if looks > MOST_LOOKS {
+                    Act::Page(Page::Wardrobe)
+                } else {
+                    Act::Open(Level::Clothes)
+                };
+                // Before the album, the settings and the way out.
+                all.insert(all.len() - 3, act);
+            }
             if input.is_close {
                 all.retain(|act| *act != Act::Open(Level::Busy));
             }
@@ -207,6 +232,7 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
         .map(Act::Page)
         .to_vec(),
         Level::Away => vec![Act::Behind(!input.is_behind), Act::Hide, Act::Quit],
+        Level::Clothes => (0..looks(input).len()).map(Act::Wear).collect(),
     };
     all.push(Act::Back);
     all
@@ -399,12 +425,16 @@ impl Ring {
                 };
                 let lifts: Vec<f32> = (0..all.len()).map(lift).collect();
                 for (i, &act) in all.iter().enumerate() {
-                    let name = name(act, language);
+                    let name = &*name(act, input, language);
                     let toward = Vec2::angled(angle(i, all.len()));
                     let lit = lifts[i];
                     slice(p, middle + toward * LIFT * lit, scale, (i, all.len()), lit);
                     let at = middle + toward * (scale * f32::midpoint(INNER, OUTER) + LIFT * lit);
                     label(p, at, act, name, lit);
+                    if matches!(act, Act::Wear(i) if looks(input).get(i).is_some_and(|l| l.is_on)) {
+                        // What it wears.
+                        p.circle_filled(at + vec2(15.0, -24.0), 5.0, GOOD);
+                    }
                     if act == Act::Open(Level::Food) && is_hungry(input) {
                         p.circle_filled(at + vec2(15.0, -24.0), 5.0, WAITING);
                     }
@@ -426,7 +456,7 @@ impl Ring {
             return;
         }
         if let Some(act) = picked.and_then(|i| all.get(i).copied()) {
-            self.act(act, events);
+            self.act(act, input, events);
             ctx.request_repaint();
         }
     }
@@ -516,7 +546,7 @@ impl Ring {
         }
     }
 
-    fn act(&mut self, act: Act, events: &mut Vec<UiEvent>) {
+    fn act(&mut self, act: Act, input: &UiInput, events: &mut Vec<UiEvent>) {
         let level = match act {
             Act::Open(level) => Some(level),
             Act::Back => Some(self.level.parent()),
@@ -537,6 +567,14 @@ impl Ring {
             Act::Quit => UiEvent::QuitRequested,
             Act::Feed(food) => UiEvent::FoodServed(food),
             Act::HideAndSeek => UiEvent::HideAndSeek,
+            Act::Wear(i) => match looks(input).get(i) {
+                Some(look) if !look.is_on => UiEvent::GarmentSwitched {
+                    id: look.id.clone(),
+                    on: true,
+                },
+                // It wears that already.
+                _ => return self.close(events),
+            },
         };
         self.close(events);
         events.push(event);
@@ -549,8 +587,12 @@ fn is_hungry(input: &UiInput) -> bool {
 }
 
 /// What a button is called; short, it has to fit into a slice.
-fn name(act: Act, language: UiLanguage) -> &'static str {
-    match act {
+fn name(act: Act, input: &UiInput, language: UiLanguage) -> Cow<'_, str> {
+    let text = match act {
+        Act::Wear(i) => {
+            let title = looks(input).get(i).map_or("", |look| &look.title);
+            return short(text::look(title, language));
+        }
         Act::Open(Level::Main) | Act::Back => T::Back,
         Act::Open(Level::Food) => T::RingFeed,
         Act::Open(Level::Games) => T::RingPlay,
@@ -559,6 +601,7 @@ fn name(act: Act, language: UiLanguage) -> &'static str {
         Act::Open(Level::Busy) => T::RingBusy,
         Act::Open(Level::Day) => T::RingDay,
         Act::Open(Level::Away) => T::RingAway,
+        Act::Open(Level::Clothes) | Act::Page(Page::Wardrobe) => T::RingDress,
         Act::Page(page) => match page {
             Page::Album => T::Album,
             Page::Notepad => T::Notepad,
@@ -593,8 +636,18 @@ fn name(act: Act, language: UiLanguage) -> &'static str {
         Act::Feed(food) => text::food(food),
         Act::HideAndSeek => T::HideAndSeek,
         Act::Close => T::Close,
+    };
+    Cow::Borrowed(text.get(language))
+}
+
+/// A name from a file, cut so that it fits into a slice.
+fn short(name: &str) -> Cow<'_, str> {
+    const MOST: usize = 14;
+    if name.chars().count() <= MOST {
+        return Cow::Borrowed(name);
     }
-    .get(language)
+    let start: String = name.chars().take(MOST - 1).collect();
+    Cow::Owned(format!("{}…", start.trim_end()))
 }
 
 /// A color between two, `t` from 0 to 1.
@@ -843,6 +896,27 @@ fn picture(p: &Painter, c: Pos2, act: Act) {
             ] {
                 p.circle_filled(at(x, y), 3.4, color);
             }
+        }
+        // A dress on its hanger, or the thing itself.
+        Act::Open(Level::Clothes) | Act::Page(Page::Wardrobe) | Act::Wear(_) => {
+            line(
+                &[(-2.5, -10.0), (0.0, -12.0), (2.5, -10.0), (0.0, -7.5)],
+                Stroke::new(1.6, DIM),
+            );
+            line(
+                &[
+                    (0.0, -7.5),
+                    (-6.0, -4.0),
+                    (-3.5, 1.0),
+                    (-9.0, 10.5),
+                    (9.0, 10.5),
+                    (3.5, 1.0),
+                    (6.0, -4.0),
+                    (0.0, -7.5),
+                ],
+                pen,
+            );
+            line(&[(-3.5, 1.0), (3.5, 1.0)], Stroke::new(2.0, HEART));
         }
         Act::Page(_) => draw::gear(p, c, 11.0, TEXT),
         // Two windows, the figure's dot behind or before them.
@@ -1185,15 +1259,15 @@ mod tests {
         ring.open();
         let mut events = Vec::new();
         for level in [Level::Games, Level::MoreGames] {
-            ring.act(Act::Open(level), &mut events);
+            ring.act(Act::Open(level), &input(true), &mut events);
         }
-        ring.act(Act::Back, &mut events);
+        ring.act(Act::Back, &input(true), &mut events);
         assert_eq!(ring.level, Level::Games);
-        ring.act(Act::Back, &mut events);
+        ring.act(Act::Back, &input(true), &mut events);
         assert_eq!(ring.level, Level::Main);
         assert_eq!(events, vec![UiEvent::RingUsed; 4], "it stays awake");
         events.clear();
-        ring.act(Act::Together(Together::Ball), &mut events);
+        ring.act(Act::Together(Together::Ball), &input(true), &mut events);
         assert!(!ring.is_open());
         assert_eq!(
             events,

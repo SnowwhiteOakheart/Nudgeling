@@ -114,6 +114,8 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         G::HandstandFails | G::HandstandFrontFails => Some(FLAT),
         G::TouchNose | G::FingerToLips | G::TouchCheeks | G::TouchEars => Some(POINTING),
         G::TouchHead | G::TouchBelly | G::TouchKnees | G::CatchBreath => Some(CUPPED),
+        G::TouchArm | G::TouchHands | G::TouchNeck => Some(CUPPED),
+        G::TouchThighs | G::RubBottom => Some(CUPPED),
         G::TouchShoulders | G::Shoes => Some(SOFT),
         G::ThumbsUp => Some(THUMB),
         G::Victory => Some(SCISSORS),

@@ -1883,6 +1883,42 @@ fn the_wardrobe_offers_what_the_file_has() {
 }
 
 #[test]
+fn changes_its_clothes_in_the_ring_if_there_are_several() {
+    let look = |id: &str, title: &str, is_on| GarmentEntry {
+        id: id.into(),
+        title: title.into(),
+        is_on,
+        is_needed: false,
+        is_look: true,
+    };
+    let mut input = input();
+    input.wardrobe = vec![look("look:dress", "Dress", true)];
+    assert!(
+        ring(input.clone(), &[])
+            .query_by_label("Umziehen")
+            .is_none()
+    );
+    input.wardrobe.push(look("look:bikini", "Bikini", false));
+    let switched = UiEvent::GarmentSwitched {
+        id: "look:bikini".into(),
+        on: true,
+    };
+    let mut h = ring(input.clone(), &["Umziehen", "Bikini"]);
+    let seen = events(&mut h);
+    assert_eq!(seen, [UiEvent::RingUsed, UiEvent::RingClosed, switched]);
+    // What it wears it keeps.
+    let mut h = ring(input.clone(), &["Umziehen", "Kleid"]);
+    assert_eq!(events(&mut h), [UiEvent::RingUsed, UiEvent::RingClosed]);
+    // Too many for the wheel.
+    for i in 0..8 {
+        input.wardrobe.push(look(&format!("look:{i}"), "x", false));
+    }
+    let mut h = ring(input, &["Umziehen"]);
+    let page = UiEvent::MenuWanted(Page::Wardrobe);
+    assert_eq!(events(&mut h), [UiEvent::RingClosed, page]);
+}
+
+#[test]
 fn the_user_gives_the_figure_a_name() {
     let mut input = input();
     input.own_name = "Mia Morgenrot".into();

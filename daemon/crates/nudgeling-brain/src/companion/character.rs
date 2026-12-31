@@ -224,7 +224,7 @@ fn checksum(text: &str) -> u64 {
 }
 
 /// A figure by its file, wherever that lies.
-fn key(file: &str) -> String {
+pub(super) fn key(file: &str) -> String {
     let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
     name.to_lowercase()
 }

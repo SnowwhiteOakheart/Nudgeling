@@ -230,6 +230,8 @@ pub struct CompanionState {
     pub rivalry: threads::Rivalry,
     /// The other figures, as they were when they left.
     pub lives: lives::Lives,
+    /// Files of figures, and as whom each of them lives.
+    pub persons: lives::Persons,
 }
 
 /// It falls asleep or wakes up.

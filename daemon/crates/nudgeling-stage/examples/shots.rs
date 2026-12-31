@@ -486,7 +486,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 s.play(2.0);
             }
-            // The ring: "ring", "ring_food", "ring_games", "ring_more", "ring_busy", "ring_day", "ring_away";
+            // The ring: "ring", "ring_food", "ring_games", "ring_more", "ring_busy", "ring_day", "ring_clothes",
+            // "ring_away";
             // "_en" for English, "_edge" at the edge of the screen.
             ring if ring.starts_with("ring") => {
                 let language = if ring.contains("_en") { "en" } else { "de" };
@@ -520,9 +521,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Some("food") => &[1],
                     Some("games") => &[2],
                     Some("more") => &[2, 7],
-                    Some("busy") => &[3],
-                    Some("day") => &[4],
-                    Some("away") => &[7],
+                    Some("busy") => &[4],
+                    Some("day") => &[5],
+                    Some("clothes") => &[6],
+                    Some("away") => &[9],
                     _ => &[],
                 };
                 // Nor does the pointer choose.

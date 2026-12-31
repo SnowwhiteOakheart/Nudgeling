@@ -173,6 +173,11 @@ pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::TouchBelly => Gesture::TouchBelly,
         P::TouchShoulders => Gesture::TouchShoulders,
         P::TouchKnees => Gesture::TouchKnees,
+        P::TouchArm => Gesture::TouchArm,
+        P::TouchHands => Gesture::TouchHands,
+        P::TouchNeck => Gesture::TouchNeck,
+        P::TouchThighs => Gesture::TouchThighs,
+        P::RubBottom => Gesture::RubBottom,
         P::HandsOnHips => Gesture::HandsOnHips,
         P::ThumbsUp => Gesture::ThumbsUp,
         P::Victory => Gesture::Victory,
@@ -337,6 +342,10 @@ impl Controller {
         if motion == Gesture::Sulk {
             // Turned away from the user.
             self.rig.set_facing(-0.6);
+        }
+        if motion == Gesture::RubBottom {
+            // So that the user sees where it hurts.
+            self.rig.set_facing(0.55 * self.roomier_side());
         }
         if motion.is_from_the_side() {
             // Seen from the side, with the head where there is more room.
@@ -541,7 +550,7 @@ impl Controller {
         };
         let time = std::mem::take(&mut self.gesture.time);
         let finished = time >= self.gesture.length;
-        if motion.is_from_the_side() && !self.walk.is_moving {
+        if (motion.is_from_the_side() || motion == Gesture::RubBottom) && !self.walk.is_moving {
             self.rig.set_facing(0.0);
         }
         if motion == Gesture::Sulk && !self.walk.is_moving {

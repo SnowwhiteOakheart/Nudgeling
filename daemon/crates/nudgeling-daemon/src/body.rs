@@ -271,7 +271,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 131] = [
+pub const ABILITIES: [Ability; 135] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -331,6 +331,10 @@ pub const ABILITIES: [Ability; 131] = [
     gesture("touch_belly", Gesture::TouchBelly, false, "legst die Hände auf den Bauch", "put your hands on your belly"),
     gesture("touch_shoulders", Gesture::TouchShoulders, false, "fasst dir an die Schultern", "touch your shoulders"),
     gesture("touch_knees", Gesture::TouchKnees, false, "legst die Hände auf die Knie", "put your hands on your knees"),
+    gesture("touch_arm", Gesture::TouchArm, false, "reibst dir mit der Hand über den anderen Arm", "rub your arm with your other hand"),
+    gesture("touch_hands", Gesture::TouchHands, false, "legst eine Hand auf die andere", "put one hand on the other"),
+    gesture("touch_neck", Gesture::TouchNeck, false, "kratzt dich verlegen am Nacken", "scratch the back of your neck, a little embarrassed"),
+    gesture("touch_thighs", Gesture::TouchThighs, false, "legst die Hände auf die Oberschenkel", "put your hands on your thighs"),
     gesture("hands_on_hips", Gesture::HandsOnHips, false, "stemmst die Hände in die Hüften", "put your hands on your hips"),
     gesture("thumbs_up", Gesture::ThumbsUp, false, "zeigst den Daumen hoch", "give a thumbs up"),
     gesture("victory", Gesture::Victory, false, "machst das Victory-Zeichen", "make the victory sign"),
@@ -1467,6 +1471,21 @@ const TOUCH_DE: &[&str] = &[
     "fass", "fasse", "berühr", "berühre", "tipp", "tippe", "leg", "lege", "greif", "greife",
     "zeig", "zeige",
 ];
+/// Besides touching: what a whole hand does.
+const RUB_DE: &[&str] = &[
+    "fass", "fasse", "berühr", "berühre", "leg", "lege", "greif", "greife", "reib", "reibe",
+    "kratz", "kratze", "streich", "streiche",
+];
+const RUBBING_DE: &[&str] = &[
+    "fassen",
+    "anfassen",
+    "berühren",
+    "legen",
+    "greifen",
+    "reiben",
+    "kratzen",
+    "streichen",
+];
 const TOUCHING_DE: &[&str] = &[
     "fassen",
     "anfassen",
@@ -1566,6 +1585,7 @@ const fn needs_the_floor(gesture: Gesture) -> bool {
             | Gesture::Kick
             | Gesture::Pirouette
             | Gesture::TouchKnees
+            | Gesture::RubBottom
             | Gesture::Frontflip
             | Gesture::Backflip
             | Gesture::Handstand
@@ -1612,6 +1632,11 @@ const GERMAN: &[Phrase] = &[
     phrase("touch_belly", TOUCH_DE, TOUCHING_DE, &[&["bauch"]]),
     phrase("touch_shoulders", TOUCH_DE, TOUCHING_DE, &[&["schulter", "schultern"]]),
     phrase("touch_knees", TOUCH_DE, TOUCHING_DE, &[&["knie"]]),
+    phrase("touch_neck", RUB_DE, RUBBING_DE, &[&["nacken", "genick"]]),
+    phrase("touch_thighs", RUB_DE, RUBBING_DE, &[&["oberschenkel", "schenkel"]]),
+    phrase("touch_hands", RUB_DE, RUBBING_DE, &[&["hand", "hände"], &["andere", "anderen", "handrücken", "aufeinander"]]),
+    phrase("touch_hands", &["reib", "reibe"], &["reiben"], &[&["dir"], &["hände"]]),
+    phrase("touch_arm", RUB_DE, RUBBING_DE, &[&["dir", "deinen", "deine"], &["arm", "arme", "oberarm", "oberarme"]]),
     phrase("touch_head", TOUCH_DE, TOUCHING_DE, &[&["kopf"], &["hand", "hände", "an", "anfassen", "fassen", "berühr", "berühre", "berühren"]]),
     phrase("touch_head", &["hand", "hände"], &[], &[&["kopf"]]),
     phrase("hands_on_hips", &["stemm", "stemme", "stütz", "stütze", "leg", "lege"], &["stemmen", "stützen", "legen"], &[&["hände", "arme"], &["hüfte", "hüften"]]),
@@ -1737,6 +1762,7 @@ const PUT_EN: &[&str] = &["put", "hold"];
 const ARM_EN: &[&str] = &["arm", "hand"];
 const ARMS_EN: &[&str] = &["arms", "hands"];
 const TOUCH_EN: &[&str] = &["touch", "put", "place", "lay"];
+const RUB_EN: &[&str] = &["touch", "put", "place", "lay", "rub", "stroke", "scratch"];
 const FLIP_EN: &[&str] = &[
     "flip",
     "flips",
@@ -1769,6 +1795,11 @@ const ENGLISH: &[Phrase] = &[
     phrase("touch_belly", TOUCH_EN, TOUCH_EN, &[&["your"], &["belly", "tummy", "stomach"]]),
     phrase("touch_shoulders", TOUCH_EN, TOUCH_EN, &[&["your"], &["shoulder", "shoulders"]]),
     phrase("touch_knees", TOUCH_EN, TOUCH_EN, &[&["your"], &["knee", "knees"]]),
+    phrase("touch_neck", RUB_EN, RUB_EN, &[&["your"], &["neck", "nape"]]),
+    phrase("touch_thighs", RUB_EN, RUB_EN, &[&["your"], &["thigh", "thighs"]]),
+    phrase("touch_hands", RUB_EN, RUB_EN, &[&["your"], &["other", "together"], &["hand", "hands"]]),
+    phrase("touch_hands", &["rub"], &["rub"], &[&["your"], &["hands"]]),
+    phrase("touch_arm", RUB_EN, RUB_EN, &[&["your"], &["arm", "arms"]]),
     phrase("touch_head", TOUCH_EN, TOUCH_EN, &[&["your"], &["head"]]),
     phrase("hands_on_hips", &["put", "place", "hands"], &["put", "place"], &[&["hands"], &["hip", "hips"]]),
     phrase("thumbs_up", &["give", "show", "make"], &["give", "show", "make"], &[&["thumb", "thumbs"], &["up"]]),
@@ -2250,6 +2281,13 @@ mod tests {
             ("Leg die Hände auf den Bauch", "touch_belly"),
             ("Fass dir an die Schultern", "touch_shoulders"),
             ("Berühre deine Knie", "touch_knees"),
+            ("Kratz dich mal am Nacken", "touch_neck"),
+            ("Leg die Hände auf die Oberschenkel", "touch_thighs"),
+            ("Leg eine Hand auf die andere", "touch_hands"),
+            ("Kannst du deine andere Hand berühren?", "touch_hands"),
+            ("Reib dir die Hände", "touch_hands"),
+            ("Fass dir an den Arm", "touch_arm"),
+            ("Kannst du dir die Arme reiben?", "touch_arm"),
             ("Stemm die Hände in die Hüften", "hands_on_hips"),
             ("Daumen hoch!", "thumbs_up"),
             ("Zeig mir das Peace-Zeichen", "victory"),
@@ -2402,6 +2440,10 @@ mod tests {
             ("Put a finger to your lips", "finger_to_lips"),
             ("Cover your eyes", "cover_eyes"),
             ("Put your hand on your head", "touch_head"),
+            ("Scratch your neck", "touch_neck"),
+            ("Put your hands on your thighs", "touch_thighs"),
+            ("Touch your other hand", "touch_hands"),
+            ("Rub your arms", "touch_arm"),
             ("Hands on your hips!", "hands_on_hips"),
             ("Give me a thumbs up", "thumbs_up"),
             ("Make a peace sign", "victory"),

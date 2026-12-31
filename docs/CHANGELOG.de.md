@@ -18,6 +18,9 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Der Einrichtungsassistent bietet jetzt zusätzlich unzensierte Community-Varianten von Gemma 4 12B und Qwen3.5 4B an, mit deutlichem Hinweis zur Nutzung auf eigene Gefahr.
 - Snowwhite hat jetzt vier Outfits: ihr Kleid, einen Bikini, Sportsachen mit Turnschuhen und Freizeitsachen. Wähl eins in der Garderobe oder sag einfach „Zieh den Bikini an“ oder „Zieh dich um“. Sie zieht sich hinter einer kleinen Wolke um, wie am Morgen.
 - Die Schuhe, die deine Figur ausgezogen hat, kannst du mit der Maus verschieben oder ausblenden, in der Garderobe oder mit „Räum die Schuhe weg“. Beides merkt sie sich, auch nach einem Neustart.
+- Deine Figur kennt mehr von ihrem Körper: Sie reibt sich den Arm, legt die Hände ineinander, kratzt sich im Nacken und legt die Hände auf die Oberschenkel, von selbst oder wenn du sie bittest. Ihre Hände liegen dabei auf dem, was sie gerade trägt.
+- Nach einem Sturz auf den Hintern reibt ihn sich deine Figur mit saurer Miene, und nach dem Stolpern kratzt sie sich verlegen im Nacken.
+- Hat deine Figur mehrere Outfits, kannst du sie jetzt auch im Rad um sie herum unter „Umziehen“ wechseln.
 
 ### Changed
 
@@ -28,6 +31,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Ist der Grafikspeicher knapp, schätzt deine Figur jetzt viel besser, was ihre Modelle brauchen. Sie verlagert rechtzeitig einen Teil auf den Prozessor, statt die Karte zu überfüllen und sehr langsam zu werden.
 - Modelle von OpenAI, die vor der Antwort nachdenken, funktionieren jetzt, und anderen Online-Modellen dieser Art geht nicht mehr der Platz aus, bevor sie etwas sagen.
+- Eine neue Version einer Figurdatei führt jetzt das Leben der alten weiter. Bisher fing deine Figur wieder bei Tag 1 an, wenn du eine neuere Datei derselben Figur auf sie gezogen hast. Ist dir das passiert, kommen ihre Tage und eure Freundschaft von selbst zurück.
 - Snowwhites Brosche bewegt sich jetzt mit dem Mieder, an dem sie steckt, statt stillzustehen, während sich der Stoff um sie herum bewegt.
 - Am Bauch scheint keine Haut mehr durch das Mieder von Snowwhites Kleid.
 

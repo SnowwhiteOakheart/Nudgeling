@@ -143,6 +143,7 @@ texts! {
     RingReminders: "Erinnerungen", "Reminders", "提醒";
     RingBehind: "Nach hinten", "Behind", "到后面";
     RingFront: "Nach vorn", "To front", "到前面";
+    RingDress: "Umziehen", "Clothes", "换装";
     RingHide: "Ausblenden", "Hide", "隐藏";
     Timer: "Timer", "Timer", "计时器";
     Pomodoro: "Pomodoro", "Pomodoro", "番茄钟";
@@ -596,6 +597,20 @@ pub const fn makes_room(choice: MakesRoom) -> (T, T) {
         MakesRoom::Auto => (T::MakesRoomAuto, T::MakesRoomAutoHelp),
         MakesRoom::Never => (T::MakesRoomNever, T::MakesRoomNeverHelp),
     }
+}
+
+/// What a look of the figure is called. Those of the one that comes along have
+/// names of ours; without a name it is what it starts with.
+pub(crate) fn look(title: &str, language: UiLanguage) -> &str {
+    match title {
+        "" => T::WardrobeOriginal,
+        "Dress" => T::LookDress,
+        "Bikini" => T::LookBikini,
+        "Sport" => T::LookSport,
+        "Casual" => T::LookCasual,
+        title => return title,
+    }
+    .get(language)
 }
 
 /// Name of something it does for a while.
