@@ -67,15 +67,12 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 **Platforms and packaging**
 - An overlay layer for Wayland (`wlr-layer-shell`); needs a wlroots or Plasma session
 - The Microsoft Store, as an MSIX package. It is free for individual developers, and the Store signs the package, so Windows does not
-  warn. Nudgeling stays free and open source and gets no certificate of its own. Tried on 30 December 2026 with a copy of 0.12.0,
-  registered for one user: figure and daemon start, connect, end from the menu and write nothing into the program folder.
-  Not tried: the visible window, microphone, webcam, local models and the setup assistant inside such a package. Still to do:
-  - data: a new folder in `%LOCALAPPDATA%` lands inside the package and would go with it when it is removed; memories need a place that stays
-  - starting with Windows as a `StartupTask` instead of the entry in the registry
-  - no search for new versions of Nudgeling in this edition, the Store updates it
-  - whether the Store accepts that the setup loads llama.cpp and CrispASR (policies 10.2.2 to 10.2.4)
-  - a way to report bad answers of the AI and a note about live AI (11.16), and a privacy policy on a page of its own (10.5.1)
-  - a script that builds the package, with the identity from Partner Center
+  warn. Nudgeling stays free and open source and gets no certificate of its own. Package, checks, texts and a guide are there
+  (`package-msix.ps1`, `test-msix.ps1`, [docs/store/SUBMISSION.md](docs/store/SUBMISSION.md)). Still to do:
+  - account, name and submission, which only the user can do
+  - try the visible window, sound, microphone, webcam, location and the setup assistant inside the package
+  - what the Store says to loading llama.cpp and CrispASR; if it refuses, their Vulkan editions go into the package
+  - a native speaker for the Chinese page
 - An AppImage or Flatpak for Linux; so far there is an archive
 - macOS: the adapter (CoreGraphics, Accessibility) is an empty stub; needs a Mac
 

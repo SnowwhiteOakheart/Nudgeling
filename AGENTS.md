@@ -53,6 +53,10 @@ The packaged program (after `package.ps1`), without anything on the desktop:
 .\test-setup.ps1          # after `package.ps1 -Setup`: install, start, remove; own folders and registry entry
 ```
 ```powershell
+.\package-msix.ps1        # the package for the Microsoft Store, into dist/msix; does not touch dist/Nudgeling
+.\test-msix.ps1           # checks it, and runs it invisibly inside a package that is registered for a moment (needs the developer mode)
+```
+```powershell
 cargo run -p nudgeling-setup --example pages -- <folder>   # every page of the assistant as a picture (from daemon/)
 cargo run -p nudgeling-stage-ui --example pages -- <folder>  # the settings pages, whole and in both languages; both sets are the pictures of the website (docs/site/guide, as WebP)
 ```
@@ -155,6 +159,8 @@ package.ps1                 builds dist/Nudgeling, the program for users; with -
 package-linux.sh            the same for Linux, as an archive; files for it in packaging/linux/
 test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
+package-msix.ps1            builds the package for the Microsoft Store; manifest, texts and identity in packaging/windows/
+test-msix.ps1               checks it, invisibly; `-Wack` (the certification kit) opens windows and is only for the user
 editor/                     tool for character and values of the figures, and a look into the database (editor/LIESMICH.md); own workspace, not packaged
 film/                       makes the films and shorts, their subtitles and the clips (film/README.md)
 avatars/                    figures that are part of the program; own ones are not committed
@@ -162,6 +168,9 @@ docs/CHANGELOG.de.md        the changelog in German, for the about page
 docs/FEATURES.md            what the program can do, with clips
 docs/FIGURES.md             how to make a figure in Blender
 docs/PACKS.md               how to make a content folder
+docs/store/                 the submission to the Microsoft Store: texts of its page, answers, reasons, steps, risks
+docs/privacy.html, docs/report.html  privacy policy and how to report an answer, also in docs/de/. The Store and the menu link to them:
+                            when the program stores or sends something else, change them in the same commit
 docs/images/                pictures of the README, made with the example `shots`; menu, settings and size-* come from `film/`
 docs/videos/                the demo video and clips of the running program, made with `film/`
 docs/index.html, docs/de/    the website (GitHub Pages from `docs/`) in English and German; change both. Its parts: docs/site/
