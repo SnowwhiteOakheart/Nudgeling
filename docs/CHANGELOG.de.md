@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-31
+
 ### Added
 
 - Deine Figur kann jetzt viel mehr ohne Sprachmodell, auf Deutsch und Englisch. Sie öffnet Programme, schiebt Fenster und ändert ihre Größe, schreibt auf den Notizblock und liest ihn dir vor, merkt sich, was du ihr sagst, und findet es wieder.

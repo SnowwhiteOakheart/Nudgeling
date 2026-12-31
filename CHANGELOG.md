@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-31
+
 ### Added
 
 - Your companion can do much more without a language model, in German and English. It opens programs, pushes and resizes windows, writes on the notepad and reads it to you, remembers what you tell it and finds it again.
