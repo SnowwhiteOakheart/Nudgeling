@@ -284,6 +284,17 @@ pub struct AboutDeed {
     pub recall: String,
 }
 
+/// A story of the visitor's that goes on from one visit to the next.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tale {
+    /// What it is called.
+    pub title: String,
+    /// What the visitor tells at each visit, and the answer. At the end it
+    /// brings something precious.
+    pub chapters: Vec<(String, String)>,
+}
+
 /// Everything of one language.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -296,6 +307,8 @@ pub struct Words {
     pub presents: Vec<String>,
     /// Names of what can be won.
     games: BTreeMap<Deed, String>,
+    /// Stories that go on, in the order of [`super::ENDINGS`].
+    pub stories: Vec<Tale>,
 }
 
 impl Words {
@@ -437,5 +450,8 @@ mod tests {
         assert_eq!(words.pairs.len(), Fits::Tv as usize + 1);
         assert_eq!(words.tells.len(), Tell::Nothing as usize + 1);
         assert_eq!(words.presents.len(), super::super::PRESENTS);
+        assert_eq!(words.stories.len(), super::super::ENDINGS.len());
+        let chapters = words.stories.iter().map(|tale| tale.chapters.len());
+        assert!(chapters.eq([super::super::CHAPTERS; 3]));
     }
 }

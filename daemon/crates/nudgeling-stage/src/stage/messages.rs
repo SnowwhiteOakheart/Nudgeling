@@ -349,6 +349,7 @@ impl Stage {
             M::StandAtDoor if self.options.guest => self.doorway.stand_at_door(c),
             M::Leave if self.options.guest => self.doorway.leave(c),
             M::StandAtDoor | M::Leave => {}
+            M::Packs { items } => self.ui.gallery = items,
             M::Things { items, worn } => {
                 if worn.as_ref() != self.thing.as_ref().map(|(name, _)| name) {
                     self.thing = items

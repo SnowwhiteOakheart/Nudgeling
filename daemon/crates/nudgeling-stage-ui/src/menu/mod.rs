@@ -7,6 +7,7 @@ mod album;
 mod bond;
 mod book;
 mod day;
+mod gallery;
 mod games;
 pub use games::{BoardScene, Pieces};
 mod inspector;
@@ -86,6 +87,8 @@ pub enum Page {
     MoreFigures,
     /// What figure files and content folders hold.
     Inspector,
+    /// Content folders, each to be switched on and off.
+    Gallery,
     Wardrobe,
     Languages,
     Memories,
@@ -108,7 +111,7 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Figure,
         Self::Behaviour,
         Self::Daily,
@@ -120,6 +123,7 @@ impl Page {
         Self::Figures,
         Self::MoreFigures,
         Self::Inspector,
+        Self::Gallery,
         Self::Wardrobe,
         Self::Languages,
         Self::Memories,
@@ -174,6 +178,7 @@ impl Page {
             | Self::Figures
             | Self::MoreFigures
             | Self::Inspector
+            | Self::Gallery
             | Self::Languages
             | Self::Wardrobe => Self::Figure,
             Self::Behaviour => Self::Behaviour,
@@ -188,7 +193,7 @@ impl Page {
     /// Where "back" leads; `None`: to the ring.
     const fn parent(self) -> Option<Self> {
         Some(match self {
-            Self::Figures | Self::Languages | Self::Wardrobe => Self::Figure,
+            Self::Figures | Self::Languages | Self::Wardrobe | Self::Gallery => Self::Figure,
             Self::MoreFigures | Self::Inspector => Self::Figures,
             Self::Memories | Self::Talks => Self::Privacy,
             Self::Weather => Self::Daily,
@@ -210,6 +215,7 @@ impl Page {
             Self::Figures => T::ChooseFigure.get(language),
             Self::MoreFigures => T::MoreFigures.get(language),
             Self::Inspector => T::LookInside.get(language),
+            Self::Gallery => T::Gallery.get(language),
             Self::Wardrobe => T::Wardrobe.get(language),
             Self::Languages => T::FigureLanguage.get(language),
             Self::Memories => T::Memories.get(language),
@@ -488,6 +494,9 @@ impl Menu {
         if page == Page::MoreFigures && self.page != page {
             events.push(UiEvent::OnlineFiguresRequested);
         }
+        if page == Page::Gallery && self.page != page {
+            events.push(UiEvent::PacksWanted);
+        }
         if page == Page::Inspector && self.page != page {
             events.push(UiEvent::Inspect(None));
         }
@@ -749,6 +758,7 @@ impl Menu {
                 Page::Figures => self.figures(ui, view, events),
                 Page::MoreFigures => self.more_figures(ui, view, events),
                 Page::Inspector => self.inspector(ui, view, events),
+                Page::Gallery => self.gallery(ui, view, events),
                 Page::Wardrobe => Self::wardrobe(ui, view, events),
                 Page::Languages => self.languages(ui, view, events),
                 Page::Memories => self.memories(ui, view, events),

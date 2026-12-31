@@ -28,7 +28,7 @@ use nudgeling_desktop::{
 use nudgeling_protocol::{
     Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, DropUse, FoleySound,
     HorizontalDirection, KeyUse, LookTarget, MemoryItem, QuietHours, ScreenPoint, SheetPart,
-    SheetWish, StageToDaemon, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WindowId,
+    SheetWish, StageToDaemon, Together, UiLanguage, VoiceProblem, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -57,7 +57,7 @@ use crate::more_figures::{self, Offer};
 use crate::narrowed;
 use crate::noises::Noise;
 use crate::notepad::{Notepad, Work, aloud};
-use crate::packs::Packs;
+use crate::packs::Shelf;
 use crate::perch::Percher;
 use crate::photos::Photos;
 use crate::playtime::{self, Playtime, Room};
@@ -164,9 +164,8 @@ struct Ctx {
     notepad: Notepad,
     /// Sees once the models are up.
     eyes: Eyes,
-    /// Dances and things to wear from content folders.
-    pack_dances: Arc<[String]>,
-    things: Arc<[Thing]>,
+    /// The content folders.
+    shelf: Shelf,
     /// `name` of the thing it wears.
     worn: Arc<Mutex<Option<String>>>,
     /// What it knows about its clothes.
@@ -408,6 +407,8 @@ pub const AVATAR_KEY: &str = "avatar";
 
 /// Fact with the name of the thing from a content folder it wears.
 const THING_KEY: &str = "thing";
+/// The names of the content folders the user switched off, one a line.
+const PACKS_OFF_KEY: &str = "packs_off";
 
 /// A plain file name, nothing that leads to another folder.
 fn is_file_name(name: &str) -> bool {
@@ -1540,24 +1541,47 @@ impl Ctx {
     fn send_dances(&self) {
         let mut files = dance_pack::installed(&self.dances, dance_pack::FILES);
         let offers_more = files.is_empty();
-        files.extend(self.pack_dances.iter().cloned());
+        files.extend(self.shelf.dances().iter().cloned());
         self.hub.send(DaemonToStage::Dances { files, offers_more });
     }
 
     fn worn(&self) -> Option<String> {
         let worn = self.worn.lock().unwrap_or_else(PoisonError::into_inner);
         // Its folder may be gone by now.
-        worn.clone()
-            .filter(|name| self.things.iter().any(|t| t.name == *name))
+        worn.clone().filter(|name| self.shelf.has_thing(name))
     }
 
     fn send_things(&self) {
-        if !self.things.is_empty() {
-            self.hub.send(DaemonToStage::Things {
-                items: self.things.to_vec(),
-                worn: self.worn(),
-            });
-        }
+        self.hub.send(DaemonToStage::Things {
+            items: self.shelf.things().to_vec(),
+            worn: self.worn(),
+        });
+    }
+
+    /// The content folders changed: everybody hears of it.
+    fn send_packs(&self) {
+        self.hub.send(self.shelf.for_stage());
+        self.send_things();
+        self.send_dances();
+    }
+
+    /// Reads the content folders again, also those the user put there.
+    async fn reads_packs(&self) -> anyhow::Result<()> {
+        let shelf = self.shelf.clone();
+        tokio::task::spawn_blocking(move || shelf.reads()).await?;
+        self.send_packs();
+        Ok(())
+    }
+
+    async fn switches_pack(&self, name: String, on: bool) -> anyhow::Result<()> {
+        let (shelf, memory) = (self.shelf.clone(), self.memory.clone());
+        tokio::task::spawn_blocking(move || {
+            let off = shelf.switch(&name, on);
+            memory.map_or(Ok(()), |memory| memory.set_fact(PACKS_OFF_KEY, &off))
+        })
+        .await??;
+        self.send_packs();
+        Ok(())
     }
 
     /// Does what the figure was asked to put on or take off.
@@ -1595,7 +1619,7 @@ impl Ctx {
     /// `true`: it wears something new.
     async fn put_on(&self, name: Option<String>) -> anyhow::Result<bool> {
         if let Some(name) = &name {
-            let is_known = self.things.iter().any(|t| t.name == *name);
+            let is_known = self.shelf.has_thing(name);
             anyhow::ensure!(is_known, "there is no {name:?}");
         }
         if name == self.worn() {
@@ -2446,10 +2470,11 @@ impl Ctx {
             Kind::Pack => {
                 let packs = self.packs.clone();
                 tokio::task::spawn_blocking(move || drops::keep_pack(&path, &packs)).await??;
+                self.reads_packs().await?;
                 self.say_briefly(ui.pick(
-                    "Danke! Den Inhalt kenne ich ab dem nächsten Start.",
-                    "Thanks! I will know what is in it from the next start on.",
-                    "谢谢！下次启动后我就认识里面的内容了。",
+                    "Danke! Das kenne ich ab jetzt.",
+                    "Thanks! I know it from now on.",
+                    "谢谢！我现在就认识里面的内容了。",
                 ));
                 return Ok(());
             }
@@ -2541,10 +2566,11 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     let repair = backup::look_after(&config.data_dir, &config.data_dir.join(MEMORY_FILE));
     let memory = open_memory(&config.data_dir);
     let backups = Backups::new(&config.data_dir, memory.clone());
-    let packs = Packs::load(&config.data_dir.join("packs"));
-    if !lines::add(packs.lines) {
-        tracing::debug!("lines of content folders come too late");
-    }
+    let packs_off = memory
+        .as_ref()
+        .and_then(|m| m.get_fact(PACKS_OFF_KEY).ok().flatten())
+        .unwrap_or_default();
+    let shelf = Shelf::open(&config.data_dir.join("packs"), &packs_off);
     let worn = memory
         .as_ref()
         .and_then(|m| m.get_fact(THING_KEY).ok().flatten())
@@ -2628,11 +2654,11 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         .with_everyday(everyday.clone());
     life.set_language(stored.figure_language);
     life.set_character(stored.temperament, stored.strict_needs);
-    let (things, worn): (Arc<[Thing]>, _) = (packs.things.into(), Arc::new(Mutex::new(worn)));
+    let worn = Arc::new(Mutex::new(worn));
     let (closet, wishes) = Closet::new(
         settings.clone(),
         Arc::clone(life.companion()),
-        Arc::clone(&things),
+        shelf.clone(),
         Arc::clone(&worn),
     );
     let identity = Identity::load(memory.clone(), hub.clone());
@@ -2673,8 +2699,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         eyes: Eyes::default(),
         offered_figures: Arc::default(),
         loading_figures: Arc::default(),
-        pack_dances: packs.dances.into(),
-        things,
+        shelf,
         worn,
         closet,
         identity,
@@ -3209,8 +3234,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.hub.send(ctx.life.bond());
                 ctx.notepad.stage_connected();
                 ctx.send_voice();
-                ctx.send_dances();
-                ctx.send_things();
+                ctx.send_packs();
                 ctx.hub.send(ctx.weather.for_stage(None));
                 ctx.send_shortcuts();
                 if let Err(err) = ctx.send_wardrobes().await {
@@ -3418,6 +3442,22 @@ async fn stage_event_loop(ctx: Ctx) {
                     let kept = life.photos().map(|photos| photos.keep(&id, &png));
                     if let Some(Err(err)) = kept {
                         tracing::warn!(%id, "photo not kept: {err:#}");
+                    }
+                });
+            }
+            StageToDaemon::SwitchPack { name, on } => {
+                let ctx = ctx.clone();
+                tokio::spawn(async move {
+                    if let Err(err) = ctx.switches_pack(name, on).await {
+                        tracing::warn!("content folder not switched: {err:#}");
+                    }
+                });
+            }
+            StageToDaemon::ReadPacks => {
+                let ctx = ctx.clone();
+                tokio::spawn(async move {
+                    if let Err(err) = ctx.reads_packs().await {
+                        tracing::warn!("content folders not read: {err:#}");
                     }
                 });
             }

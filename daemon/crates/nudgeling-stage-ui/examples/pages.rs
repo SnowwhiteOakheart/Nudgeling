@@ -11,11 +11,11 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use nudgeling_protocol::{
     Accessory, AudioDevice, Card, CardGame, CardHand, CardPlayer, CardSeat, CardTable, CardWish,
-    FigureVoice, FirstItem, FirstPhoto, HandCard, MakesRoom, OpenSheet, Paint, Rank, SheetItem,
-    Suit, TalkItem, UiLanguage, VoiceState,
+    FigureVoice, FirstItem, FirstPhoto, HandCard, Keepsake, MakesRoom, NookNeed, NookPiece,
+    OpenSheet, PackItem, Paint, Rank, SheetItem, Suit, TalkItem, UiLanguage, VoiceState,
 };
 use nudgeling_stage_ui::{
-    Album, AudioDevices, DropView, FigureEntry, Hours, InspectTarget, Inspected, NotepadView,
+    Album, AudioDevices, DropView, FigureEntry, Hours, InspectTarget, Inspected, Nook, NotepadView,
     PackFile, PackReport, Page, Report, Settings, Shortcuts, Ui, UiInput, Voice, WeatherPlace,
 };
 
@@ -240,6 +240,96 @@ fn input_looking(language: UiLanguage, broken: bool) -> UiInput {
     }
 }
 
+/// With content folders of others.
+fn input_gallery(language: UiLanguage) -> UiInput {
+    let pack = |title: &str, author: &str, (lines, dances, things)| PackItem {
+        name: title.to_lowercase(),
+        title: title.into(),
+        author: author.into(),
+        license: "CC0-1.0".into(),
+        lines,
+        dances,
+        things,
+        is_on: things > 0,
+        is_broken: false,
+    };
+    UiInput {
+        gallery: vec![
+            pack("Carnival", "Ada", (12, 1, 2)),
+            pack("Polka", "Jonas", (0, 3, 0)),
+            PackItem {
+                is_broken: true,
+                ..pack("hats", "", (0, 0, 0))
+            },
+        ],
+        ..input(language)
+    }
+}
+
+/// With something in its own place.
+fn input_nook(language: UiLanguage) -> UiInput {
+    let piece = |what, names: (&str, &str), is_there, needs: &[(&str, u32, u32)]| NookPiece {
+        what,
+        name: if language == UiLanguage::De {
+            names.0
+        } else {
+            names.1
+        }
+        .into(),
+        is_there,
+        needs: needs
+            .iter()
+            .map(|&(name, count, has)| NookNeed {
+                name: name.into(),
+                count,
+                has,
+            })
+            .collect(),
+    };
+    let nook = Nook {
+        pieces: vec![
+            piece(
+                Keepsake::Plant,
+                ("eine Topfpflanze", "a potted plant"),
+                true,
+                &[],
+            ),
+            piece(Keepsake::Cushion, ("ein Kissen", "a cushion"), true, &[]),
+            piece(
+                Keepsake::Chest,
+                ("eine Schatztruhe", "a treasure chest"),
+                true,
+                &[("Münze", 2, 2)],
+            ),
+            piece(
+                Keepsake::Rug,
+                ("ein Knopfteppich", "a rug of buttons"),
+                false,
+                &[("Knopf", 3, 1)],
+            ),
+            piece(
+                Keepsake::Crystal,
+                ("eine Kristalllampe", "a crystal lamp"),
+                false,
+                &[("", 1, 0)],
+            ),
+        ],
+        spots: vec![
+            None,
+            Some(Keepsake::Plant),
+            None,
+            Some(Keepsake::Chest),
+            None,
+        ],
+        has_place: true,
+        is_settled: true,
+    };
+    UiInput {
+        nook,
+        ..input(language)
+    }
+}
+
 /// With this picture in the album.
 fn input_with(language: UiLanguage, photo: Option<&str>) -> UiInput {
     let first = |title: (&str, &str), day: Option<&str>| FirstItem {
@@ -386,6 +476,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Page::Notepad, "notepad"),
         (Page::Notepad, "notepad_new"),
         (Page::Notepad, "dropped"),
+        (Page::Gallery, "gallery"),
+        (Page::Nook, "nook"),
         (Page::Inspector, "inspector_pack"),
         (Page::Inspector, "inspector_broken"),
         (Page::Notepad, "cards_mau_mau"),
@@ -428,6 +520,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 traits: [60, 30, 20, 30, 25, 5].into(),
                                 ..input(language)
                             },
+                            "gallery" => input_gallery(language),
+                            "nook" => input_nook(language),
                             "notepad" => input_writing(language, false),
                             "notepad_new" => input_writing(language, true),
                             "dropped" => UiInput {

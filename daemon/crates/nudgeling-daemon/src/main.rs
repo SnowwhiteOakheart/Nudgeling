@@ -20,6 +20,7 @@ use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::identity::Identity;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, SharedCompanion};
+use nudgeling_daemon::packs::Shelf;
 use nudgeling_daemon::reflexes::Reflexes;
 use nudgeling_daemon::settings::{Settings, SharedSettings};
 use nudgeling_daemon::stage_process::StageCommand;
@@ -258,7 +259,7 @@ fn test_closet(settings: &SharedSettings, companion: &SharedCompanion) -> Closet
     let (closet, mut wishes) = Closet::new(
         settings.clone(),
         Arc::clone(companion),
-        Arc::default(),
+        Shelf::default(),
         Arc::default(),
     );
     closet.has_garments(garments.clone());

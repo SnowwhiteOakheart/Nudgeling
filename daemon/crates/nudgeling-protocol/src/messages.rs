@@ -884,6 +884,12 @@ pub enum DaemonToStage {
         worn: Option<String>,
     },
 
+    /// The content folders there are; sent after connecting and on every change.
+    Packs {
+        /// In the order of their names.
+        items: Vec<PackItem>,
+    },
+
     /// What the user changed about the clothes of their figures. Sent after
     /// connecting, before [`Self::Avatar`], if there is anything.
     Wardrobes {
@@ -1718,6 +1724,29 @@ impl Posture {
         Self::Tender,
         Self::Shy,
     ];
+}
+
+/// A content folder: more to say, dances and things to wear.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackItem {
+    /// The folder.
+    pub name: String,
+    /// What its maker calls it.
+    pub title: String,
+    /// Who made it; may be empty.
+    pub author: String,
+    /// Under which license; may be empty.
+    pub license: String,
+    /// Lines it adds.
+    pub lines: u32,
+    /// Dances in it.
+    pub dances: u32,
+    /// Things to wear in it.
+    pub things: u32,
+    /// The user wants what is in it.
+    pub is_on: bool,
+    /// Its `pack.toml` cannot be read.
+    pub is_broken: bool,
 }
 
 /// A piece for its own place.
@@ -2933,6 +2962,17 @@ pub enum StageToDaemon {
         /// [`DiaryPage::id`].
         id: String,
     },
+
+    /// The user wants what is in this content folder, or not.
+    SwitchPack {
+        /// [`PackItem::name`].
+        name: String,
+        /// From now on.
+        on: bool,
+    },
+
+    /// Look for new content folders.
+    ReadPacks,
 
     /// The user puts something into a spot of its own place.
     ArrangeNook {

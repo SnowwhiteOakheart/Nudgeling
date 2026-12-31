@@ -2,7 +2,7 @@
 //! figure knows (`lines/*.json`).
 
 use std::collections::BTreeMap;
-use std::sync::{LazyLock, OnceLock};
+use std::sync::{LazyLock, PoisonError, RwLock};
 
 use super::Opinion;
 use super::needs::Taste;
@@ -819,32 +819,35 @@ const FILES: [&str; Language::ALL.len()] = [
 /// More lines of one language, by the names in the line files.
 pub type MoreLines = BTreeMap<String, Vec<String>>;
 
-/// Lines from content folders, see [`add`].
-static MORE: OnceLock<Vec<(Language, MoreLines)>> = OnceLock::new();
+/// The languages with lines from content folders, see [`use_more`].
+static WITH_MORE: RwLock<[Option<&'static Lines>; FILES.len()]> = RwLock::new([None; FILES.len()]);
 /// Longest line and most lines per name that a folder may add.
 const MOST_CHARS: usize = 240;
 const MOST_LINES: usize = 500;
 
-/// Adds lines from outside. Only once and before anything is said; returns
-/// `false` if it is too late.
-pub fn add(more: Vec<(Language, MoreLines)>) -> bool {
-    MORE.set(more).is_ok()
+/// From now on these lines from outside are said as well, instead of those of
+/// the last call. What was there before stays in memory, as somebody may still
+/// be reading it: this is for when the user changes something.
+pub fn use_more(more: &[(Language, MoreLines)]) {
+    let mut languages = Language::ALL.into_iter();
+    let new = FILES.map(|json| {
+        let own = languages.next();
+        let mut more = more.iter().filter(|(l, _)| Some(*l) == own).peekable();
+        more.peek()?;
+        let lines = with_more(json, more.map(|(_, more)| more)).ok()?;
+        Some(&*Box::leak(Box::new(lines)))
+    });
+    *WITH_MORE.write().unwrap_or_else(PoisonError::into_inner) = new;
 }
 
 /// The lines in `language`.
 #[must_use]
 pub fn of(language: Language) -> &'static Lines {
     // The files are part of the program; a test reads them all.
-    static ALL: LazyLock<[Lines; FILES.len()]> = LazyLock::new(|| {
-        let more = MORE.get().map_or(&[][..], Vec::as_slice);
-        let mut languages = Language::ALL.into_iter();
-        FILES.map(|json| {
-            let own = languages.next();
-            let more = more.iter().filter(|(l, _)| Some(*l) == own);
-            with_more(json, more.map(|(_, more)| more)).unwrap_or_default()
-        })
-    });
-    &ALL[language as usize]
+    static ALL: LazyLock<[Lines; FILES.len()]> =
+        LazyLock::new(|| FILES.map(|json| serde_json::from_str(json).unwrap_or_default()));
+    let more = WITH_MORE.read().unwrap_or_else(PoisonError::into_inner);
+    more[language as usize].unwrap_or_else(|| &ALL[language as usize])
 }
 
 /// Places like `{time}` in a line.

@@ -233,6 +233,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `keepsakes` | up to three things at its favourite place and where that is on the floor; on every change |
 | `show_find` | it found this `find` (button, acorn, feather, pebble, marble, snail, clip, leaf, clover, coin, gem, star): the stage holds it out to the user on its open hand for seven seconds, also face to face; not while it plays |
 | `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
+| `packs` | the content folders with maker, license and how much is in them, which are on and which are broken; after connecting and on change |
 | `stand_at_door` | only for a visitor: its closed door appears at the edge of the desktop; the next `move_avatar` opens it |
 | `leave` | only for a visitor: goes out through its door, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
@@ -301,6 +302,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `shape_character` | the user sets `traits` (percent) or writes a `story`: who the figure is; what is missing stays |
 | `look_for_updates` | the user wants to know whether there are newer versions; answered in the bubble, nothing is loaded without a yes |
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
+| `switch_pack` / `read_packs` | the user switches a content folder on or off / wants the folders read again (`packs.rs`, `Shelf`); lines, dances and things change at once, what is off is a fact in the memory |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `request_online_figures` / `load_figure` | the user opened the page with more figures / wants one: the daemon fetches the list of `otakusoul-data`, asks with size, maker and licence, loads the file into `<data>/avatars` and answers with `avatar` (`more_figures.rs`). Only single `.vrm` files from below that address without an adult mark count, checked by size and SHA-256; redirects are not followed |
 | `food_held` | the user has a snack of the menu in the hand (`treat.rs`); answered by `wants_food`, or by nothing |
@@ -1055,6 +1057,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   If the user talks to the figure, the friend waits. `companion/friends.rs` in the brain knows each
   friend by its figure file (visits, closeness, last game, present, films and stories they had) and which lines were said lately; it is part of the
   companion's state. Tearing out a diary page also deletes what they did on that day. The words are in `lines/visits/*.json`.
+  Each friend also has three stories that go on (`next_chapter`): one chapter a visit from the second visit on, twelve in all, each story
+  ending with a precious find for the figure. A chapter only counts once both have said their line.
 * **What a visitor hears** is only about the figure: `may_tell` in `friends.rs` decides for each kind of event, and diary pages are not
   used, as the user's talks are in there. The same sentences are all of its life that `visit/small_talk.rs` gives to a language model, which may
   write a talk of a few lines about that day, a film, a book, the film they are watching, a story made up by turns or a crazy question; if it is slow, fails or

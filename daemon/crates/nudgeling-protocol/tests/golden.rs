@@ -18,11 +18,11 @@ use nudgeling_protocol::{
     HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, LadderPlace,
     Language, Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MenuPage, MoodLabel,
     MoodSnapshot, MouseButton, MusicBeat, NeedBars, NookNeed, NookPiece, NoteLook, OneLeg,
-    OnlineFigure, OpenSheet, Paint, Posture, QuietHours, Rank, Ride, ScreenPoint, ScreenRect,
-    Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, SpeechBeat, StageGame,
-    StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind, TouchZone, UiLanguage,
-    Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId, WindowInteraction,
-    WornAt,
+    OnlineFigure, OpenSheet, PackItem, Paint, Posture, QuietHours, Rank, Ride, ScreenPoint,
+    ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, SpeechBeat,
+    StageGame, StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind, TouchZone,
+    UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
+    WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -1185,6 +1185,35 @@ fn tasks_and_album() {
         },
         json!({"type": "read_diary_aloud", "id": "2026-02-01"}),
     );
+}
+
+#[test]
+fn content_folders() {
+    assert_daemon(
+        &DaemonToStage::Packs {
+            items: vec![PackItem {
+                name: "carnival".into(),
+                title: "Karneval".into(),
+                author: "Ada".into(),
+                license: "CC0".into(),
+                lines: 3,
+                dances: 1,
+                things: 2,
+                is_on: true,
+                is_broken: false,
+            }],
+        },
+        json!({"type": "packs", "items": [{"name": "carnival", "title": "Karneval", "author": "Ada",
+            "license": "CC0", "lines": 3, "dances": 1, "things": 2, "is_on": true, "is_broken": false}]}),
+    );
+    assert_stage(
+        &StageToDaemon::SwitchPack {
+            name: "carnival".into(),
+            on: false,
+        },
+        json!({"type": "switch_pack", "name": "carnival", "on": false}),
+    );
+    assert_stage(&StageToDaemon::ReadPacks, json!({"type": "read_packs"}));
 }
 
 #[test]

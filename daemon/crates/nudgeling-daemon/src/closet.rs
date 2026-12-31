@@ -12,11 +12,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use nudgeling_brain::llm::ToolSpec;
-use nudgeling_protocol::{Accessory, Garment, Language, PromptLanguage, Thing};
+use nudgeling_protocol::{Accessory, Garment, Language, PromptLanguage};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::life::{self, SharedCompanion};
+use crate::packs::Shelf;
 use crate::settings::SharedSettings;
 
 /// Name of the tool for the language model.
@@ -154,7 +155,7 @@ pub struct Order {
 pub struct Closet {
     settings: SharedSettings,
     companion: SharedCompanion,
-    things: Arc<[Thing]>,
+    shelf: Shelf,
     worn: Arc<Mutex<Option<String>>>,
     garments: Arc<watch::Sender<Vec<Garment>>>,
     wishes: mpsc::UnboundedSender<Order>,
@@ -293,20 +294,20 @@ pub fn spec() -> ToolSpec {
 }
 
 impl Closet {
-    /// `worn`: `name` of the one of `things` it wears. The other end gets the
+    /// `worn`: `name` of the one of the `shelf` it wears. The other end gets the
     /// wishes.
     #[must_use]
     pub fn new(
         settings: SharedSettings,
         companion: SharedCompanion,
-        things: Arc<[Thing]>,
+        shelf: Shelf,
         worn: Arc<Mutex<Option<String>>>,
     ) -> (Self, mpsc::UnboundedReceiver<Order>) {
         let (wishes, orders) = mpsc::unbounded_channel();
         let closet = Self {
             settings,
             companion,
-            things,
+            shelf,
             worn,
             garments: Arc::default(),
             wishes,
@@ -344,7 +345,7 @@ impl Closet {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
-            .filter(|name| self.things.iter().any(|thing| thing.name == *name));
+            .filter(|name| self.shelf.has_thing(name));
         let item = |piece, german: &str, english: &str, is_on| Item {
             piece,
             german: german.to_owned(),
@@ -364,7 +365,7 @@ impl Closet {
                 items.push(item(Piece::Accessory(accessory), german, english, is_on));
             }
         }
-        for thing in self.things.iter() {
+        for thing in self.shelf.things().iter() {
             let (title, is_on) = (tidy(&thing.title), worn.as_ref() == Some(&thing.name));
             items.push(item(
                 Piece::Thing(thing.name.clone()),
@@ -685,7 +686,7 @@ impl Closet {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nudgeling_protocol::Temperament;
+    use nudgeling_protocol::{Temperament, Thing};
 
     fn garment(id: &str, title: &str) -> Garment {
         Garment {
@@ -701,15 +702,19 @@ mod tests {
     fn closet() -> Closet {
         let settings = SharedSettings::default();
         let companion = life::load_companion(None, Temperament::Curious, 3);
-        let things = [Thing {
+        let things = vec![Thing {
             name: "carnival/cap".into(),
             title: "Fool's cap".into(),
             file: String::new(),
             place: nudgeling_protocol::WornAt::default(),
         }];
         let worn = Arc::new(Mutex::new(None));
-        let (closet, mut wishes) =
-            Closet::new(settings, companion, things.into(), Arc::clone(&worn));
+        let (closet, mut wishes) = Closet::new(
+            settings,
+            companion,
+            Shelf::with_things(things),
+            Arc::clone(&worn),
+        );
         closet.has_garments(vec![
             garment("part:wings", "Wings"),
             garment("part:gem", "Chest Gem"),

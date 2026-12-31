@@ -879,6 +879,10 @@ impl Stage {
                     self.options.figures.own_dir().to_owned(),
                 ));
             }
+            UiEvent::OpenPacksFolder => {
+                let folder = data_dir().join("packs");
+                self.requests.push(Request::OpenFolder(folder));
+            }
             UiEvent::OpenDataFolder => self.requests.push(Request::OpenFolder(data_dir())),
             UiEvent::QuitWanted => self.beg_to_stay(),
         }

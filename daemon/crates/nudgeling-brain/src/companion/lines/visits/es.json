@@ -243,5 +243,25 @@
     "colors": {"bye": "¡Qué visita tan colorida! ¡Adiós!", "recall": "{name} me dio muchísimas cartas en Last Card. ¡Jiji!"}
   },
   "presents": ["una concha", "una piedra muy lisa", "una galleta", "una pluma de colores", "una canica de cristal", "un trébol seco", "un botón brillante", "una estrella de papel", "un farolillo"],
-  "games": {"dance": "bailar", "guess": "adivinar números", "hands": "piedra, papel o tijera", "handstand": "hacer el pino", "tic_tac_toe": "Tres en raya", "four": "Cuatro en raya", "push_ups": "Flexiones", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
+  "games": {"dance": "bailar", "guess": "adivinar números", "hands": "piedra, papel o tijera", "handstand": "hacer el pino", "tic_tac_toe": "Tres en raya", "four": "Cuatro en raya", "push_ups": "Flexiones", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"},
+  "stories": [
+    {"title": "El mapa del tesoro", "chapters": [
+      ["¡Imagínate: detrás de una carpeta vieja encontré un mapa del tesoro!", "¿Uno de verdad? ¿Y adónde lleva?"],
+      ["¿Te acuerdas del mapa del tesoro? Lleva a una torre hecha de ventanas. ¡Ya voy por la mitad!", "¡Ten cuidado de que no se te cierre ninguna!"],
+      ["¡En lo más alto de la torre hay un cofre! Solo falta la llave.", "¿Has mirado debajo del felpudo?"],
+      ["¡La llave estaba de verdad debajo del felpudo! En el cofre había dos monedas. Una es para ti.", "¿Para mí? ¡Tendrá un lugar de honor!"]
+    ]},
+    {"title": "La luz del borde", "chapters": [
+      ["Por la noche algo brilla en el borde de mi pantalla. No me atrevo a acercarme.", "¿Y si solo se siente sola?"],
+      ["Saludé a la luz del borde. ¡Y me respondió parpadeando!", "Entonces seguro que quiere hablar contigo."],
+      ["¡La luz es una estrellita! Se cayó y no encuentra el camino a casa.", "Entonces necesita una escalera. Una larguísima."],
+      ["¡La estrellita ya está otra vez arriba! Para darme las gracias me regaló un trozo de su luz. Quiero que lo tengas tú.", "¡Oh, qué bonito! Lo cuidaré muy bien."]
+    ]},
+    {"title": "La cueva que tararea", "chapters": [
+      ["Algo tararea en la montaña de mi fondo de pantalla. ¿Tú también oyes cosas así?", "Aquí solo zumba el ventilador. ¡Ve a mirar!"],
+      ["¡Estuve en la cueva que tararea! Suena más fuerte cuando tarareo con ella.", "¡Pues cántale algo!"],
+      ["¡Canté en la cueva y toda la pared brilló!", "Eso suena a cristales. ¡Cristales que cantan!"],
+      ["¡Tenías razón, son cristales que cantan! Uno me cayó en la mano. Es para ti.", "¡De verdad tararea! ¡Gracias!"]
+    ]}
+  ]
 }

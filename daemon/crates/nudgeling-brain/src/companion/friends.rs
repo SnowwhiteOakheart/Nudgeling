@@ -13,7 +13,7 @@ pub mod words;
 use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::civil::Date;
-use nudgeling_protocol::{CardGame, Keepsake, PromptLanguage, UiLanguage};
+use nudgeling_protocol::{CardGame, Find, Keepsake, PromptLanguage, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::lines::fill;
@@ -38,6 +38,10 @@ const MISSES_AFTER_DAYS: i64 = 4;
 const FORGETS_AFTER_DAYS: i64 = 60;
 /// What they did the last time is less likely now.
 const NOT_TWICE: f32 = 0.35;
+/// What each story that goes on brings in the end.
+pub const ENDINGS: [Find; 3] = [Find::Coin, Find::Star, Find::Gem];
+/// Visits it takes to tell one of them.
+const CHAPTERS: usize = 4;
 /// So many films, books and stories it keeps in mind with each friend.
 const MOST_TOPICS: usize = 8;
 
@@ -330,6 +334,21 @@ pub struct Friend {
     pub score: Option<Score>,
     /// A present of the visitor that it has not returned yet.
     pub owes_for: Option<u8>,
+    /// Chapters it has told of its stories that go on.
+    told: usize,
+}
+
+/// The part of a story a visitor tells this time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chapter {
+    /// What the story is called.
+    pub title: String,
+    /// What the visitor tells.
+    pub says: String,
+    /// What the figure answers.
+    pub answers: String,
+    /// The last one: the visitor gives this to the figure.
+    pub brings: Option<Find>,
 }
 
 impl Friend {
@@ -688,6 +707,38 @@ impl Companion {
         Some((says.to_owned(), answers.to_owned()))
     }
 
+    /// How the story of this visitor goes on; it begins with the second visit.
+    #[must_use]
+    pub fn next_chapter(&self, file: &str) -> Option<Chapter> {
+        let friend = self.friend(file);
+        let (stories, chapter) = (friend.told / CHAPTERS, friend.told % CHAPTERS);
+        if friend.visits == 0 || stories >= ENDINGS.len() {
+            return None;
+        }
+        // Not every visitor begins with the same one.
+        let first = checksum(&file.to_lowercase()) as usize % ENDINGS.len();
+        let story = (first + stories) % ENDINGS.len();
+        let tale = Words::of(self.language).stories.get(story)?;
+        let (says, answers) = tale.chapters.get(chapter)?;
+        let brings = (chapter + 1 == CHAPTERS).then(|| ENDINGS.get(story).copied());
+        Some(Chapter {
+            title: tale.title.clone(),
+            says: says.clone(),
+            answers: answers.clone(),
+            brings: brings.flatten(),
+        })
+    }
+
+    /// The visitor told that chapter.
+    pub fn heard_chapter(&mut self, now: Now, file: &str, chapter: &Chapter) {
+        let friend = self.state.friends.known.entry(Friends::key(file));
+        friend.or_default().told += 1;
+        if let Some(find) = chapter.brings {
+            self.state.finds.add(find, now.day);
+        }
+        self.dirty = true;
+    }
+
     /// What it did lately, for a visitor, the most recent first and at most
     /// `most` sentences. Only its own doings: see [`may_tell`]. Its diary pages
     /// are not used, as the user's talks are in there. `sky`: the weather.
@@ -847,6 +898,29 @@ mod tests {
             did: did.to_vec(),
             ..Visit::default()
         }
+    }
+
+    #[test]
+    fn a_story_goes_on_from_visit_to_visit() {
+        let mut c = companion(3);
+        assert_eq!(c.next_chapter("Rin.glb"), None, "first they get to know");
+        let mut told = Vec::new();
+        let mut brought = Vec::new();
+        for day in 1..=15 {
+            c.was_visited(now(day), &visit(&[Deed::Talk]));
+            let Some(chapter) = c.next_chapter("rin.GLB") else {
+                continue;
+            };
+            assert_eq!(c.next_chapter("Rin.glb").as_ref(), Some(&chapter));
+            c.heard_chapter(now(day), "Rin.glb", &chapter);
+            brought.extend(chapter.brings);
+            told.push(chapter.says);
+        }
+        assert_eq!((told.len(), brought.len()), (12, 3));
+        told.sort();
+        told.dedup();
+        assert_eq!(told.len(), 12, "nothing twice");
+        assert!(ENDINGS.iter().all(|find| c.state().finds.count(*find) == 1));
     }
 
     #[test]

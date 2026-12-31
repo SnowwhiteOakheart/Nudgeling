@@ -243,5 +243,25 @@
     "colors": {"bye": "Che visita piena di colori! Ciao!", "recall": "{name} mi ha dato tantissime carte a Last Card. Hihi!"}
   },
   "presents": ["una conchiglia", "un sassolino liscio", "un biscotto", "una piuma colorata", "una biglia di vetro", "un trifoglio secco", "un bottone lucido", "una stella di carta", "una piccola lanterna"],
-  "games": {"dance": "il ballo", "guess": "indovina il numero", "hands": "sasso, carta, forbici", "handstand": "la verticale", "tic_tac_toe": "Tris", "four": "Forza quattro", "push_ups": "Flessioni", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
+  "games": {"dance": "il ballo", "guess": "indovina il numero", "hands": "sasso, carta, forbici", "handstand": "la verticale", "tic_tac_toe": "Tris", "four": "Forza quattro", "push_ups": "Flessioni", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"},
+  "stories": [
+    {"title": "La mappa del tesoro", "chapters": [
+      ["Pensa un po': dietro una vecchia cartella ho trovato una mappa del tesoro!", "Una vera? E dove porta?"],
+      ["Ti ricordi la mappa del tesoro? Porta su una torre fatta di finestre. Sono già a metà!", "Attenzione che nessuna ti si chiuda addosso!"],
+      ["In cima alla torre c'è un forziere! Manca solo la chiave.", "Hai guardato sotto lo zerbino?"],
+      ["La chiave era davvero sotto lo zerbino! Nel forziere c'erano due monete. Una è per te.", "Per me? Avrà un posto d'onore!"]
+    ]},
+    {"title": "La luce sul bordo", "chapters": [
+      ["Di notte qualcosa brilla proprio sul bordo del mio schermo. Non ho il coraggio di andarci.", "Forse si sente solo un po' sola?"],
+      ["Ho salutato la luce sul bordo. E lei ha lampeggiato!", "Allora vuole di sicuro parlare con te."],
+      ["La luce è una piccola stella! È caduta e non trova più la strada di casa.", "Allora le serve una scala. Molto, molto lunga."],
+      ["La piccola stella è di nuovo lassù! Per ringraziarmi mi ha regalato un po' della sua luce. Voglio che la tenga tu.", "Oh, che bella! Ne avrò cura."]
+    ]},
+    {"title": "La grotta che canticchia", "chapters": [
+      ["Qualcosa canticchia nella montagna del mio sfondo. Anche tu senti cose così?", "Qui ronza solo la ventola. Vai a vedere!"],
+      ["Ho visto la grotta che canticchia! Diventa più forte quando canticchio anch'io.", "Allora cantale qualcosa!"],
+      ["Ho cantato nella grotta e tutta la parete ha brillato!", "Mi sa che sono cristalli. Cristalli che cantano!"],
+      ["Avevi ragione, sono cristalli che cantano! Uno mi è caduto proprio in mano. È per te.", "Canticchia davvero! Grazie!"]
+    ]}
+  ]
 }

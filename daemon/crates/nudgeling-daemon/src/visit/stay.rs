@@ -220,6 +220,7 @@ impl Stay<'_> {
         if opens.is_some() {
             self.did(Deed::Talk);
         }
+        self.goes_on_with_story().await;
         let has_music = self.music().is_some();
         let pranks = self.visits.settings.get().mischief;
         let plan = lock(self.visits.life.companion()).plans_visit(&self.file, has_music, pranks);
@@ -661,6 +662,28 @@ impl Stay<'_> {
             _ => Some(Fits::Story),
         };
         self.talks(special, None).await
+    }
+
+    /// The visitor tells how its story went on since the last visit.
+    async fn goes_on_with_story(&self) -> Done {
+        let chapter = lock(self.visits.life.companion()).next_chapter(&self.file)?;
+        self.is_free().await?;
+        self.says(Side::Guest, &chapter.says).await?;
+        if let Some(find) = chapter.brings {
+            self.visits.life.shows_find(find);
+        }
+        self.says(Side::Host, &chapter.answers).await?;
+        let now = Now::at(&ZonedDateTime::now());
+        lock(self.visits.life.companion()).heard_chapter(now, &self.file, &chapter);
+        self.visits
+            .identity
+            .visitor_talked(&chapter.says, &chapter.answers);
+        self.note(|visit| {
+            if !visit.topics.contains(&chapter.title) {
+                visit.topics.push(chapter.title);
+            }
+        });
+        Some(())
     }
 
     async fn recites(&self, talk: Talk) -> Done {

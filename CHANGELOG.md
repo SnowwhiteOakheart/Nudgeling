@@ -21,6 +21,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Something small and new every day: a question of the day, whose answer it writes into its diary, or an early find. If you skip a day, you miss nothing. You can switch this off under Settings → Daily life.
 - Your companion remembers anniversaries: what you did together a month, half a year or a year ago.
 - A place of its own: the finds become nine new things, such as a dreamcatcher, a little oak or a treasure chest. In the album under “Own place” you decide together what stands where, and where the place is. Or say “Let us arrange your place”.
+- Friends who visit tell stories that go on from one visit to the next: about a treasure map, a light at the edge of the screen and a humming cave. At the end of each they bring your companion something precious.
+- “More content” under Settings → Figure lists the folders with lines, dances and things to wear that others made, with who made them. You can switch each one on and off, and a new one counts at once, without a restart.
 
 ### Changed
 

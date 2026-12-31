@@ -7,8 +7,9 @@ use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardMoment,
     BoardResult, CardPick, CardTable, CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse,
     FigureVoice, FirstItem, Food, Keepsake, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel,
-    NeedBars, NookPiece, OnlineFigure, OpenSheet, QuietHours, SheetItem, SkillItem, StageToDaemon,
-    TalkItem, TaskItem, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    NeedBars, NookPiece, OnlineFigure, OpenSheet, PackItem, QuietHours, SheetItem, SkillItem,
+    StageToDaemon, TalkItem, TaskItem, Thing, Together, UiLanguage, VoiceProblem, VoiceState,
+    WeatherProblem,
 };
 
 use crate::menu::Page;
@@ -613,6 +614,8 @@ pub struct UiInput {
     pub version: String,
     /// Names of the content folders.
     pub packs: Vec<String>,
+    /// The content folders the daemon knows, with what they hold.
+    pub gallery: Vec<PackItem>,
     /// What the user looks into right now.
     pub inspecting: Option<InspectTarget>,
     /// What was found in it, or in what was looked at before.
@@ -677,6 +680,7 @@ impl Default for UiInput {
             offers_dances: false,
             version: String::new(),
             packs: Vec::new(),
+            gallery: Vec::new(),
             inspecting: None,
             inspected: None,
             charades: None,
@@ -829,6 +833,17 @@ pub enum UiEvent {
     },
     /// Open the folder for own models.
     OpenFiguresFolder,
+    /// Wants what is in this content folder, or not.
+    PackSwitched {
+        /// The name of the folder.
+        name: String,
+        /// From now on.
+        on: bool,
+    },
+    /// Opened the gallery: there may be new content folders.
+    PacksWanted,
+    /// Wants to see the folder with the content folders.
+    OpenPacksFolder,
     /// Open the data folder.
     OpenDataFolder,
     /// End the whole program; the figure asks back first.

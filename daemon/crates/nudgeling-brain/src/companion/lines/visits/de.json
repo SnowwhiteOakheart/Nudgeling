@@ -243,5 +243,25 @@
     "colors": {"bye": "Beim nächsten Mal rufe ich zuerst „Last Card“! Tschüss!", "recall": "{name} hat mir bei Last Card so viele Karten gegeben. Hihi!"}
   },
   "presents": ["eine Muschel", "ein glatter Stein", "ein Keks", "eine bunte Feder", "eine Glasmurmel", "ein getrocknetes Kleeblatt", "ein glänzender Knopf", "ein Stern aus Papier", "eine kleine Laterne"],
-  "games": {"dance": "Tanzen", "guess": "Zahlenraten", "hands": "Schere, Stein, Papier", "handstand": "Handstand", "tic_tac_toe": "Tic-Tac-Toe", "four": "Vier gewinnt", "push_ups": "Liegestütze", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
+  "games": {"dance": "Tanzen", "guess": "Zahlenraten", "hands": "Schere, Stein, Papier", "handstand": "Handstand", "tic_tac_toe": "Tic-Tac-Toe", "four": "Vier gewinnt", "push_ups": "Liegestütze", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"},
+  "stories": [
+    {"title": "Die Schatzkarte", "chapters": [
+      ["Stell dir vor: Hinter einem alten Ordner habe ich eine Schatzkarte gefunden!", "Eine echte? Wohin führt sie denn?"],
+      ["Weißt du noch, die Schatzkarte? Sie führt auf einen Turm aus lauter Fenstern. Ich bin schon halb oben!", "Pass bloß auf, dass dir keins davon zugeht!"],
+      ["Ganz oben auf dem Turm steht eine Truhe! Nur der Schlüssel fehlt.", "Hast du schon unter der Fußmatte geschaut?"],
+      ["Der Schlüssel lag wirklich unter der Fußmatte! In der Truhe waren zwei Münzen. Eine davon ist für dich.", "Für mich? Die bekommt einen Ehrenplatz!"]
+    ]},
+    {"title": "Das Licht am Rand", "chapters": [
+      ["Nachts leuchtet bei mir etwas ganz am Rand vom Bildschirm. Ich traue mich nicht hin.", "Vielleicht ist es ja nur einsam?"],
+      ["Ich habe dem Licht am Rand gewinkt. Und es hat zurückgeblinkt!", "Dann will es bestimmt mit dir reden."],
+      ["Das Licht ist ein kleiner Stern! Er ist heruntergefallen und findet nicht mehr heim.", "Dann braucht er eine Leiter. Eine sehr, sehr lange."],
+      ["Der kleine Stern ist wieder oben! Zum Dank hat er mir ein Stück von seinem Licht geschenkt. Ich möchte, dass du es bekommst.", "Oh, ist das schön! Ich passe gut darauf auf."]
+    ]},
+    {"title": "Die summende Höhle", "chapters": [
+      ["In dem Berg auf meinem Hintergrundbild summt etwas. Hörst du so was auch?", "Bei mir summt nur der Lüfter. Geh doch mal nachsehen!"],
+      ["Ich war in der summenden Höhle! Es wird lauter, wenn ich mitsumme.", "Dann sing doch mal etwas vor!"],
+      ["Ich habe in der Höhle gesungen, und die ganze Wand hat gefunkelt!", "Das klingt nach Kristallen. Singenden Kristallen!"],
+      ["Du hattest recht, es sind singende Kristalle! Einer ist mir direkt in die Hand gefallen. Der ist für dich.", "Er summt ja wirklich! Danke!"]
+    ]}
+  ]
 }

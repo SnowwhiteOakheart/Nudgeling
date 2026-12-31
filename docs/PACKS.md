@@ -1,7 +1,7 @@
 # Making a content folder
 
 More to say, more dances, more to wear: all of it as plain files, without programming. Nothing in a content folder is
-ever run, it is only read, once at the start of the program.
+ever run, it is only read.
 
 Put a folder into `%LOCALAPPDATA%\Nudgeling\packs` (menu, "Settings" → "System" opens the data folder):
 
@@ -13,7 +13,8 @@ packs\carnival\
   things\nose.glb    something to wear
 ```
 
-Then start the program again. What does not fit is left out; the log (`logs\nudgeling.log` for lines and folders,
+Or drag the folder onto the figure, which copies it there. The menu lists all of them under "Settings" → "Figure" → "More content":
+each one can be switched off, and what you put there counts at once when you open that page or press "Read again". What does not fit is left out; the log (`logs\nudgeling.log` for lines and folders,
 `logs\stage.log` for dances and things) says why.
 
 ## pack.toml

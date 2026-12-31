@@ -20,6 +20,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Jeden Tag etwas Kleines, Neues: eine Frage des Tages, deren Antwort sie in ihr Tagebuch schreibt, oder ein frühes Fundstück. Lässt du einen Tag aus, verpasst du nichts. Abschalten kannst du das unter Einstellungen → Tagesablauf.
 - Deine Figur denkt an Jahrestage: was ihr vor einem Monat, einem halben Jahr oder einem Jahr zusammen gemacht habt.
 - Ein eigener Platz: Aus den Fundstücken werden neun neue Dinge, zum Beispiel ein Traumfänger, eine kleine Eiche oder eine Schatztruhe. Im Album unter „Eigener Platz“ bestimmt ihr zusammen, was wo steht und wo der Platz ist. Oder sag „Lass uns deinen Platz einrichten“.
+- Freunde, die zu Besuch kommen, erzählen Geschichten, die von Besuch zu Besuch weitergehen: von einer Schatzkarte, einem Licht am Bildschirmrand und einer summenden Höhle. Am Ende bringen sie deiner Figur etwas Kostbares mit.
+- „Mehr Inhalte“ unter Einstellungen → Figur zeigt die Ordner mit Sprüchen, Tänzen und Sachen zum Anziehen, die andere gemacht haben, und wer sie gemacht hat. Du schaltest jeden einzeln ein und aus, und ein neuer gilt sofort, ohne Neustart.
 
 ### Changed
 

@@ -7,8 +7,8 @@
 use glam::Vec2;
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, CatchItem, DaemonToStage, DiaryPage,
-    FirstItem, Food, KeyUse, MemoryItem, MoodLabel, NeedBars, NoteLook, OnlineFigure, SkillItem,
-    StageToDaemon, TalkItem, TaskItem, Thing, VoiceProblem, VoiceState, WeatherProblem,
+    FirstItem, Food, KeyUse, MemoryItem, MoodLabel, NeedBars, NoteLook, OnlineFigure, PackItem,
+    SkillItem, StageToDaemon, TalkItem, TaskItem, Thing, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use nudgeling_stage_ui::{Nook, Page};
@@ -86,6 +86,8 @@ pub struct UiModel {
     pub is_close: bool,
     /// Content folders, and what the user looks into.
     pub packs: Vec<String>,
+    /// The content folders the daemon knows.
+    pub gallery: Vec<PackItem>,
     pub inspecting: Option<nudgeling_stage_ui::InspectTarget>,
     pub inspected: Option<nudgeling_stage_ui::Inspected>,
     /// A round of charades.
@@ -315,6 +317,8 @@ pub enum UiEvent {
     OpenFigureFolder,
     /// Open the folder with settings and logs.
     OpenDataFolder,
+    /// Opens the folder with the content folders.
+    OpenPacksFolder,
     /// End the whole program.
     QuitWanted,
 }

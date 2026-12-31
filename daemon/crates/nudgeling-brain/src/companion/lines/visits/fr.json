@@ -243,5 +243,25 @@
     "colors": {"bye": "Quelle visite haute en couleur ! Salut !", "recall": "{name} m'a donné tant de cartes à Last Card. Hihi !"}
   },
   "presents": ["un coquillage", "un galet tout lisse", "un biscuit", "une plume colorée", "une bille en verre", "un trèfle séché", "un bouton brillant", "une étoile en papier", "une petite lanterne"],
-  "games": {"dance": "la danse", "guess": "deviner un nombre", "hands": "pierre, feuille, ciseaux", "handstand": "le poirier", "tic_tac_toe": "Morpion", "four": "Puissance 4", "push_ups": "Pompes", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
+  "games": {"dance": "la danse", "guess": "deviner un nombre", "hands": "pierre, feuille, ciseaux", "handstand": "le poirier", "tic_tac_toe": "Morpion", "four": "Puissance 4", "push_ups": "Pompes", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"},
+  "stories": [
+    {"title": "La carte au trésor", "chapters": [
+      ["Figure-toi que derrière un vieux dossier, j'ai trouvé une carte au trésor !", "Une vraie ? Et elle mène où ?"],
+      ["Tu te souviens de la carte au trésor ? Elle mène à une tour faite de fenêtres. Je suis déjà à mi-hauteur !", "Fais attention qu'aucune ne se ferme sur toi !"],
+      ["Tout en haut de la tour, il y a un coffre ! Il ne manque que la clé.", "Tu as regardé sous le paillasson ?"],
+      ["La clé était vraiment sous le paillasson ! Il y avait deux pièces dans le coffre. L'une est pour toi.", "Pour moi ? Elle aura une place d'honneur !"]
+    ]},
+    {"title": "La lumière au bord", "chapters": [
+      ["La nuit, quelque chose brille tout au bord de mon écran. Je n'ose pas y aller.", "Peut-être que cette lumière se sent seule ?"],
+      ["J'ai fait signe à la lumière du bord. Et elle a clignoté pour me répondre !", "Alors elle veut sûrement te parler."],
+      ["La lumière est une petite étoile ! Elle est tombée et ne retrouve plus son chemin.", "Alors il lui faut une échelle. Une très, très longue."],
+      ["La petite étoile est remontée ! Pour me remercier, elle m'a offert un peu de sa lumière. Je veux que ce soit toi qui l'aies.", "Oh, que c'est beau ! J'en prendrai bien soin."]
+    ]},
+    {"title": "La grotte qui fredonne", "chapters": [
+      ["Quelque chose fredonne dans la montagne de mon fond d'écran. Tu entends ça aussi ?", "Ici, il n'y a que le ventilateur. Va donc voir !"],
+      ["La grotte qui fredonne, je l'ai trouvée ! C'est plus fort quand je fredonne aussi.", "Alors chante-lui quelque chose !"],
+      ["J'ai chanté dans la grotte, et tout le mur s'est mis à scintiller !", "On dirait des cristaux. Des cristaux qui chantent !"],
+      ["Tu avais raison, ce sont des cristaux qui chantent ! L'un d'eux est tombé dans ma main. Il est pour toi.", "Il fredonne vraiment ! Merci !"]
+    ]}
+  ]
 }

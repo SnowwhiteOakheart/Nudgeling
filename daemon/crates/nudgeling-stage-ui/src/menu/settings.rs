@@ -206,6 +206,10 @@ impl Menu {
         if !input.wardrobe.is_empty() {
             self.leads(ui, view, events, (T::Wardrobe, ""), Page::Wardrobe);
         }
+        let packs = input.gallery.iter().filter(|pack| pack.is_on).count();
+        let now = packs.to_string();
+        let now = if packs > 0 { now.as_str() } else { "" };
+        self.leads(ui, view, events, (T::Gallery, now), Page::Gallery);
         self.accessory(ui, view, events);
         self.blossom(ui, view, events);
 

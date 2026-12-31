@@ -24,6 +24,8 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - the diary as a book: leafing with a real mouse, and whether what it says about the pages is nice or too much
 - the question of the day, anniversaries and the look back at a month in everyday use
 - its own place: whether pieces come at a good pace, and whether they are in the way on a full desktop
+- stories of visitors that go on: whether one chapter a visit is right
+- content folders of other people, switched on and off in the menu
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
 **Full access and files**
@@ -79,15 +81,6 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 **The figure on the phone**
 - The figure on Android and iOS. To begin with the daemon goes on running on the computer, and only the client with the figure runs
   on the phone. The details are still open.
-
-**Reasons to come back every day**
-
-Drafts, in this order. None of them punishes staying away: no lost streaks, no guilty conscience, nothing to buy.
-- Stories with visitors that go on from one visit to the next
-- A gallery of content folders in the menu
-
-**Desktop and physical life**
-- Using a dropped content folder without a restart
 
 ## Known limits
 

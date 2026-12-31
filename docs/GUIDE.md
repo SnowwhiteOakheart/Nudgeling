@@ -105,7 +105,7 @@ you talked about only gets in if it may remember conversations.
 * inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk about films, books and their own stories, play board games, cards and ball, compete, dance, have tea or watch a film on the sofa
 
 **Drop files onto it**: a figure (`.vrm`, `.glb`) is copied to your figures and your companion changes into it. A content folder
-([PACKS.md](PACKS.md)) is copied too and counts from the next start on. With a text (also
+([PACKS.md](PACKS.md)) is copied too and counts at once; under "Settings" → "Figure" → "More content" you switch such folders on and off. With a text (also
 `.pdf`, `.docx`, `.pptx`, `.odt`, `.odp`) or a picture (`.png`, `.jpg`) it asks what to do: put the text onto the notepad, take its lines as tasks, or just have a look. With the
 language model on this computer it then says something about a text, and with one that can see also about a picture; neither gets into its diary.
 

@@ -243,5 +243,25 @@
     "colors": {"bye": "Que visita colorida! Tchau!", "recall": "{name} me deu tantas cartas no Last Card. Hihi!"}
   },
   "presents": ["uma concha", "uma pedrinha lisa", "um biscoito", "uma pena colorida", "uma bolinha de gude", "um trevo seco", "um botão brilhante", "uma estrela de papel", "uma lanterninha"],
-  "games": {"dance": "dança", "guess": "adivinhar números", "hands": "pedra, papel e tesoura", "handstand": "bananeira", "tic_tac_toe": "Jogo do galo", "four": "Quatro em linha", "push_ups": "Flexões", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
+  "games": {"dance": "dança", "guess": "adivinhar números", "hands": "pedra, papel e tesoura", "handstand": "bananeira", "tic_tac_toe": "Jogo do galo", "four": "Quatro em linha", "push_ups": "Flexões", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"},
+  "stories": [
+    {"title": "O mapa do tesouro", "chapters": [
+      ["Imagina só: atrás de uma pasta velha encontrei um mapa do tesouro!", "De verdade? E para onde ele leva?"],
+      ["Lembra do mapa do tesouro? Ele leva a uma torre feita de janelas. Já estou na metade!", "Cuidado para nenhuma fechar em cima de você!"],
+      ["Bem no alto da torre tem um baú! Só falta a chave.", "Você já olhou debaixo do capacho?"],
+      ["A chave estava mesmo debaixo do capacho! No baú havia duas moedas. Uma é para você.", "Para mim? Vai ficar em lugar de honra!"]
+    ]},
+    {"title": "A luz na borda", "chapters": [
+      ["À noite alguma coisa brilha bem na borda da minha tela. Não tenho coragem de ir lá.", "Será que ela só está se sentindo sozinha?"],
+      ["Acenei para a luz na borda. E ela piscou de volta!", "Então ela quer mesmo falar com você."],
+      ["A luz é uma estrelinha! Ela caiu e não acha o caminho de casa.", "Então ela precisa de uma escada. Bem, bem comprida."],
+      ["A estrelinha já voltou lá para cima! Para agradecer, ela me deu um pedaço da sua luz. Quero que fique com você.", "Ai, que lindo! Vou cuidar muito bem dele."]
+    ]},
+    {"title": "A caverna que cantarola", "chapters": [
+      ["Alguma coisa cantarola na montanha do meu papel de parede. Você também ouve coisas assim?", "Aqui só o ventilador faz barulho. Vai lá ver!"],
+      ["Fui à caverna que cantarola! Fica mais alto quando eu cantarolo junto.", "Então canta alguma coisa para ela!"],
+      ["Cantei na caverna e a parede toda brilhou!", "Isso parece coisa de cristal. Cristais que cantam!"],
+      ["Você tinha razão, são cristais que cantam! Um caiu bem na minha mão. É para você.", "Ele cantarola mesmo! Valeu!"]
+    ]}
+  ]
 }

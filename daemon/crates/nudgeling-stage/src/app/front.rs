@@ -366,6 +366,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         offers_dances: model.offers_dances,
         is_close: model.is_close,
         packs: model.packs.clone(),
+        gallery: model.gallery.clone(),
         inspecting: model.inspecting.clone(),
         inspected: model.inspected.clone(),
         charades: model.charades.clone(),
@@ -392,6 +393,9 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
             UiEvent::Tell(StageToDaemon::ArrangeNook { spot, piece })
         }
         E::NookSettled(here) => UiEvent::Tell(StageToDaemon::SettleNook { here }),
+        E::PackSwitched { name, on } => UiEvent::Tell(StageToDaemon::SwitchPack { name, on }),
+        E::PacksWanted => UiEvent::Tell(StageToDaemon::ReadPacks),
+        E::OpenPacksFolder => UiEvent::OpenPacksFolder,
         E::NookVisited => UiEvent::Tell(StageToDaemon::VisitNook),
         E::DiaryPageRemoved(id) => UiEvent::Tell(StageToDaemon::RemoveDiaryPage { id }),
         E::CharacterShaped { traits, story } => {

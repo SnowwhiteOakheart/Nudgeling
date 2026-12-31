@@ -13,8 +13,9 @@ use nudgeling_protocol::{
     BoardResult, Card, CardAct, CardGame, CardHand, CardMove, CardPick, CardPlayer, CardSeat,
     CardTable, CardWish, CatchItem, DiaryPage, DropUse, FigureVoice, FirstItem, FirstPhoto, Food,
     HandCard, Keepsake, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, NookNeed, NookPiece,
-    OnlineFigure, OpenSheet, Paint, SheetItem, SheetPart, SheetWish, SkillItem, StageToDaemon,
-    TalkItem, TaskItem, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    OnlineFigure, OpenSheet, PackItem, Paint, SheetItem, SheetPart, SheetWish, SkillItem,
+    StageToDaemon, TalkItem, TaskItem, Together, UiLanguage, VoiceProblem, VoiceState,
+    WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, GarmentEntry, Hours,
@@ -1356,6 +1357,40 @@ fn the_diary_is_in_the_album_and_pages_can_go() {
         without_reading(&mut h),
         [UiEvent::DiaryPageRemoved("2026-02-01".into())]
     );
+}
+
+#[test]
+fn content_folders_are_switched_in_the_gallery() {
+    let mut input = input();
+    let pack = |name: &str, is_broken| PackItem {
+        name: name.to_lowercase(),
+        title: name.into(),
+        author: "Ada Kern".into(),
+        license: "CC0".into(),
+        lines: 12,
+        dances: 1,
+        things: 0,
+        is_on: true,
+        is_broken,
+    };
+    input.gallery = vec![pack("Karneval", false), pack("Kaputt", true)];
+    let mut h = open(input, Page::Figure);
+    h.get_by_label_contains("Mehr Inhalte").scroll_to_me();
+    h.run_ok();
+    h.get_by_label_contains("Mehr Inhalte").click();
+    h.run_ok();
+    assert_eq!(events(&mut h), [UiEvent::PacksWanted]);
+    h.get_by_label_contains("12 Sprüche, 1 Tanz");
+    switch(&mut h, "Karneval");
+    let off = UiEvent::PackSwitched {
+        name: "karneval".into(),
+        on: false,
+    };
+    assert_eq!(events(&mut h), [off]);
+    switch(&mut h, "Kaputt");
+    assert_eq!(events(&mut h), [], "there is nothing to switch");
+    click(&mut h, "Ordner öffnen");
+    assert_eq!(events(&mut h), [UiEvent::OpenPacksFolder]);
 }
 
 #[test]

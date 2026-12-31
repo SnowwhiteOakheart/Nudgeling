@@ -2197,6 +2197,11 @@ impl Life {
         self.hub.send(DaemonToStage::GreetFriend { how, meet });
     }
 
+    /// It holds this on its open hand.
+    pub(crate) fn shows_find(&self, find: Find) {
+        self.hub.send(DaemonToStage::ShowFind { find });
+    }
+
     /// A friend comes or is gone.
     pub(crate) fn receives(&self, visitor: bool) {
         self.has_visitor.store(visitor, Ordering::Relaxed);

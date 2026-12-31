@@ -243,5 +243,25 @@
     "colors": {"bye": "Next time I'll be the first to call “Last Card”! Bye!", "recall": "{name} gave me so many cards at Last Card. Hehe!"}
   },
   "presents": ["a shell", "a smooth pebble", "a cookie", "a colorful feather", "a glass marble", "a dried clover leaf", "a shiny button", "a paper star", "a little lantern"],
-  "games": {"dance": "dancing", "guess": "guessing numbers", "hands": "rock, paper, scissors", "handstand": "handstands", "tic_tac_toe": "Tic-tac-toe", "four": "Four in a row", "push_ups": "Push-ups", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
+  "games": {"dance": "dancing", "guess": "guessing numbers", "hands": "rock, paper, scissors", "handstand": "handstands", "tic_tac_toe": "Tic-tac-toe", "four": "Four in a row", "push_ups": "Push-ups", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"},
+  "stories": [
+    {"title": "The treasure map", "chapters": [
+      ["Just imagine: behind an old folder I found a treasure map!", "A real one? Where does it lead?"],
+      ["Remember the treasure map? It leads up a tower made of windows. I'm halfway up already!", "Just make sure none of them closes on you!"],
+      ["There is a chest at the very top of the tower! Only the key is missing.", "Have you looked under the doormat?"],
+      ["The key really was under the doormat! There were two coins in the chest. One of them is for you.", "For me? It will get a place of honor!"]
+    ]},
+    {"title": "The light at the edge", "chapters": [
+      ["At night something glows at the very edge of my screen. I don't dare go there.", "Maybe it is just lonely?"],
+      ["I waved at the light at the edge. And it blinked back!", "Then it surely wants to talk to you."],
+      ["The light is a little star! It fell down and can't find its way home.", "Then it needs a ladder. A very, very long one."],
+      ["The little star is back up there! As a thank-you it gave me a piece of its light. I want you to have it.", "Oh, how beautiful! I'll take good care of it."]
+    ]},
+    {"title": "The humming cave", "chapters": [
+      ["Something is humming in the mountain on my wallpaper. Do you hear things like that too?", "Here only the fan hums. Go and have a look!"],
+      ["I was in the humming cave! It gets louder when I hum along.", "Then sing something for it!"],
+      ["I sang in the cave, and the whole wall sparkled!", "That sounds like crystals. Singing crystals!"],
+      ["You were right, they are singing crystals! One fell right into my hand. It is for you.", "It really hums! Thank you!"]
+    ]}
+  ]
 }
