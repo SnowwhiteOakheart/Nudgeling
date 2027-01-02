@@ -3948,7 +3948,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 at_ease,
                 seated_on,
             } => {
-                ctx.life.percher().stage_seated(seated_on);
+                if let Some(window) = ctx.life.percher().stage_seated(seated_on) {
+                    ctx.life.lands_on(window);
+                }
                 ctx.life.avatar_state(anchor, bounds.height, busy);
                 ctx.life.in_menu(in_menu);
                 ctx.life.is_close(close, at_ease);

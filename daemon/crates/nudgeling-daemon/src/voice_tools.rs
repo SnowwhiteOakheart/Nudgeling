@@ -32,14 +32,16 @@ use nudgeling_desktop::{
     Camera, DesktopAdapter, DesktopError, Picture, Playing, WindowInfo, has_start_menu,
 };
 use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, HorizontalDirection, Language, PromptLanguage, UiLanguage,
+    ActionOutcome, DaemonToStage, HorizontalDirection, Language, PromptLanguage, ScreenPoint,
+    ScreenRect, UiLanguage,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;
 
-use crate::actions::{ActionRunner, InteractionKind, WindowAction};
+use crate::actions::{ActionRunner, InteractionKind, TASKBAR_PX, WindowAction};
 use crate::apps::{AppList, Launcher, best_match, is_heard_in};
+use crate::arranging;
 use crate::backup::Backups;
 use crate::body::{self, Body};
 use crate::closet::{self, Closet};
@@ -61,7 +63,7 @@ use crate::song_info::{Known, Library};
 use crate::songs;
 use crate::talks;
 use crate::tools::{Prepared, Tool, ToolBox};
-use crate::watching::{End, Refusal, Until, Watches};
+use crate::watching::{Bar, End, Refusal, Until, Watches};
 use crate::weather::{Day, Weather, WeatherError};
 use crate::web::{Found, Looked};
 use crate::web_search::{self, Search};
@@ -1368,9 +1370,15 @@ impl DesktopTools {
             }
         };
         let desktop = Arc::clone(&self.desktop);
+        let along = self.body.clone().map(Supporter::new);
+        let along = move |bar: Bar| {
+            if let Some(supporter) = &along {
+                supporter.sees(bar);
+            }
+        };
         let started = self
             .watches
-            .start(desktop, window.id, until, may_look, tell)
+            .start(desktop, window.id, until, may_look, along, tell)
             .await;
         match started {
             Ok(()) => "started: you watch that window now and tell the user by yourself. Say ONE \
@@ -1529,6 +1537,113 @@ impl DesktopTools {
             effort: 0.6,
         });
         format!("started: you now walk over and make the window {size} (takes a few seconds)")
+    }
+
+    /// The windows meant by `args`, on one monitor.
+    fn windows_to_arrange(&self, args: &Value) -> Result<Vec<WindowInfo>, String> {
+        let names = args.get("windows").and_then(Value::as_array);
+        let names = names.into_iter().flatten().filter_map(Value::as_str);
+        let mut named: Vec<WindowInfo> = Vec::new();
+        for name in names.filter(|name| !name.trim().is_empty()) {
+            let window = self.find_window(name)?;
+            if named.iter().any(|w| w.id == window.id) {
+                return Err(format!("only one visible window matches '{name}'"));
+            }
+            named.push(window);
+        }
+        if named.len() > arranging::MOST {
+            return Err("four windows at most".into());
+        }
+        if named.len() > 1 {
+            return Ok(named);
+        }
+        // Those in front come first; the named one or the front one says where.
+        let mut all = (self.desktop.get_visible_windows()).map_err(|e| e.to_string())?;
+        all.sort_by_key(|w| !w.is_foreground);
+        let first = named.pop().or_else(|| all.first().cloned());
+        let first = first.ok_or("no visible windows")?;
+        let screen = self.runner.screen_of(&first.rect);
+        let is_all = args.get("all").and_then(Value::as_bool).unwrap_or(false);
+        let most = if is_all { arranging::MOST } else { 2 };
+        all.retain(|w| w.id != first.id && self.runner.screen_of(&w.rect) == screen);
+        all.truncate(most - 1);
+        all.insert(0, first);
+        Ok(all)
+    }
+
+    /// Brings windows side by side, one after the other.
+    fn arrange_windows(&self, args: &Value) -> String {
+        const SETTLES: Duration = Duration::from_millis(350);
+        const TAKES: Duration = Duration::from_millis(1600);
+        let windows = match self.windows_to_arrange(args) {
+            Ok(windows) => windows,
+            Err(e) => return format!("error: {e}"),
+        };
+        if windows.len() < 2 {
+            return "not done: there is only one window on this monitor".into();
+        }
+        let first = windows[0].rect;
+        let middle = ScreenPoint::new(first.x + first.width / 2, first.y + first.height / 2);
+        let usual = || {
+            let screen = self.runner.screen_of(&first)?;
+            Some(ScreenRect {
+                height: screen.height - TASKBAR_PX,
+                ..screen
+            })
+        };
+        let Some(area) = self.desktop.work_area(middle).ok().or_else(usual) else {
+            return "not done: you cannot tell how large the screen is".into();
+        };
+        let frames: Vec<ScreenRect> = windows.iter().map(|w| w.rect).collect();
+        let Some(places) = arranging::places(&frames, area) else {
+            return "not done: the screen is too small for that many windows".into();
+        };
+        let moves: Vec<_> = (windows.into_iter().zip(places))
+            .filter(|(w, place)| w.is_maximized || !arranging::is_there(&w.rect, place))
+            .collect();
+        if moves.is_empty() {
+            return "not done: they stand side by side already".into();
+        }
+        if !self.may_move() {
+            return TOO_MANY_MOVES.to_owned();
+        }
+        let count = moves.len();
+        let (runner, desktop) = (Arc::clone(&self.runner), Arc::clone(&self.desktop));
+        let companion = self.companion.clone();
+        tokio::spawn(async move {
+            for (window, place) in moves {
+                if window.is_maximized {
+                    if let Err(err) = desktop.maximize_window(window.id, false) {
+                        tracing::warn!(window = %window.id, %err, "window stays maximized");
+                        continue;
+                    }
+                    tokio::time::sleep(SETTLES).await;
+                }
+                let done = runner
+                    .execute(WindowAction {
+                        kind: InteractionKind::Place(place),
+                        window: window.id,
+                        direction: HorizontalDirection::Right,
+                        distance_px: 0,
+                        duration: TAKES,
+                        effort: 0.5,
+                    })
+                    .await;
+                match done {
+                    Ok(report) if report.outcome == ActionOutcome::Completed => {}
+                    // The user wants something else.
+                    Ok(_) => return,
+                    Err(err) => tracing::warn!(window = %window.id, %err, "window not arranged"),
+                }
+            }
+            if let Some(companion) = &companion {
+                life::lock(companion).played(Now::at(&ZonedDateTime::now()));
+            }
+        });
+        format!(
+            "started: you now push {count} windows into place, one after the other (takes a few \
+             seconds each)"
+        )
     }
 
     fn list_windows(&self) -> String {
@@ -1733,6 +1848,34 @@ impl DesktopTools {
 }
 
 /// What it says once it stopped watching.
+/// Stands beside a progress bar and cheers it on.
+struct Supporter {
+    body: Body,
+    /// The quarter it has come to; `None` before it was there.
+    quarter: Mutex<Option<u8>>,
+}
+
+impl Supporter {
+    const fn new(body: Body) -> Self {
+        Self {
+            body,
+            quarter: Mutex::new(None),
+        }
+    }
+
+    fn sees(&self, bar: Bar) {
+        let now = bar.percent.unwrap_or(0) / 25;
+        let mut quarter = self.quarter.lock().unwrap_or_else(PoisonError::into_inner);
+        match *quarter {
+            None => self.body.joins(bar.area),
+            Some(was) if now > was => self.body.cheers(),
+            _ => {}
+        }
+        // The next step of an installation begins at the front again.
+        *quarter = Some(now);
+    }
+}
+
 fn watched(until: &Until, end: End, language: PromptLanguage) -> String {
     let (german, english) = match (end, until) {
         (End::Happened, Until::Finished) => (
@@ -1861,6 +2004,20 @@ impl ToolBox for DesktopTools {
                         "size": {"type": "string", "enum": ["bigger", "smaller", "maximum"]}
                     },
                     "required": ["target", "size"]
+                }),
+            }),
+            Tool::safe(ToolSpec {
+                name: "arrange_windows".into(),
+                description: "Push windows side by side so that they share the screen without \
+                    covering each other. Use it when the user wants windows side by side, in \
+                    order or tidied up."
+                    .into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "windows": {"type": "array", "items": {"type": "string"}, "description": "Part of the title of each window; leave it out for the two in front"},
+                        "all": {"type": "boolean", "description": "true to tidy up all windows of the monitor"}
+                    }
                 }),
             }),
             Tool::safe(ToolSpec {
@@ -2025,6 +2182,7 @@ impl ToolBox for DesktopTools {
             },
             ("move_window", _) => self.move_window(args),
             ("resize_window", _) => self.resize_window(args),
+            ("arrange_windows", _) => self.arrange_windows(args),
             ("launch_app", _) => self.launch(args).await,
             ("copy_text", _) => self.copy_text(args).await,
             (NOTEPAD_TOOL, _) => self.work_on_notepad(args),
@@ -2234,7 +2392,7 @@ mod tests {
     use nudgeling_brain::companion::needs::Temperament;
     use nudgeling_brain::memory::SqliteMemoryStore;
     use nudgeling_desktop::{MockDesktop, Playing};
-    use nudgeling_protocol::{ScreenRect, WindowId};
+    use nudgeling_protocol::WindowId;
 
     fn tools() -> (DesktopTools, Arc<MockDesktop>, Arc<SqliteMemoryStore>) {
         let desk = Arc::new(MockDesktop::new());
@@ -2316,6 +2474,37 @@ mod tests {
         assert!(r.starts_with("done") && !info().is_maximized, "{r}");
         let r = tools.call("resize_window", &to("huge")).await;
         assert!(r.starts_with("error"), "{r}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn arranges_windows_side_by_side() {
+        let (tools, desk, _) = tools();
+        tools
+            .runner
+            .set_screens(ScreenRect::new(0, 0, 1920, 1080), vec![]);
+        let rect = |id| desk.window_info(WindowId(id)).expect("window").rect;
+        let pair = json!({"windows": ["editor", "browser"]});
+        let r = tools.call("arrange_windows", &pair).await;
+        assert!(r.starts_with("started"), "{r}");
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        let (a, b) = (rect(1), rect(2));
+        assert!(a.right() < b.x || b.right() < a.x, "{a:?} {b:?}");
+        assert_eq!((a.width, a.height, a.y), (b.width, b.height, b.y));
+        let r = tools.call("arrange_windows", &json!({})).await;
+        assert!(r.contains("already"), "{r}");
+
+        // A window that fills the screen gets its normal size first.
+        desk.maximize_window(WindowId(1), true).expect("maximized");
+        let r = tools.call("arrange_windows", &json!({"all": true})).await;
+        assert!(r.starts_with("started"), "{r}");
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        assert!(!desk.window_info(WindowId(1)).expect("window").is_maximized);
+
+        let same = json!({"windows": ["editor", "notes"]});
+        assert!((tools.call("arrange_windows", &same).await).starts_with("error"));
+        desk.remove_window(WindowId(2));
+        let r = tools.call("arrange_windows", &json!({})).await;
+        assert!(r.contains("only one"), "{r}");
     }
 
     #[tokio::test(start_paused = true)]

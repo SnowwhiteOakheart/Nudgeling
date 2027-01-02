@@ -255,6 +255,31 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
         })
     }
 
+    /// The part of the monitor at `at` that windows fill when they are
+    /// maximized: all but the taskbar.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell (default).
+    fn work_area(&self, _at: ScreenPoint) -> Result<ScreenRect> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "work_area",
+            hint: "a usual taskbar is assumed",
+        })
+    }
+
+    /// Where the clock of the taskbar is, as long as the taskbar can be seen.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell (default).
+    fn taskbar_clock(&self) -> Result<Option<ScreenRect>> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "taskbar_clock",
+            hint: "nobody walks to the clock here",
+        })
+    }
+
     /// Whether the user has set the desktop to dark colors.
     ///
     /// # Errors

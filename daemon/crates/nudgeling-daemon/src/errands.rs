@@ -61,6 +61,11 @@ pub(crate) enum Errand {
         window: String,
         size: Size,
     },
+    /// Side by side; without names the two in front, or `all`.
+    Arrange {
+        windows: Vec<String>,
+        all: bool,
+    },
     Windows,
     /// `is_sure`: they said that it is a button or the like.
     Show {
@@ -261,6 +266,7 @@ pub(crate) fn hear(text: &str) -> Option<Errand> {
     if !has(&all, &["nicht", "not", "don", "never", "nie"]) {
         let acts = pushes(short)
             .or_else(|| resizes(short))
+            .or_else(|| arranges(short))
             .or_else(|| launches(short));
         // "Do you open files?" is a question.
         if let Some(errand) = acts.filter(|_| !is_question || asked) {
@@ -545,6 +551,67 @@ fn resizes(said: Said<'_>) -> Option<Errand> {
     })
 }
 
+/// Windows side by side: "Stell Word und den Browser nebeneinander".
+fn arranges(said: Said<'_>) -> Option<Errand> {
+    #[rustfmt::skip]
+    const PUTS: &[&str] = &[
+        "stelle", "stell", "schiebe", "schieb", "ordne", "lege", "leg", "packe", "pack", "mache", "mach",
+        "put", "place", "arrange", "move", "push",
+    ];
+    const BESIDE: &[&str] = &["nebeneinander", "side by side", "next to each other"];
+    const ENDS: &[&str] = &["stellen", "schieben", "anordnen", "legen"];
+    #[rustfmt::skip]
+    const BOTH: &[&str] = &[
+        "fenster", "beiden fenster", "zwei fenster", "windows", "two windows", "both windows", "both", "beide",
+    ];
+    #[rustfmt::skip]
+    const TIDIES: &[&str] = &[
+        "räume", "räum", "ordne", "sortiere", "sortier", "tidy up", "tidy", "arrange", "clean up", "organize",
+    ];
+    const ALL: &[&str] = &[
+        "fenster",
+        "alle fenster",
+        "windows",
+        "all windows",
+        "all my windows",
+    ];
+    const MINE: &[&str] = &["all the", "all of my"];
+    if let Some(rest) = said.after_any(TIDIES) {
+        let rest = rest.before_any(&["auf", "up"]).unwrap_or(rest);
+        if ALL.contains(&rest.without(MINE).without(ARTICLES).lower) {
+            return Some(Errand::Arrange {
+                windows: Vec::new(),
+                all: true,
+            });
+        }
+    }
+    let said = said.before_any(ENDS).unwrap_or(said);
+    let rest = said.before_any(BESIDE)?;
+    let rest = rest.after_any(PUTS).unwrap_or(rest);
+    if BOTH.contains(&rest.without(ARTICLES).lower) {
+        return Some(Errand::Arrange {
+            windows: Vec::new(),
+            all: false,
+        });
+    }
+    let (at, and) =
+        ([" und ", " and "].iter()).find_map(|and| Some((rest.lower.find(and)?, and)))?;
+    let part = |from: usize, to: usize| {
+        window(
+            Said {
+                text: &rest.text[from..to],
+                lower: &rest.lower[from..to],
+            }
+            .trimmed(),
+        )
+    };
+    let windows = vec![part(0, at)?, part(at + and.len(), rest.text.len())?];
+    Some(Errand::Arrange {
+        windows,
+        all: false,
+    })
+}
+
 fn launches(said: Said<'_>) -> Option<Errand> {
     let sure = said
         .after_any(&["öffne", "open", "launch"])
@@ -741,6 +808,37 @@ impl Errands {
                     return says("Schon dabei!".into(), "On it!".into());
                 }
                 // "Mach die Schrift größer" is about something else.
+                if result.contains("no visible window") {
+                    return None;
+                }
+                result
+            }
+            Errand::Arrange { windows, all } => {
+                let mut named = Vec::new();
+                for window in &windows {
+                    named.push(self.window(window).await);
+                }
+                let args = json!({"windows": named, "all": all});
+                let result = self.call("arrange_windows", args).await?;
+                if result.starts_with("started") {
+                    return says(
+                        "Ich schiebe sie zurecht!".into(),
+                        "I'll push them into place!".into(),
+                    );
+                }
+                if result.contains("already") {
+                    return says(
+                        "Die stehen doch schon nebeneinander.".into(),
+                        "They stand side by side already.".into(),
+                    );
+                }
+                if result.contains("only one window") {
+                    return says(
+                        "Hier ist nur ein Fenster.".into(),
+                        "There is only one window here.".into(),
+                    );
+                }
+                // "Stell Tisch und Stuhl nebeneinander" is about something else.
                 if result.contains("no visible window") {
                     return None;
                 }
@@ -1178,6 +1276,38 @@ mod tests {
             assert_eq!(hear(text), Some(Errand::Resize { window, size }), "{text}");
         }
         assert_eq!(hear("Mach dich größer"), None);
+        for (text, windows, all) in [
+            ("Stell die Fenster nebeneinander", vec![], false),
+            (
+                "Kannst du die beiden Fenster nebeneinander stellen?",
+                vec![],
+                false,
+            ),
+            (
+                "Stell Word und den Browser nebeneinander",
+                vec!["Word", "Browser"],
+                false,
+            ),
+            (
+                "Put the editor and Firefox side by side",
+                vec!["editor", "Firefox"],
+                false,
+            ),
+            ("Put the windows side by side, please", vec![], false),
+            ("Räum bitte die Fenster auf", vec![], true),
+            ("Räum meine Fenster auf", vec![], true),
+            ("Tidy up my windows", vec![], true),
+        ] {
+            let windows = windows.into_iter().map(String::from).collect();
+            assert_eq!(hear(text), Some(Errand::Arrange { windows, all }), "{text}");
+        }
+        for text in [
+            "Räum dein Zimmer auf",
+            "Räum auf",
+            "Setzt euch nebeneinander",
+        ] {
+            assert_eq!(hear(text), None, "{text}");
+        }
     }
 
     #[test]

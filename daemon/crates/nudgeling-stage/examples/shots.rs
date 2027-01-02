@@ -778,10 +778,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.play(8.0);
             }
             // Up with a ladder: "ladder@5" (5 s later), "ladder_gone@7", "ladder_fell@7" (then the window is taken
-            // away and she falls), "low": onto a low window.
+            // away and she falls), "ladder_beside@14": right below the upper edge of the screen she sits down from
+            // the ladder, "low": onto a low window.
             _ if name.starts_with("ladder") => {
                 let (name, seconds) = name.split_once('@').unwrap_or((name.as_str(), "6"));
-                // Right below the upper edge of the screen it sits down beside the ladder.
                 let (seat, edge) = if name == "ladder_beside" { (825, 750) } else { (1000, 1250) };
                 let y = if name == "ladder_beside" { 190 } else { 420 };
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": seat, "y": y},
@@ -791,6 +791,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.tell(json!({"type": "leave_seat", "window": 7, "window_gone": true}))?;
                     s.play(if name == "ladder_gone" { 1.15 } else { 3.0 });
                 }
+            }
+            // The window she sits on is pulled up fast and stops: "toss@0.3" (so long after that).
+            _ if name.starts_with("toss") => {
+                let seconds = name.split_once('@').map_or("0.3", |(_, seconds)| seconds);
+                let seat = |y: f32| json!({"x": 1000, "y": y as i32});
+                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": seat(700.0)}))?;
+                s.play(8.0);
+                for i in 1..=18 {
+                    s.tell(json!({"type": "seat_moved", "window": 7, "seat": seat(700.0 - 20.0 * i as f32)}))?;
+                    s.play(1.0 / 60.0);
+                }
+                s.play(seconds.parse()?);
             }
             "low" => {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 975}}))?;

@@ -1011,6 +1011,38 @@ fn peeks_over_a_window_and_comes_out_again() {
 }
 
 #[test]
+fn a_window_that_stops_on_its_way_up_throws_it() {
+    // How far above its seat it gets when the window goes up by `speed` (px/s).
+    let flies = |speed: f32| {
+        let mut c = controller();
+        let mut seat = vec2(1300.0, 1100.0);
+        c.sit_on(WINDOW, seat, false);
+        run(&mut c, 8.0);
+        assert!(c.is_at_rest());
+        for _ in 0..18 {
+            seat.y -= speed * DT;
+            c.move_seat(WINDOW, seat);
+            run(&mut c, DT);
+            assert!(
+                (c.seat_px().y - seat.y).abs() < 1.0,
+                "sits while it goes up"
+            );
+        }
+        let mut most = 0.0_f32;
+        for _ in 0..120 {
+            run(&mut c, DT);
+            most = most.max(seat.y - c.seat_px().y);
+        }
+        assert!((c.seat_px().y - seat.y).abs() < 1.0, "sits there again");
+        assert!(c.is_at_rest());
+        most / c.height_px()
+    };
+    assert!(flies(1.5 * controller().height_px()).abs() < 0.01);
+    let high = flies(5.0 * controller().height_px());
+    assert!((0.3..0.8).contains(&high), "{high}");
+}
+
+#[test]
 fn pulls_itself_up_hands_first() {
     // Down to the floor, and high above it.
     for (top, height) in [(900.0, 700), (500.0, 300)] {

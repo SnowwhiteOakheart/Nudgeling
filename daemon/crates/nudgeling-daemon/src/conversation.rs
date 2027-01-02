@@ -751,7 +751,9 @@ fn acknowledgement(
     }
     let lines = lines::of(language);
     match tool {
-        "move_window" | "resize_window" | "copy_text" | "launch_app" => Some(&lines.will_do),
+        "move_window" | "resize_window" | "arrange_windows" | "copy_text" | "launch_app" => {
+            Some(&lines.will_do)
+        }
         "remember" => Some(&lines.will_remember),
         // Not for the body: it may not feel like it.
         "set_alarm" => Some(&lines.all_right),

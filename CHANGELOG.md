@@ -28,6 +28,12 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion can remember which songs you play: if one comes often, it says so or asks whether it is your favorite. Switch this on under Settings → Privacy → Remember songs; it is off at first.
 - While your companion sits on a window, you can take it by the hand or foot and move it gently, without lifting it off.
 - Your companion pulls itself up behind a window: first you see its hands at the upper edge, then its eyes, and at last it leans on its folded arms and looks at you. It does so by itself, or when you say “Look over the window”.
+- Say “Put the windows side by side” or “Tidy up my windows”, and your companion pushes up to four windows into place so that none covers another. You can also name them: “Put Word and Firefox side by side”.
+- In hide and seek your companion now also hides behind your windows. Look for hands and eyes at an upper edge.
+- Pull the window your companion sits on up quickly and stop: it flies into the air and lands on its seat again.
+- If your companion may move windows, a window gives way a little when it lands on it, and springs back.
+- When an alarm rings, an appointment is near or the battery is low, your companion goes to the clock of the taskbar and points at it. So far only on Windows.
+- When your companion watches a progress bar for you, it goes to it and cheers it on.
 
 ### Changed
 

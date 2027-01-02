@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use nudgeling_desktop::{Control, ControlKind, DesktopAdapter, DesktopError};
-use nudgeling_protocol::WindowId;
+use nudgeling_protocol::{ScreenRect, WindowId};
 use tokio_util::sync::CancellationToken;
 
 use crate::apps::plain;
@@ -137,6 +137,25 @@ fn look(desktop: &dyn DesktopAdapter, window: WindowId) -> Look {
     }
 }
 
+/// A progress bar that is running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Bar {
+    pub area: ScreenRect,
+    pub percent: Option<u8>,
+}
+
+/// The widest bar that runs: small ones show parts of the work.
+fn bar(controls: &[Control]) -> Option<Bar> {
+    let bars = controls.iter().filter_map(|c| match c.kind {
+        ControlKind::Progress(percent) if percent != Some(100) => Some(Bar {
+            area: c.area,
+            percent,
+        }),
+        _ => None,
+    });
+    bars.max_by_key(|bar| bar.area.width)
+}
+
 /// Everything it watches right now; all of it ends with this.
 #[derive(Debug, Default)]
 pub(crate) struct Watches(Mutex<Running>);
@@ -156,13 +175,15 @@ impl Drop for Watches {
 
 impl Watches {
     /// Watches `window` and tells `tell` how it ended. `may_look` is asked
-    /// before every look; without it this ends silently.
+    /// before every look; without it this ends silently. While it waits for a
+    /// progress to be over, `along` hears how far it is.
     pub(crate) async fn start(
         &self,
         desktop: Arc<dyn DesktopAdapter>,
         window: WindowId,
         until: Until,
         may_look: impl Fn() -> bool + Send + 'static,
+        along: impl Fn(Bar) + Send + 'static,
         tell: impl FnOnce(End) + Send + 'static,
     ) -> Result<(), Refusal> {
         let looks = async move |desktop: Arc<dyn DesktopAdapter>| {
@@ -172,6 +193,15 @@ impl Watches {
         };
         let Look::Shows(controls) = looks(Arc::clone(&desktop)).await else {
             return Err(Refusal::Unknown);
+        };
+        let is_progress = until == Until::Finished;
+        let along = move |look: &Look| {
+            if let Look::Shows(controls) = look
+                && is_progress
+                && let Some(bar) = bar(controls)
+            {
+                along(bar);
+            }
         };
         let mut watch = Watch::begin(until, &controls)?;
         let (stop, alive) = {
@@ -184,6 +214,7 @@ impl Watches {
             running.each.push(Arc::downgrade(&alive));
             (running.stop.clone(), alive)
         };
+        along(&Look::Shows(controls));
         tokio::spawn(async move {
             let _alive = alive;
             let since = tokio::time::Instant::now();
@@ -195,9 +226,11 @@ impl Watches {
                 if !may_look() {
                     return;
                 }
-                if let Some(end) = watch.sees(&looks(Arc::clone(&desktop)).await) {
+                let look = looks(Arc::clone(&desktop)).await;
+                if let Some(end) = watch.sees(&look) {
                     break end;
                 }
+                along(&look);
                 if since.elapsed() >= AT_MOST {
                     break End::GaveUp;
                 }
@@ -223,7 +256,6 @@ impl Watches {
 mod tests {
     use super::*;
     use nudgeling_desktop::{MockDesktop, WindowInfo};
-    use nudgeling_protocol::ScreenRect;
 
     const WINDOW: WindowId = WindowId(7);
 
@@ -291,18 +323,22 @@ mod tests {
         });
         desktop.set_controls(WINDOW, vec![bar(Some(10))]);
         let watches = Watches::default();
+        let bars = Arc::new(Mutex::new(Vec::new()));
         let start = async || {
             let (tx, rx) = tokio::sync::oneshot::channel();
             let tell = move |end| {
                 let _ = tx.send(end);
             };
             let system: Arc<dyn DesktopAdapter> = desktop.clone();
-            let started = watches.start(system, WINDOW, Until::Finished, || true, tell);
+            let heard = Arc::clone(&bars);
+            let along = move |bar: Bar| heard.lock().expect("bars").push(bar.percent);
+            let started = watches.start(system, WINDOW, Until::Finished, || true, along, tell);
             started.await.map(|()| rx)
         };
         let told = start().await.expect("it watches");
         desktop.set_controls(WINDOW, vec![text("Fertig")]);
         assert_eq!(told.await, Ok(End::Happened));
+        assert_eq!(*bars.lock().expect("bars"), [Some(10)]);
         assert!(!watches.stop());
 
         desktop.set_controls(WINDOW, vec![bar(None)]);

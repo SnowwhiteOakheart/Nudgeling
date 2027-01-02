@@ -29,6 +29,7 @@ pub mod api_key;
 pub mod app;
 pub mod apps;
 pub mod around;
+mod arranging;
 pub mod association;
 pub mod audio_devices;
 pub mod backup;

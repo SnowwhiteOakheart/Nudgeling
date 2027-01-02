@@ -1282,6 +1282,31 @@ impl Body {
 
     /// Looks at `area` somewhere on the screen, goes beside it and points at it.
     pub(crate) fn shows(&self, area: ScreenRect) {
+        self.goes_beside(area);
+    }
+
+    /// Goes to something that happens there, if it has nothing else to do.
+    pub(crate) fn joins(&self, area: ScreenRect) {
+        if self.has_time() {
+            self.goes_beside(area);
+        }
+    }
+
+    /// Cheers, if it has nothing else to do.
+    pub(crate) fn cheers(&self) {
+        if self.has_time() {
+            self.hub.send(DaemonToStage::PlayGesture {
+                gesture: Gesture::Cheer,
+            });
+        }
+    }
+
+    fn has_time(&self) -> bool {
+        let may = self.life.as_ref().is_some_and(|life| life.may_wander());
+        may && !self.view().is_busy() && self.pastimes.doing().is_none()
+    }
+
+    fn goes_beside(&self, area: ScreenRect) {
         const BESIDE_PX: i32 = 280;
         const LOOKS: Duration = Duration::from_secs(10);
         let at = ScreenPoint::new(area.x + area.width / 2, area.y + area.height / 2);

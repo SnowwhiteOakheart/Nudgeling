@@ -29,6 +29,15 @@ impl Stage {
     fn route(&mut self, message: DaemonToStage) {
         use DaemonToStage as M;
         let c = &mut self.controller;
+        match message {
+            M::PeekOverWindow { window, rect, spot }
+                if self.game.covers(window, rect, from_point(spot), c) =>
+            {
+                return;
+            }
+            M::LeaveSeat { .. } => self.game.loses_cover(),
+            _ => {}
+        }
         if matches!(
             message,
             M::MoveAvatar { .. }

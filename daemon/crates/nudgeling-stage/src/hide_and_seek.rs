@@ -1,10 +1,10 @@
 //! Hide and seek: the figure announces it, vanishes and peeks out at a side of
-//! the desktop. A click finds it; after a while it comes out by itself. The
+//! the desktop, or over the edge of a window the daemon has found meanwhile. A click finds it; after a while it comes out by itself. The
 //! daemon hears about it (`hide_and_seek`) and finds the words.
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::Gesture;
-use nudgeling_protocol::{HideState, Locomotion, StageToDaemon};
+use nudgeling_protocol::{HideState, Locomotion, ScreenRect, StageToDaemon, WindowId};
 
 use crate::controller::Controller;
 use crate::geom::Rng;
@@ -31,6 +31,14 @@ enum Phase {
     Hidden,
 }
 
+/// A window to hide behind, and the point of its edge.
+#[derive(Debug, Clone, Copy)]
+struct Cover {
+    window: WindowId,
+    rect: ScreenRect,
+    spot: Vec2,
+}
+
 /// A side of the desktop: monitor and side.
 type Place = (usize, Side);
 
@@ -42,6 +50,7 @@ pub struct HideAndSeek {
     patience: f32,
     next_giggle: f32,
     place: Option<Place>,
+    cover: Option<Cover>,
     rng: Rng,
 }
 
@@ -61,12 +70,40 @@ impl HideAndSeek {
             return;
         }
         self.patience = 0.0;
+        self.cover = None;
         c.stop_gesture();
         c.stop_moving();
         self.enter(Phase::Counting);
         out.push(StageToDaemon::HideAndSeek {
             state: HideState::Counting,
         });
+    }
+
+    /// A window it may hide behind, or that window has moved; `false` if it is
+    /// not for this game.
+    pub fn covers(
+        &mut self,
+        window: WindowId,
+        rect: ScreenRect,
+        spot: Vec2,
+        c: &mut Controller,
+    ) -> bool {
+        match self.phase {
+            Phase::Counting | Phase::Vanished => {
+                self.cover = Some(Cover { window, rect, spot });
+                true
+            }
+            Phase::Hidden if c.is_hiding() => {
+                c.peek_over(window, rect, spot);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The window is gone, or something is before it.
+    pub fn loses_cover(&mut self) {
+        self.cover = None;
     }
 
     /// The user clicked it.
@@ -111,13 +148,20 @@ impl HideAndSeek {
                 self.enter(Phase::Vanished);
             }
             Phase::Vanished if self.time >= VANISH_S => self.slip_in(c),
+            // The window is gone: everybody sees it.
+            Phase::Hidden if self.place.is_none() && !c.is_hiding() => {
+                self.phase = Phase::Off;
+                out.push(StageToDaemon::HideAndSeek {
+                    state: HideState::Found,
+                });
+            }
             Phase::Hidden if self.time >= HIDE_S => {
                 self.come_out(c);
                 out.push(StageToDaemon::HideAndSeek {
                     state: HideState::NotFound,
                 });
             }
-            Phase::Hidden if self.time >= self.next_giggle => {
+            Phase::Hidden if self.time >= self.next_giggle && !c.is_hiding() => {
                 self.next_giggle += GIGGLE_S;
                 c.play(Gesture::Nuzzle);
             }
@@ -126,6 +170,16 @@ impl HideAndSeek {
     }
 
     fn slip_in(&mut self, c: &mut Controller) {
+        c.stop_gesture();
+        if let Some(Cover { window, rect, spot }) = self.cover.take() {
+            c.hide_at(window, rect, spot);
+            if c.is_hiding() {
+                self.place = None;
+                c.visible = true;
+                self.enter(Phase::Hidden);
+                return;
+            }
+        }
         let layout = &c.space.layout;
         let own = c.stays_on_monitor.then(|| layout.index_at(c.anchor));
         let mut free = places(layout, own);
@@ -134,7 +188,6 @@ impl HideAndSeek {
         }
         let place = free[self.rng.pick(free.len())];
         self.place = Some(place);
-        c.stop_gesture();
         c.teleport(spot(
             &c.space.layout,
             place,
@@ -147,6 +200,10 @@ impl HideAndSeek {
 
     fn come_out(&mut self, c: &mut Controller) {
         self.phase = Phase::Off;
+        if c.is_hiding() {
+            c.stop_hiding();
+            return;
+        }
         c.stop_gesture();
         let side = self.place.map_or(0.0, |(_, side)| side.sign());
         c.move_to(
@@ -207,6 +264,48 @@ mod tests {
         assert_eq!(places(&layout, Some(1)), [(1, Side::Left)], "stays there");
         assert_eq!(spot(&layout, (0, Side::Right), 50.0), vec2(2580.0, 1540.0));
         assert_eq!(spot(&layout, (1, Side::Left), 50.0), vec2(-2420.0, 1290.0));
+    }
+
+    #[test]
+    fn hides_behind_a_window() {
+        let (mut c, mut game, mut out) = (controller(), HideAndSeek::default(), Vec::new());
+        let rect = ScreenRect::new(1000, 900, 900, 700);
+        let (window, spot) = (WindowId(7), vec2(1400.0, 900.0));
+        let hide = |c: &mut Controller, game: &mut HideAndSeek, out: &mut Vec<_>| {
+            game.start(c, out);
+            assert!(game.covers(window, rect, spot, c));
+            assert!(!c.is_seat_bound(), "counts first");
+            game.update(COUNT_S, c, out);
+            game.update(VANISH_S, c, out);
+            assert!(c.visible && c.is_hiding() && c.holds_on_behind());
+        };
+        assert!(!game.covers(window, rect, spot, &mut c), "no game");
+        hide(&mut c, &mut game, &mut out);
+        let above = |c: &Controller| spot.y - (c.anchor.y - c.height_px());
+        let mut most = f32::MIN;
+        for _ in 0..600 {
+            run(&mut c, 1.0 / 60.0);
+            game.update(1.0 / 60.0, &mut c, &mut out);
+            most = most.max(above(&c));
+        }
+        assert!(most > 0.05 * c.height_px(), "its eyes look out: {most}");
+        assert!(most < 0.16 * c.height_px(), "no more than that: {most}");
+        assert!(game.covers(window, rect, spot, &mut c), "the window moved");
+        game.find(&mut c, &mut out);
+        run(&mut c, 5.0);
+        assert!(above(&c) > 0.2 * c.height_px(), "now it comes up");
+        assert_eq!(told(&out), [HideState::Counting, HideState::Found]);
+        c.stop_peeking();
+        run(&mut c, 12.0);
+        assert!(c.is_free());
+
+        // The window is closed: no hiding any more.
+        out.clear();
+        hide(&mut c, &mut game, &mut out);
+        c.leave_seat();
+        game.update(0.1, &mut c, &mut out);
+        assert!(!game.is_playing() && c.visible);
+        assert_eq!(told(&out), [HideState::Counting, HideState::Found]);
     }
 
     #[test]

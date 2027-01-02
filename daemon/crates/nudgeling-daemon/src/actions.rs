@@ -42,11 +42,13 @@ pub enum InteractionKind {
     Grow,
     /// Pushes it smaller on all sides, for good.
     Shrink,
+    /// Brings it to this place with this size, for good.
+    Place(ScreenRect),
 }
 
 impl InteractionKind {
     const fn resizes(self) -> bool {
-        matches!(self, Self::Grow | Self::Shrink)
+        matches!(self, Self::Grow | Self::Shrink | Self::Place(_))
     }
 }
 
@@ -152,6 +154,8 @@ pub struct ActionRunner {
     busy: AtomicBool,
     screens: std::sync::Mutex<Vec<ScreenRect>>,
     borrowed: std::sync::Mutex<Option<Borrowed>>,
+    /// When a window last gave way under it.
+    dipped: std::sync::Mutex<Option<tokio::time::Instant>>,
     /// Remembers a squeezed window beyond a crash.
     notes: Option<Notebook>,
 }
@@ -163,6 +167,20 @@ impl Drop for BusyGuard<'_> {
     fn drop(&mut self) {
         self.0.store(false, Ordering::Release);
     }
+}
+
+/// How far and how long a window gives way under somebody who lands on it, and
+/// how soon again.
+const DIP_PX: i32 = 5;
+const DIP: Duration = Duration::from_millis(260);
+const DIPS_AGAIN: Duration = Duration::from_secs(20);
+
+/// Down at once, back more slowly: how far at this `share` of the time.
+fn dip(share: f32) -> i32 {
+    let share = share.clamp(0.0, 1.0);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)] // A few pixels.
+    let down = ((share.sqrt() * std::f32::consts::PI).sin() * DIP_PX as f32).round() as i32;
+    down
 }
 
 /// After this a window is where it was last put.
@@ -190,7 +208,7 @@ const SHRINKS_TO: i32 = 75;
 /// It never makes a window smaller than this.
 const LEAST_SIZE_PX: (i32, i32) = (480, 320);
 /// Stays free at the bottom of the screen, where the taskbar may be.
-const TASKBAR_PX: i32 = 56;
+pub(crate) const TASKBAR_PX: i32 = 56;
 
 /// Closer to the edge of the screen the figure has no place to stand (px).
 const PLACE_PX: i32 = 160;
@@ -318,6 +336,7 @@ impl ActionRunner {
             busy: AtomicBool::new(false),
             screens: std::sync::Mutex::new(Vec::new()),
             borrowed: std::sync::Mutex::default(),
+            dipped: std::sync::Mutex::default(),
             notes: None,
         }
     }
@@ -354,7 +373,7 @@ impl ActionRunner {
     }
 
     /// The monitor most of `window` is on.
-    fn screen_of(&self, window: &ScreenRect) -> Option<ScreenRect> {
+    pub(crate) fn screen_of(&self, window: &ScreenRect) -> Option<ScreenRect> {
         let screens = self
             .screens
             .lock()
@@ -424,14 +443,27 @@ impl ActionRunner {
         let screen = self.screen_of(&info.rect);
         let side = grabs(&info.rect, grows, screen);
         let resize = if resizes {
-            let to = resized(info.rect, grows, side, screen);
-            let no_room = ActionError::NoRoom(if grows { "bigger" } else { "smaller" });
+            let (to, what) = match action.kind {
+                InteractionKind::Place(to) => ((to != info.rect).then_some(to), "closer to it"),
+                _ => (
+                    resized(info.rect, grows, side, screen),
+                    if grows { "bigger" } else { "smaller" },
+                ),
+            };
+            let no_room = ActionError::NoRoom(what);
             Some((info.rect, to.ok_or(no_room)?))
         } else {
             None
         };
         let direction = match (resize, side) {
             (None, _) => action.direction,
+            (Some((from, to)), _) if matches!(action.kind, InteractionKind::Place(_)) => {
+                if to.x + to.width / 2 < from.x + from.width / 2 {
+                    HorizontalDirection::Left
+                } else {
+                    HorizontalDirection::Right
+                }
+            }
             // It pulls outwards and pushes inwards.
             (Some(_), side) if grows => side,
             (Some(_), HorizontalDirection::Right) => HorizontalDirection::Left,
@@ -464,9 +496,10 @@ impl ActionRunner {
         let mut events = self.hub.subscribe_events();
         self.hub.send(match action.kind {
             // Looks the same.
-            InteractionKind::Push | InteractionKind::Squeeze | InteractionKind::Shrink => {
-                DaemonToStage::PushWindow(interaction)
-            }
+            InteractionKind::Push
+            | InteractionKind::Squeeze
+            | InteractionKind::Shrink
+            | InteractionKind::Place(_) => DaemonToStage::PushWindow(interaction),
             InteractionKind::Pull | InteractionKind::Grow => DaemonToStage::PullWindow(interaction),
         });
 
@@ -644,6 +677,55 @@ impl ActionRunner {
         }
     }
 
+    /// The window gives way a little, as if somebody heavy had landed on it, and
+    /// springs back. Whoever holds it or moves it meanwhile keeps it.
+    ///
+    /// # Errors
+    /// See [`ActionError`].
+    pub async fn dips(&self, window: WindowId) -> Result<(), ActionError> {
+        if (self.busy)
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Err(ActionError::Busy);
+        }
+        let _busy = BusyGuard(&self.busy);
+        {
+            let mut last = (self.dipped.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+            if last.is_some_and(|at| at.elapsed() < DIPS_AGAIN) {
+                return Ok(());
+            }
+            *last = Some(tokio::time::Instant::now());
+        }
+        let is_held = || self.desktop.primary_button().unwrap_or(false);
+        let info = self.desktop.window_info(window)?;
+        if !self.desktop.capabilities().move_windows || info.is_maximized || is_held() {
+            return Ok(());
+        }
+        let home = info.rect.origin();
+        let started = tokio::time::Instant::now();
+        let mut ticks = tokio::time::interval(Duration::from_millis(16));
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            ticks.tick().await;
+            let now = self.desktop.window_info(window)?;
+            // Windows follow with a short delay.
+            let is_ours = now.rect.x == home.x
+                && (home.y - 1..=home.y + DIP_PX + 1).contains(&now.rect.y)
+                && !now.is_maximized
+                && !is_held();
+            if !is_ours {
+                return Ok(());
+            }
+            let share = started.elapsed().as_secs_f32() / DIP.as_secs_f32();
+            let y = home.y + dip(share);
+            (self.desktop).set_window_position(window, ScreenPoint::new(home.x, y))?;
+            if share >= 1.0 {
+                return Ok(());
+            }
+        }
+    }
+
     fn lock_borrowed(&self) -> std::sync::MutexGuard<'_, Option<Borrowed>> {
         self.borrowed
             .lock()
@@ -812,6 +894,47 @@ mod tests {
             .expect("push");
         assert_eq!(report.outcome, ActionOutcome::Completed);
         assert_eq!(report.final_position, ScreenPoint::new(1200, 100));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_window_gives_way_and_springs_back() {
+        assert_eq!((dip(0.0), dip(0.25), dip(1.0)), (0, DIP_PX, 0));
+        let desk = Arc::new(MockDesktop::new());
+        desk.insert_window(window(false));
+        let runner = Arc::new(runner(Arc::clone(&desk)));
+        let rect = || desk.window_info(WindowId(5)).expect("window").rect;
+        let dips = || {
+            let runner = Arc::clone(&runner);
+            tokio::spawn(async move { runner.dips(WindowId(5)).await })
+        };
+        let run = dips();
+        tokio::time::sleep(Duration::from_millis(70)).await;
+        assert!(rect().y > 102, "{:?}", rect());
+        run.await.expect("ends").expect("dips");
+        assert_eq!(rect(), window(false).rect);
+
+        // Not again at once.
+        let run = dips();
+        tokio::time::sleep(Duration::from_millis(70)).await;
+        assert_eq!(rect().y, 100);
+        run.await.expect("ends").expect("rests");
+
+        // The user takes it meanwhile: it stays where they put it.
+        tokio::time::sleep(DIPS_AGAIN).await;
+        let run = dips();
+        tokio::time::sleep(Duration::from_millis(70)).await;
+        desk.insert_window(WindowInfo {
+            rect: ScreenRect::new(300, 250, 600, 400),
+            ..window(false)
+        });
+        run.await.expect("ends").expect("lets go");
+        assert_eq!((rect().x, rect().y), (300, 250));
+
+        // One that fills the screen does not move.
+        tokio::time::sleep(DIPS_AGAIN).await;
+        desk.insert_window(window(true));
+        runner.dips(WindowId(5)).await.expect("nothing to do");
+        assert_eq!(rect().y, 100);
     }
 
     #[tokio::test(start_paused = true)]

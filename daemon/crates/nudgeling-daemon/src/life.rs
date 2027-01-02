@@ -2664,8 +2664,26 @@ impl Life {
         let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         self.pastimes.stop();
+        if state == HideState::Counting {
+            self.hides_behind_window();
+        }
         let reaction = lock(&self.companion).hid(now, state);
         self.react(reaction);
+    }
+
+    /// While it counts it may find a window to hide behind; else it takes an
+    /// edge of the desktop.
+    fn hides_behind_window(&self) {
+        const OFTEN: f32 = 0.65;
+        /// Longer than the game.
+        const HIDES_FOR: Duration = Duration::from_secs(70);
+        let (may, place) = {
+            let mut companion = lock(&self.companion);
+            (companion.roll() < OFTEN, companion.roll())
+        };
+        if may && let Err(err) = self.percher.peek(place, HIDES_FOR) {
+            tracing::debug!(%err, "no window to hide behind");
+        }
     }
 
     /// The user or the figure made a move on the board in the menu. It may say
@@ -3044,6 +3062,9 @@ impl Life {
             lock(&self.companion).put_back_alarm(alarm);
             return false;
         }
+        if habit.is_none() {
+            self.goes_to_clock();
+        }
         // It says so once more when it may: behind the windows, or without its
         // text, it is easy to miss.
         if habit.is_none() && (is_secret || !held.may_speak()) {
@@ -3058,6 +3079,39 @@ impl Life {
             self.has_a_tea();
         }
         true
+    }
+
+    /// Nobody minds if it walks around now.
+    pub(crate) fn may_wander(&self) -> bool {
+        self.everyday.discretion().may_wander()
+    }
+
+    /// Goes to the clock of the taskbar and points at it, if it has time.
+    fn goes_to_clock(&self) {
+        // Behind the windows it goes where it is seen.
+        if self.settings().is_behind {
+            return;
+        }
+        if let Ok(Some(clock)) = self.desktop.taskbar_clock() {
+            self.body().joins(clock);
+        }
+    }
+
+    /// It has just sat down on `window`, which gives way a little under it if
+    /// it may move windows.
+    pub(crate) fn lands_on(&self, window: WindowId) {
+        let Some((runner, settings)) = &self.nudges else {
+            return;
+        };
+        if !settings.get().nudges_windows {
+            return;
+        }
+        let runner = Arc::clone(runner);
+        tokio::spawn(async move {
+            if let Err(err) = runner.dips(window).await {
+                tracing::debug!(%err, "the window does not give way");
+            }
+        });
     }
 
     /// Drinks something itself, if it has time.
@@ -3083,6 +3137,9 @@ impl Life {
                 ..Reaction::default()
             })
             .await;
+        if told {
+            self.goes_to_clock();
+        }
         if !told {
             self.everyday.put_back(id);
         } else if !self.everyday.discretion().may_speak() {
@@ -3474,6 +3531,10 @@ impl Life {
             .look_at_computer(now, settings.notices_computer)
             .or_else(|| self.remark(now, scene, lively && !typing))
         {
+            if topic == Topic::BatteryLow {
+                // Its icon is beside the clock.
+                self.goes_to_clock();
+            }
             let song = song.filter(|_| topic == Topic::SeeMusic);
             self.remark_on(song, Topic::SeeSong, topic);
             return;
@@ -4976,6 +5037,70 @@ mod tests {
         assert!(!life.comes_into_sight(at(1000)));
         wait().await;
         assert!(!life.comes_into_sight(at(1000)) && !life.percher.is_sitting());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn goes_to_the_clock_if_it_has_time() {
+        let desktop = Arc::new(MockDesktop::new());
+        let walks = |life: &Life| {
+            let mut sent = life.hub.subscribe_commands();
+            life.goes_to_clock();
+            std::iter::from_fn(|| sent.try_recv().ok()).find_map(|message| match message {
+                DaemonToStage::MoveAvatar { target, .. } => Some(target.x),
+                _ => None,
+            })
+        };
+        let screen = ScreenRect::new(0, 0, 1920, 1080);
+        let life = behind(&desktop, false);
+        *life.lock_stage() = StageView::at(screen, 400, false);
+        assert_eq!(walks(&life), None, "no clock to be seen");
+        desktop.set_taskbar_clock(Some(ScreenRect::new(1830, 1032, 80, 48)));
+        let x = walks(&life).expect("goes there");
+        assert!((1500..1830).contains(&x), "beside it: {x}");
+        *life.lock_stage() = StageView::at(screen, 400, true);
+        assert_eq!(walks(&life), None, "has something else to do");
+        let life = behind(&desktop, true);
+        *life.lock_stage() = StageView::at(screen, 400, false);
+        assert_eq!(walks(&life), None, "a window may be there");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_window_gives_way_only_if_it_may() {
+        let desktop = Arc::new(MockDesktop::new());
+        desktop.insert_window(window(1, 300, true));
+        let life = behind(&desktop, false);
+        life.lands_on(WindowId(1));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(
+            desktop.recorded_moves().is_empty(),
+            "the user does not want that"
+        );
+        let (_, settings) = life.nudges.clone().expect("nudges");
+        settings.change(|s| s.nudges_windows = true);
+        let was = desktop.window_info(WindowId(1)).expect("window").rect;
+        life.lands_on(WindowId(1));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(!desktop.recorded_moves().is_empty());
+        assert_eq!(desktop.window_info(WindowId(1)).expect("window").rect, was);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn finds_a_window_to_hide_behind_while_it_counts() {
+        let desktop = Arc::new(MockDesktop::new());
+        desktop.insert_window(WindowInfo {
+            rect: ScreenRect::new(300, 400, 900, 640),
+            ..window(1, 0, true)
+        });
+        let life = behind(&desktop, false);
+        let mut often = 0;
+        for _ in 0..40 {
+            life.hid(HideState::Counting);
+            often += usize::from(life.percher.is_sitting());
+            life.percher.leave();
+        }
+        assert!((10..40).contains(&often), "now and then: {often}");
+        life.hid(HideState::Found);
+        assert!(!life.percher.is_sitting());
     }
 
     #[tokio::test(start_paused = true)]

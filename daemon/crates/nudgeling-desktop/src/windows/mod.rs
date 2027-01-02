@@ -28,6 +28,7 @@ pub(crate) mod reading;
 mod readings;
 pub(crate) mod start_menu;
 pub(crate) mod store;
+mod taskbar;
 mod test_window;
 pub(crate) mod tray;
 
@@ -310,6 +311,10 @@ fn monitor_rect(hwnd: HWND) -> Option<ScreenRect> {
 }
 
 fn rect_of_monitor(monitor: HMONITOR) -> Option<ScreenRect> {
+    Some(rect_from(monitor_info(monitor)?.rcMonitor))
+}
+
+fn monitor_info(monitor: HMONITOR) -> Option<MONITORINFO> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -317,7 +322,7 @@ fn rect_of_monitor(monitor: HMONITOR) -> Option<ScreenRect> {
     // SAFETY: `info` is a valid, size-initialised out struct.
     unsafe { GetMonitorInfoW(monitor, &raw mut info) }
         .as_bool()
-        .then(|| rect_from(info.rcMonitor))
+        .then_some(info)
 }
 
 /// Whether a window has the monitor for itself. One that is only maximized
@@ -493,6 +498,21 @@ impl DesktopAdapter for Win32Desktop {
             });
         }
         Ok(key_presses::KeyCounter::count())
+    }
+
+    fn work_area(&self, at: ScreenPoint) -> Result<ScreenRect> {
+        let at = POINT { x: at.x, y: at.y };
+        // SAFETY: plain query with a point and a flag.
+        let monitor = unsafe { MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST) };
+        let info = monitor_info(monitor).ok_or_else(|| DesktopError::Os {
+            code: -1,
+            message: "the monitor does not tell its size".into(),
+        })?;
+        Ok(rect_from(info.rcWork))
+    }
+
+    fn taskbar_clock(&self) -> Result<Option<ScreenRect>> {
+        Ok(taskbar::clock())
     }
 
     fn prefers_dark(&self) -> Result<bool> {

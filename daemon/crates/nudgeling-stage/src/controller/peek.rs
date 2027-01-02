@@ -61,6 +61,10 @@ const LOOKS_S: f32 = 7.0;
 const CHIN_EVERY_S: f32 = 15.0;
 const CHIN_S: f32 = 6.0;
 
+/// Hiding it looks out for a while and then ducks again (s).
+const SPIES_S: f32 = 5.0;
+const DUCKS_S: f32 = 3.5;
+
 /// The window stands so far before the middle of its body, in body heights.
 const BEFORE: f32 = 0.125;
 /// Fingers can be seen so far to both sides of a wrist and below the edge, in
@@ -121,6 +125,8 @@ pub(super) struct Peeking {
     is_right_first: bool,
     /// Its body is posed for it.
     is_posed: bool,
+    /// It plays hide and seek: no more than its eyes come up.
+    is_shy: bool,
 }
 
 impl Controller {
@@ -150,6 +156,39 @@ impl Controller {
             ..Peeking::default()
         };
         self.walks_to(side);
+    }
+
+    /// Is behind the window at once and takes hold of its edge, for hide and
+    /// seek.
+    pub fn hide_at(&mut self, window: WindowId, rect: ScreenRect, spot: Vec2) {
+        self.peek_over(window, rect, spot);
+        if !self.is_peeking() {
+            return;
+        }
+        let floor = self.space.layout.floor_at(vec2(spot.x, self.anchor.y));
+        self.teleport(vec2(spot.x, floor));
+        self.peek.is_shy = true;
+        self.peek.side = self.way_in(rect);
+        self.peek.depth = self.depth_of_hands();
+        self.rig.set_facing(0.0);
+        self.go(Step::Reach);
+        self.place();
+    }
+
+    /// Hides behind a window.
+    #[must_use]
+    pub fn is_hiding(&self) -> bool {
+        self.is_peeking() && self.peek.is_shy
+    }
+
+    /// The game is over: now it pulls itself up all the way.
+    pub fn stop_hiding(&mut self) {
+        if self.is_hiding() {
+            self.peek.is_shy = false;
+            if self.peek.step == Step::Peek {
+                self.go(Step::PullUp);
+            }
+        }
     }
 
     fn walks_to(&mut self, x: f32) {
@@ -387,16 +426,20 @@ impl Controller {
             Step::Beside | Step::Behind => {}
             Step::Reach => self.reach(delta),
             Step::PullUp => {
+                let is_shy = self.peek.is_shy;
                 let eyes = lerp(
                     self.peek.from,
                     EYES,
                     smoothstep(0.0, 0.42, time / PULL_UP_S),
                 );
                 // A short look around with its eyes only.
-                self.peek.depth = lerp(eyes, RESTS, smoothstep(0.62, 1.0, time / PULL_UP_S));
+                let more = if is_shy { EYES } else { RESTS };
+                self.peek.depth = lerp(eyes, more, smoothstep(0.62, 1.0, time / PULL_UP_S));
                 self.place();
                 self.pose_hands(1.0);
-                if time >= PULL_UP_S {
+                if time >= PULL_UP_S && is_shy {
+                    self.go(Step::Peek);
+                } else if time >= PULL_UP_S {
                     self.go(Step::Settle);
                 }
             }
@@ -412,7 +455,14 @@ impl Controller {
             Step::Peek => {
                 let round = time % CHIN_EVERY_S - (CHIN_EVERY_S - CHIN_S);
                 let down = smoothstep(0.0, 1.2, round) - smoothstep(CHIN_S - 1.2, CHIN_S, round);
-                self.peek.depth = lerp(RESTS, CHIN_DOWN, down);
+                self.peek.depth = if self.peek.is_shy {
+                    let round = time % (SPIES_S + DUCKS_S) - SPIES_S;
+                    let ducks =
+                        smoothstep(0.0, 0.5, round) - smoothstep(DUCKS_S - 0.7, DUCKS_S, round);
+                    lerp(EYES, self.depth_of_hands(), ducks)
+                } else {
+                    lerp(RESTS, CHIN_DOWN, down)
+                };
                 self.place();
                 self.pose_hands(1.0);
             }

@@ -372,7 +372,7 @@ impl Controller {
                 if self.is_curled_up() != curled {
                     self.rig.set_body_state(self.seated_state());
                 }
-                let at = self.seat_anchor();
+                let at = self.seat_anchor() - vec2(0.0, self.tossed_px());
                 if at != self.anchor {
                     self.anchor = at;
                     self.sync_position();

@@ -786,22 +786,25 @@ impl Percher {
         state.screens = home.map_or_else(|| state.all.clone(), |home| vec![home]);
     }
 
-    /// What the stage says it sits on.
-    pub fn stage_seated(&self, seated_on: Option<WindowId>) {
+    /// What the stage says it sits on. Returns the window it has just landed on.
+    pub fn stage_seated(&self, seated_on: Option<WindowId>) -> Option<WindowId> {
         let mut state = self.lock();
-        let Some(sitting) = &mut state.sitting else {
-            return;
-        };
+        let sitting = state.sitting.as_mut()?;
+        let mut lands = None;
         if seated_on == Some(sitting.window) {
             if !sitting.arrived && sitting.how == How::Peeks {
                 // Getting up there takes a while.
                 sitting.until = sitting.until.max(Instant::now() + sitting.stay);
             }
+            let is_soft = sitting.how.is_on_edge() && sitting.ladder.is_none();
+            lands = (is_soft && !sitting.arrived && sitting.window != WindowId::FLOOR)
+                .then_some(sitting.window);
             sitting.arrived = true;
         } else if sitting.arrived {
             // Picked up, pushed a window, went for a walk.
             state.sitting = None;
         }
+        lands
     }
 
     /// Does it sit or is it on its way to a seat?

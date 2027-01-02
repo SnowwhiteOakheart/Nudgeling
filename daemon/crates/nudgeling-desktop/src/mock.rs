@@ -13,6 +13,7 @@ use crate::{
 
 #[derive(Debug, Default)]
 struct MockState {
+    clock: Option<ScreenRect>,
     windows: Vec<WindowInfo>,
     cursor: ScreenPoint,
     fullscreen: bool,
@@ -53,6 +54,11 @@ impl MockDesktop {
         // A poisoned mutex only means a test panicked mid-update; the data is
         // still usable for diagnostics.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The taskbar has a clock there.
+    pub fn set_taskbar_clock(&self, clock: Option<ScreenRect>) {
+        self.lock().clock = clock;
     }
 
     /// The user holds the primary button, or lets go of it.
@@ -243,6 +249,10 @@ impl DesktopAdapter for MockDesktop {
         let window = state.windows.iter_mut().find(|w| w.id == id);
         window.ok_or(DesktopError::WindowNotFound(id))?.is_maximized = on;
         Ok(())
+    }
+
+    fn taskbar_clock(&self) -> Result<Option<ScreenRect>> {
+        Ok(self.lock().clock)
     }
 
     fn is_fullscreen_active(&self) -> Result<bool> {

@@ -383,6 +383,11 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   `WS_EX_NOACTIVATE`, shell classes (`Progman`, `WorkerW`, taskbar), excluded pids (the stage).
 * Maximized/minimized windows are refused (`WindowStateRefused`), elevated windows yield
   `AccessDenied` or are caught by the drift check.
+* **Side by side** (`arranging.rs`, tool `arrange_windows`, errand `Arrange`): only when asked. Two to four windows of one monitor share its work area
+  (`DesktopAdapter::work_area`); each goes to the field that costs all of them the shortest way, as `InteractionKind::Place`, one after the other. A maximized one gets its normal size first.
+  If the user steps in, the rest stays where it is.
+* **Landing** (`ActionRunner::dips`, only with `nudges_windows`): a window on which the figure sits down goes 5 px down and back within 260 ms, at most every 20 s. Before each step
+  it has to be where it was last put, and no button may be held; otherwise it is left alone.
 * `TestWindow`: daemon-owned window with its own message loop, used by `demo-push` and tests
   so development never touches the user's windows.
 
@@ -473,6 +478,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   walks around the window and goes behind it, jumps up or ducks, takes hold of the edge with one hand after the other, pulls itself up, looks over with its eyes only, and
   at last rests on its folded arms; only then it reports the window as its seat. The overlay stays in front of all
   windows: the renderer leaves out what the window covers (`Renderer::hide_behind`), and clicks there go to the window.
+  Hide and seek uses the same way: while the stage counts, the daemon may send `peek_over_window` (`Life::hides_behind_window`); then it is behind that window at once, and only
+  its hands and eyes come up (`hide_at`) until it is found. If the window goes, it is found too.
   Only fingers are seen before it: `Over` tells where the hands are and how far in front of the body the window stands, and a plane at that depth (`edge.wgsl`) covers the rest.
 * `InteractionKind::Squeeze` looks like a push to the stage, but only the pushed edge gives way (`set_window_rect`).
   `ActionRunner` remembers the former size and gives it back, unless the user changed the window meanwhile.
@@ -841,7 +848,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   four right at 280–360 ms per sentence once warm.
 * **Tool calls** (`voice_tools.rs`, all `safe` tier): `move_window` (target `focused` or a title
   part, left/right, small/medium/large, push/pull → `ActionRunner` in the background, so the buddy
-  talks while walking over), `list_windows`, `show_control`, `watch_window`, `now_playing` (name of the song or video), `remember` (long-term memory), `set_alarm`, `list_alarms`,
+  talks while walking over), `arrange_windows`, `list_windows`, `show_control`, `watch_window`, `now_playing` (name of the song or video), `remember` (long-term memory), `set_alarm`, `list_alarms`,
   `cancel_alarm`, `add_appointment`, `list_appointments`, `cancel_appointment`, `pomodoro`, `cook_along`, `use_body`. llama-server streams
   OpenAI-style `delta.tool_calls`; `sse::StreamDecoder` assembles them, the conversation runs up to
   2 tool rounds per turn and speaks a short acknowledgement ("Okay, mach ich!") as soon as a call
@@ -999,7 +1006,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   play through the speaker of the conversation (lip-sync, echo and mute included) but do not count as talking, so a line may follow at once.
   Silent in quiet hours, in full screen, in a meeting, when muted, hidden or watched by others.
 * **Playing without a menu** (`play.rs`, `life/mischief.rs`): `set_ride` tells the stage how it takes a shaken seat (`ride.rs`: clings,
-  balances, enjoys, falls off), `seat_shaken` comes back. A waved pointer (`pointer_waved`) starts `chase_pointer` (`chase.rs`).
+  balances, enjoys, falls off), `seat_shaken` comes back.
+  A window that stops at once on its way up throws it off its seat (`Toss`), onto which it falls back. A waved pointer (`pointer_waved`) starts `chase_pointer` (`chase.rs`).
 * **Pranks** (setting `mischief`, off at first): pointer, front, icons; at least 14 minutes apart, never in quiet hours, full screen, a
   meeting or before others. What the user does within 90 s is the answer (`answers_prank`) and shapes its traits; a shy figure tidies up.
 * **Threads over days** (`threads.rs`): each figure may have one goal (`Goals` in its `Nature`: book, handstand, fish; the traits weigh
@@ -1088,7 +1096,7 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   window, never the contents of fields. One request with everything cached, 2.5 s for each answer of the program, 6 s altogether; browsers begin to tell only
   when somebody asks, so a window with few controls is asked twice. Two tools use it, only on request and only with the switch for window titles:
   `show_control` finds the best name (`showing.rs`), draws a frame (`show_frame`, a window of its own that clicks go through) and sends the
-  figure beside it; `watch_window` looks every 5 s until a progress bar is over, or words appear or are gone (`watching.rs`; twice the same before it
+  figure beside it; `watch_window` looks every 5 s until a progress bar is over (meanwhile the figure stands beside it and cheers at every quarter, `Supporter`), or words appear or are gone (`watching.rs`; twice the same before it
   counts, minimized windows are waited for, at most three and six hours). The end comes as a reminder, so it reaches the user in a
   meeting or while the figure is hidden, too. The model only hears whether something was found, never what a window says: a web page
   could otherwise give it orders.
@@ -1108,6 +1116,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   is there, for a remark if the day brings rain, snow, a thunderstorm, 30 °C or no degree above zero. `Day::stirs` is the one place that says
   how it takes such a day: hands over its head, cheering, startled, fanning itself or shivering. It shows that with the remark, with an
   answer about today, and about every 45 min by day while it has its hands free, from what it knows already (nothing is asked for that).
+* **The clock of the taskbar** (`DesktopAdapter::taskbar_clock`, Windows only; it reads frames of windows, nothing else): with an alarm, an appointment or a low battery the figure goes there and points at it,
+  if it has time and may walk around (`Life::goes_to_clock`). Not behind the windows.
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
   `StageHub` of its own, so messages never get mixed up. Its size makes up for
