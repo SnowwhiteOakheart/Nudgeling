@@ -43,6 +43,71 @@ pub fn is_only_a_sound(text: &str) -> bool {
         .all(|word| SOUNDS.contains(&word.as_str()))
 }
 
+/// Whether the user wants silence right now: "Stopp!", "warte mal", or only the
+/// name, which is a call.
+#[must_use]
+pub fn is_a_halt(text: &str, names: &[String]) -> bool {
+    /// Anywhere in a few words.
+    #[rustfmt::skip]
+    const HALTS: &[&str] = &[
+        "stopp", "stop", "halt", "warte", "wart", "warten", "moment", "sekunde", "ruhe", "still", "leise",
+        "hör auf", "aufhören", "schluss", "genug", "reicht", "klappe", "schweig", "psst", "pst", "pause",
+        "wait", "hold on", "quiet", "silence", "enough", "shut up", "hush", "shush",
+        "arrête", "attends", "attendez", "tais toi", "ça suffit", "chut",
+        "espera", "basta", "silencio", "cállate", "alto",
+        "aspetta", "ferma", "fermati", "silenzio", "zitta", "zitto",
+        "espere", "pare", "chega", "silêncio", "cala a boca",
+        "стоп", "стой", "подожди", "хватит", "тихо", "замолчи", "перестань",
+    ];
+    /// These mean something else beside other words.
+    const ALONE: &[&str] = &["para", "para para", "para ya", "等", "停"];
+    /// Written without spaces.
+    #[rustfmt::skip]
+    const GLYPHS: &[&str] = &[
+        "停下", "停一下", "等等", "等一下", "别说了", "別說了", "安静", "安靜", "闭嘴", "够了",
+        "待って", "ストップ", "止めて", "やめて", "静かに", "もういい", "黙って",
+        "잠깐", "멈춰", "그만", "기다려", "조용히", "스톱",
+    ];
+    const MOST_WORDS: usize = 5;
+    const MOST_GLYPHS: usize = 10;
+    let words = words(text);
+    let is_name = |word: &String| names.iter().any(|name| self::words(name).contains(word));
+    let is_hello = |word: &String| ["hey", "hallo", "hello", "du"].contains(&word.as_str());
+    if words.iter().any(is_name) && words.iter().all(|w| is_name(w) || is_hello(w)) {
+        return true;
+    }
+    let said = words.join(" ");
+    let spaced = format!(" {said} ");
+    ALONE.contains(&said.as_str())
+        || words.len() <= MOST_WORDS && HALTS.iter().any(|h| spaced.contains(&format!(" {h} ")))
+        || said.chars().count() <= MOST_GLYPHS && GLYPHS.iter().any(|h| said.contains(h))
+}
+
+/// Whether it only shows that somebody listens: "Ja, stimmt", "ach so", "cool".
+#[must_use]
+pub fn is_agreement(text: &str) -> bool {
+    #[rustfmt::skip]
+    const WORDS: &[&str] = &[
+        "ja", "jaja", "jap", "jep", "jo", "joa", "jup", "nee", "ne", "na", "genau", "stimmt", "richtig", "ok",
+        "okay", "okey", "klar", "gut", "super", "cool", "toll", "schön", "echt", "wirklich", "ach", "achso", "so",
+        "aha", "verstehe", "verstanden", "krass", "wow", "interessant", "eben", "wahr", "danke", "das", "ist",
+        "ich", "auch", "sehr", "finde", "total", "absolut", "logisch", "nice", "hm", "mhm", "oh", "ah",
+        "yes", "yeah", "yep", "yup", "right", "true", "sure", "exactly", "great", "really", "i", "see", "that",
+        "s", "is", "got", "it", "thanks", "good", "fine", "indeed",
+        "oui", "ouais", "d", "accord", "exact", "vrai", "c", "est", "bien", "merci", "super",
+        "sí", "si", "vale", "claro", "exacto", "cierto", "bueno", "gracias",
+        "sì", "certo", "esatto", "vero", "bene", "bello", "grazie",
+        "sim", "certo", "claro", "exato", "verdade", "legal", "tá", "obrigado", "obrigada",
+        "да", "ага", "точно", "верно", "ясно", "понятно", "хорошо", "круто", "правда", "спасибо",
+        "嗯", "对", "對", "对啊", "是", "是的", "是啊", "好", "好的", "没错", "真的", "知道了",
+        "うん", "はい", "そう", "そうだね", "そうなんだ", "なるほど", "へえ", "ほんと", "本当", "すごい", "わかった",
+        "네", "응", "그래", "맞아", "맞아요", "진짜", "그렇구나", "좋아", "알았어",
+    ];
+    const MOST_WORDS: usize = 6;
+    let words = words(text);
+    words.len() <= MOST_WORDS && words.iter().all(|word| WORDS.contains(&word.as_str()))
+}
+
 /// Words that often come from noises, but may be meant.
 enum MadeUp {
     /// In the language with this code. In another one than the user speaks
@@ -196,6 +261,48 @@ mod tests {
         }
         for text in ["Oh, warte.", "Nein.", "Stopp!"] {
             assert!(!is_only_a_sound(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn knows_who_wants_silence_and_who_only_listens() {
+        let names = ["Mira".to_owned(), "Nudgeling".to_owned()];
+        for text in [
+            "Stopp!",
+            "Warte mal.",
+            "Mira!",
+            "Hey, Mira?",
+            "Jetzt sei mal still.",
+            "Hold on!",
+            "¡Para!",
+            "等一下！",
+            "ちょっと待って",
+            "그만해!",
+        ] {
+            assert!(is_a_halt(text, &names), "{text}");
+            assert!(!is_agreement(text), "{text}");
+        }
+        for text in [
+            "Ja, stimmt.",
+            "Ach so!",
+            "Echt?",
+            "Okay, cool.",
+            "Das finde ich auch.",
+            "Yeah, right.",
+            "对啊。",
+            "なるほど。",
+            "맞아요.",
+        ] {
+            assert!(is_agreement(text), "{text}");
+            assert!(!is_a_halt(text, &names), "{text}");
+        }
+        for text in [
+            "Und morgen?",
+            "Mira, wie spät ist es?",
+            "¿Para qué?",
+            "Nein, das andere.",
+        ] {
+            assert!(!is_agreement(text) && !is_a_halt(text, &names), "{text}");
         }
     }
 

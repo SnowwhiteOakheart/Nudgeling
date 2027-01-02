@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::api_key;
@@ -46,7 +46,7 @@ use crate::recollection;
 use crate::reflexes::Reflexes;
 use crate::servers::{self, ManagedServer, ModelProcess};
 use crate::settings::SharedSettings;
-use crate::talk_over::{Heard, Looks, TalkOver};
+use crate::talk_over::{Heard, Looks, TalkOver, Words};
 use crate::tools::VoiceTools;
 use crate::voice_config::{RemoteApi, RemoteModel, VoiceConfig};
 use crate::wake_word::WakeWord;
@@ -1012,8 +1012,8 @@ struct Draft {
 }
 
 impl Draft {
-    /// With `reader` the language model reads the text ahead. If the user says
-    /// something, the buddy falls silent in `talk_over` before anything else.
+    /// With `reader` the language model reads the text ahead. If the user wants
+    /// to talk, the buddy falls silent in `talk_over` before anything else.
     fn start(
         stt: SttClient,
         samples: Vec<f32>,
@@ -1038,7 +1038,12 @@ impl Draft {
                 said
             });
             if let Some((talk_over, heard)) = talk_over {
-                talk_over.looked(heard, said.is_some());
+                let words = match &said {
+                    Some(said) if hearing::is_a_halt(said, &stt.names) => Words::Halt,
+                    Some(_) => Words::Some,
+                    None => Words::None,
+                };
+                talk_over.looked(heard, words, audio_time(&samples));
             }
             let _ = sender.send(said.clone());
             if let (Some(reader), Some(text)) = (reader, said) {
@@ -1121,6 +1126,56 @@ impl Heed {
     }
 }
 
+/// What the user threw in while it talked. It finishes first and answers then.
+#[derive(Clone, Default)]
+struct Asides(Arc<Mutex<Vec<String>>>);
+
+impl Asides {
+    /// A "ja" this shortly before its end answers what it said.
+    const LAST_WORDS: Duration = Duration::from_millis(1500);
+    /// So long without a sound it waits for the user, although it is not done.
+    const SILENCE: Duration = Duration::from_millis(1200);
+
+    fn lock(&self) -> MutexGuard<'_, Vec<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits until it has finished. What there is to answer then; `None` if
+    /// nothing, because the user only agreed, cut it short after all, or
+    /// somebody else answers it together with something newer.
+    async fn after(&self, conversation: &Conversation, text: String) -> Option<String> {
+        let cuts = conversation.cuts();
+        let agrees = hearing::is_agreement(&text);
+        if !agrees {
+            self.lock().push(text.clone());
+        }
+        let begun = Instant::now();
+        let mut heard = begun;
+        loop {
+            if conversation.cuts() != cuts {
+                self.lock().retain(|aside| *aside != text);
+                return None;
+            }
+            if conversation.is_heard() {
+                heard = Instant::now();
+            }
+            if !conversation.is_busy() || heard.elapsed() >= Self::SILENCE {
+                break;
+            }
+            if agrees && begun.elapsed() >= Self::LAST_WORDS {
+                tracing::info!("the user only agreed, it goes on");
+                return None;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        if agrees {
+            return Some(text);
+        }
+        let asides = std::mem::take(&mut *self.lock());
+        (!asides.is_empty()).then(|| asides.join(" "))
+    }
+}
+
 /// How to listen; the user may change it at any time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Listening {
@@ -1173,8 +1228,8 @@ impl HeldTalk {
 /// Listens to the microphone until `shutdown`: VAD → STT → conversation.
 ///
 /// With [`Listening::barge_in`] the user can interrupt the buddy (louder threshold while
-/// it speaks): it lowers its voice at once and falls silent when somebody says
-/// something, see [`TalkOver`]. Without it the microphone is ignored while the buddy speaks
+/// it speaks): it lowers its voice at once and falls silent when somebody goes
+/// on talking, see [`TalkOver`]. Without it the microphone is ignored while the buddy speaks
 /// and for a short tail afterwards (half duplex) — the safe choice when the
 /// microphone hears the speakers.
 ///
@@ -1295,6 +1350,7 @@ fn listen<M: Send + 'static>(
         let mut part = tokio::task::JoinSet::new();
         let mut held: Option<HeldTalk> = None;
         let mut ears = Ears::default();
+        let asides = Asides::default();
         let mut is_pausing = false;
         let mut was_speaking = false;
         let mut quiet_since = Instant::now();
@@ -1467,6 +1523,7 @@ fn listen<M: Send + 'static>(
                         let wake_word = Arc::clone(&wake_word);
                         let reader = heard.clone();
                         let ended = Instant::now();
+                        let asides = asides.clone();
                         tokio::spawn(async move {
                             let transcript = match early {
                                 Some(draft) => draft.finish().await,
@@ -1482,6 +1539,7 @@ fn listen<M: Send + 'static>(
                                 heed.settle(&conversation, false);
                                 return;
                             };
+                            let thrown_in = moment.as_ref().is_some_and(|m| !m.is_decided());
                             // An answer is as loud as ever.
                             drop(moment);
                             let is_meant = lock(&wake_word).accepts(&text, ended);
@@ -1491,6 +1549,14 @@ fn listen<M: Send + 'static>(
                                 tracing::debug!("not called by name");
                                 return;
                             }
+                            let text = if thrown_in && !conversation.is_awaited(&text) {
+                                let Some(text) = asides.after(&conversation, text).await else {
+                                    return;
+                                };
+                                text
+                            } else {
+                                text
+                            };
                             answer(&conversation, &wake_word, reader.as_ref(), &text).await;
                         });
                     }

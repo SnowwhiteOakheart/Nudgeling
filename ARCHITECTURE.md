@@ -663,8 +663,9 @@ mic (cpal, 16 kHz) → Vad (Silero) → CrispASR STT (/v1/audio/transcriptions) 
    → llama-server stream → SentenceChunker (abbreviation-aware; first chunk may end at a comma)
    → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style), in pieces of 0.64 s
    → Speaker queue (cpal) ── on PlaybackEvent::Started(clip) ──▶ speak_viseme{frames} to the stage
-barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → words? → interrupt(): stop audio, stop_speaking,
-   cancel stream; only a noise → as loud as before
+barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → words for more than about 2 s, or "stop", "wait", its name? → interrupt(): stop audio, stop_speaking,
+   cancel stream; a noise or a few words → as loud as before, and `Asides` answers the words once it has finished
+   (mere agreement such as "yes, right" only if it ends right then)
 ```
 
 * **Another device** (`audio.rs`, `keep_open`): Windows ends a stream when its device goes or the user chooses another one.

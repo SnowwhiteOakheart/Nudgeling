@@ -533,7 +533,7 @@ texts! {
     NeedsName: "Nur auf Namen hören", "Only when called by name", "只在叫名字时回应";
     NeedsNameHelp: "Antwortet erst, wenn du es beim Namen rufst.", "Answers only after you call it by its name.", "只有你叫了它的名字，它才会回答。";
     BargeIn: "Unterbrechen erlauben", "Allow interrupting", "允许打断";
-    BargeInHelp: "Du kannst dazwischenreden.\nOhne Headset besser aus, sonst hört es sich selbst.", "You can cut in.\nBetter off without a headset, or it hears itself.", "你可以插话。\n没有耳机时最好关闭，否则它会听到自己的声音。";
+    BargeInHelp: "Du kannst dazwischenreden.\nEin kurzes „Ja“ unterbricht nicht, „Stopp“ wirkt sofort. Ohne Headset besser aus, sonst hört es sich selbst.", "You can cut in.\nA short “yes” does not stop it, “stop” does at once. Better off without a headset, or it hears itself.", "你可以插话。\n简短的“嗯”不会打断它，说“停”会立刻停下。没有耳机时最好关闭，否则它会听到自己的声音。";
     TalkKey: "Sprechtaste", "Key to talk", "说话键";
     TalkKeyHelp: "Halte sie gedrückt und sprich.\nSo lange ist das Mikrofon offen, auch wenn es sonst aus ist.", "Hold it and speak.\nThe microphone is open for as long, even if it is off otherwise.", "按住它说话。\n按住期间麦克风会打开，即使平时是关闭的。";
     LayerKey: "Hinter die Fenster und zurück", "Behind the windows and back", "到窗口后面和回来";

@@ -1,7 +1,8 @@
 //! Somebody talks while the buddy does: the user, or only a noise?
 //!
-//! It lowers its voice at once, and falls silent when it is sure that somebody
-//! says something. After a noise it goes on as loud as before.
+//! It lowers its voice at once, and falls silent when somebody goes on talking or
+//! wants it to stop. After a noise or a short "ja, stimmt" it goes on as loud
+//! as before.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,6 +19,12 @@ const LOOK_AGAIN: Duration = Duration::from_millis(250);
 /// voice the first often had one, surely, and the next none.
 const LOOKS: u32 = 2;
 
+/// Whoever talks for less than this (with up to 0.3 s before the voice) only
+/// throws something in.
+const SHORT: Duration = Duration::from_millis(2100);
+/// At a pause so much silence is part of the utterance.
+const PAUSE: Duration = Duration::from_millis(260);
+
 /// What was looked at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Heard {
@@ -25,6 +32,16 @@ pub(crate) enum Heard {
     Part,
     /// All of it, up to a pause.
     Whole,
+}
+
+/// What the user said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Words {
+    /// Nothing, it was a noise.
+    None,
+    Some,
+    /// It should be silent at once.
+    Halt,
 }
 
 /// What a buddy that is talked over has to do.
@@ -77,14 +94,22 @@ impl TalkOver {
         }))
     }
 
-    /// Whether words were found. Once that is certain the buddy falls silent.
-    pub fn looked(&self, heard: Heard, has_words: bool) {
-        if !has_words {
+    /// `words` were found in an utterance that took `length` so far. Once it is
+    /// certain that the user wants to talk, the buddy falls silent.
+    pub fn looked(&self, heard: Heard, words: Words, length: Duration) {
+        if words == Words::None {
             self.0.in_a_row.store(0, Ordering::Relaxed);
             return;
         }
         let looks = self.0.in_a_row.fetch_add(1, Ordering::Relaxed) + 1;
         if heard == Heard::Part && looks < LOOKS {
+            return;
+        }
+        let short = match heard {
+            Heard::Part => SHORT,
+            Heard::Whole => SHORT + PAUSE,
+        };
+        if words != Words::Halt && length < short {
             return;
         }
         let mut is_decided = self
@@ -98,7 +123,7 @@ impl TalkOver {
         }
     }
 
-    /// Whether it is known to be the user.
+    /// Whether it fell silent for the user.
     #[must_use]
     pub fn is_decided(&self) -> bool {
         *self
@@ -137,6 +162,8 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicI32;
 
+    const LONG: Duration = Duration::from_secs(3);
+
     #[derive(Default)]
     struct Buddy {
         soft: AtomicI32,
@@ -171,9 +198,9 @@ mod tests {
     fn the_user_silences_it_only_once() {
         let buddy = Arc::new(Buddy::default());
         let moment = TalkOver::start(buddy.clone());
-        moment.looked(Heard::Whole, true);
+        moment.looked(Heard::Whole, Words::Some, LONG);
         // A look that comes late must not cut off the answer.
-        moment.clone().looked(Heard::Whole, true);
+        moment.clone().looked(Heard::Whole, Words::Some, LONG);
         assert!(moment.is_decided());
         assert_eq!(buddy.interrupted.load(Ordering::Relaxed), 1);
     }
@@ -182,12 +209,30 @@ mod tests {
     fn while_it_goes_on_two_looks_must_agree() {
         let buddy = Arc::new(Buddy::default());
         let moment = TalkOver::start(buddy.clone());
-        for has_words in [true, false, true] {
-            moment.looked(Heard::Part, has_words);
+        for words in [Words::Some, Words::None, Words::Some] {
+            moment.looked(Heard::Part, words, LONG);
             assert!(!moment.is_decided());
         }
-        moment.looked(Heard::Part, true);
+        moment.looked(Heard::Part, Words::Some, LONG);
         assert_eq!(buddy.interrupted.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_few_words_do_not_stop_it_unless_they_say_so() {
+        let buddy = Arc::new(Buddy::default());
+        let moment = TalkOver::start(buddy.clone());
+        for ms in [600, 900, 1200, 1500, 1800] {
+            moment.looked(Heard::Part, Words::Some, Duration::from_millis(ms));
+        }
+        moment.looked(Heard::Whole, Words::Some, Duration::from_millis(2200));
+        assert!(!moment.is_decided(), "only thrown in");
+        // The user goes on after the pause.
+        moment.looked(Heard::Part, Words::Some, Duration::from_millis(2400));
+        assert!(moment.is_decided());
+        let moment = TalkOver::start(buddy.clone());
+        moment.looked(Heard::Whole, Words::Halt, Duration::from_millis(900));
+        assert!(moment.is_decided());
+        assert_eq!(buddy.interrupted.load(Ordering::Relaxed), 2);
     }
 
     #[test]
