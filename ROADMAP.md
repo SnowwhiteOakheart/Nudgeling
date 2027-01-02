@@ -131,6 +131,40 @@ remote control while the figure is in the pod, which has neither touch nor menu.
 Open for the pod: frame rate and memory on the Pi, and how dark hair and clothes look, since black is invisible in the reflection.
 Not planned at first: use away from home and push messages, which need a server or a VPN; a language model on phone or pod.
 
+**More interaction with windows and the taskbar**
+
+Ideas to deepen how the figure treats real windows and the taskbar as its world, building on `ActionRunner`, `Percher`, `drag.rs`, `Renderer::hide_behind`, UI Automation (`controls.rs`), and visits (`visit.rs`). Anything that moves real windows stays opt-in under `nudges_windows`, drift-checked, and refuses maximized, minimized, or elevated windows; anything that plays pranks stays opt-in under `mischief`. Reading taskbar elements via UI Automation is Windows-only and must degrade cleanly elsewhere via `DesktopError::Unsupported`.
+
+*Taskbar as a live street* (`controls.rs`, `layout.rs`, `app/platform.rs`, `around.rs`)
+- **Notification messenger**: inspect taskbar buttons through UI Automation (labels and state only, never window contents) for flashing apps or unread badges/labels, walk to that exact button rect, and tap or point at it to alert the user.
+- **Taskbar landmarks**: walk to the real Windows clock for alarms and upcoming appointments (knocking to get attention), to the battery icon when `around.rs` notices low power, and beside the speaker icon while dancing to music. Fallback to the nearest monitor corner where UI Automation cannot find the icon or on non-Windows systems.
+- **Sitting on the taskbar edge**: sit directly on `rcWork.bottom` with legs dangling in front of the taskbar instead of stopping above the floor line. Requires keeping the taskbar region clickable only on the figure's silhouette so taskbar clicks still pass through.
+- **Auto-hide taskbar**: detect when `rcWork.bottom` shifts because an auto-hide taskbar slides up or down, and react by being lifted, stumbling slightly, or surfing along the moving edge.
+
+*Tactile window physics and climbing* (`perch.rs`, `actions.rs`, `interpolator.rs`, `life/drag.rs`, `nudgeling-figure`)
+- **Landing bounce (weight)**: landing or jumping onto a non-maximized title bar dips the real window 4 to 6 px downward for about 150 ms and springs it back smoothly. Opt-in via `nudges_windows`, drift-checked, skipped on maximized, minimized, or elevated windows, and throttled so rapid hops do not jitter the desktop.
+- **Window catapult**: when the user yanks a perched window rapidly upward and stops, launch the figure briefly airborne by inertia before dropping it back onto the title bar (or catching another edge below if the window moved out from under it).
+- **Cliffhanger ledge-grab**: when a perched window is jerked away fast, instead of always falling straight to the floor, sometimes catch the upper corner with both hands, dangle the legs and call out, then pull back up or let the user rescue it by dragging or clicking.
+- **Climbing vertical edges and hanging underneath**: extend locomotion beyond top edges so the figure can climb up and down vertical monitor or window edges, and hang or shimmy along a window's lower edge or the upper edge of the monitor.
+- **Window flick and domino**: a short running shove on a small window that lets it glide to a stop with friction inside safe monitor bounds; pushing one window into a neighbouring one transfers a brief, bounded impulse to the second window. Both stay behind `nudges_windows`, keep the drift check active, and leave maximized or elevated windows alone.
+- **Hammock between two windows**: when two non-maximized windows sit at a suitable horizontal gap, hammer hooks into their opposing corners (reusing `AbseilKit` and Verlet rope mechanics) and sling a hammock between them to rest, read, or doze. Updates live while the user drags either window: pulling them apart stretches the hammock taut and bounces the figure upward; pushing them closer makes it sag deeply; closing a window drops the hammock safely.
+
+*2.5D layering, hiding and ambient light* (`Renderer::hide_behind`, `hide_and_seek.rs`, `light.rs`)
+- **2.5D Z-order sandwich and side peeking**: generalize `Renderer::hide_behind` from a single window's upper edge to a list of foreground occlusion rects so the figure can stand between window layers (in front of a back window, behind a front window), peek sideways around a window edge, or sit on a partially covered window and lean out past the edge.
+- **Hide and seek behind real windows**: extend `hide_and_seek.rs` so the figure can hide behind open windows (not only outer monitor edges) and peek out from the top or side, keeping the same click-to-find flow and returning automatically if the window closes or moves.
+- **Ambient window rim-light**: derive a subtle rim or fill tint for `light.rs` from the dominant colour of the window behind or beside the figure (going beyond the global `prefers_dark` flag), computed transiently from a tiny downsampled sample without storing or sending any pixels.
+
+*Helpful and playful window tools* (`actions.rs`, `senses.rs`, `watching.rs`, `showing.rs`, `life/mischief.rs`, `shove.rs`, `icon_play.rs`)
+- **Physical window butler (hand-crafted tiling)**: on voice or text request (for example "put these two side by side" or "tidy up"), walk to the target windows and physically push, pull, and resize them into a split-screen layout or neat stack via `ActionRunner` (`Push`, `Pull`, `Grow`, `Shrink`), respecting monitor bounds and refusing maximized/elevated windows.
+- **Focus / Pomodoro bouncer** (opt-in, off by default): during a Pomodoro work phase, when a distracting window (matched purely locally via `senses.rs` title heuristics) comes to the front, brace against it to nudge it aside, playfully narrow it (`Squeeze`, with the usual crash-safe restore note in `narrowed.json`), or stand in front of it with crossed arms until the user dismisses it.
+- **Window-pinned sticky notes**: attach a small virtual note (Pomodoro goal, project task, or a "continue here" marker) to a specific window's corner so it tracks the window position live and hides when the window is minimized, closed, or covered. Stored locally like tasks/notepad sheets, with no window content read.
+- **Progress bar cheering**: when `watch_window` tracks a progress bar via `controls`, walk beside the actual control rect, cheer or mime pushing the bar forward, and celebrate when it reaches 100 %. Still only reports progress state, never field text.
+- **Pointer tug-of-war and recycle bin gags**: extend `shove.rs` and `mischief.rs` (opt-in, Windows-only) so the figure can briefly tug the mouse pointer aside and immediately let go on resistance, movement, or button press; extend `icon_play.rs` with harmless recycle bin reactions (peeking into a non-empty bin, tossing a virtual crumpled paper prop into it, or setting a small find down beside it without touching real files).
+
+*Two-figure window interactions with visitors* (`visit.rs`, `perch.rs`, `actions.rs`)
+- **Window-to-window ball catch**: when a visitor is present, the host perches on one window and the visitor on another, tossing the ball across the open desktop between them using the daemon-driven shared ball flow (`friend_ball`).
+- **Co-op heavy window push**: for a very large window, host and visitor brace side by side on the same edge and push it together in sync.
+
 ## Known limits
 
 - Holding a key to talk does not work while a program with administrator rights is in front.
