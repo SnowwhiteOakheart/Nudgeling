@@ -33,6 +33,7 @@ use nudgeling_voice::speech::{SpeechError, TtsClient};
 use nudgeling_voice::stretch::Stretch;
 use nudgeling_voice::visemes::LipSync;
 use nudgeling_voice::wav::Pcm;
+use serde_json::Value;
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
@@ -49,6 +50,7 @@ use crate::nuances;
 use crate::plugins;
 use crate::recollection::Talk;
 use crate::reflexes::{ForModel, Reflexes};
+use crate::search_words::{self, SearchWords};
 use crate::servers::ModelProcess;
 use crate::settings::SharedSettings;
 use crate::talks;
@@ -56,6 +58,7 @@ use crate::tempo::{Tempo, asks_for_more};
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
 use crate::voice_tools;
+use crate::web_search;
 
 /// Most past turns in the prompt (a turn = user message, tool exchange, reply);
 /// beyond that only the newer half stays.
@@ -64,6 +67,10 @@ const HISTORY_TURNS: usize = 24;
 const HISTORY_CHARS: usize = 16_000;
 /// Tool call rounds per turn (call → result → reaction).
 const MAX_TOOL_ROUNDS: usize = 2;
+/// The second one is for when the first did not hold the answer.
+const MOST_SEARCHES: usize = 2;
+const NOW_PLAYING: &str = "now_playing";
+const SONG_INFO: &str = "song_info";
 
 /// Outcome of one turn.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -165,6 +172,8 @@ pub struct Conversation {
     /// How often the history was forgotten: a turn that began before does not
     /// go into the new one.
     forgotten: AtomicU64,
+    /// Decides what may go into a search.
+    search_words: Mutex<SearchWords>,
     talk: Mutex<Talk>,
     /// User text and the message built for it by [`Self::prime`].
     primed: Mutex<Option<(String, ChatMessage)>>,
@@ -659,6 +668,7 @@ impl Conversation {
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             forgotten: AtomicU64::new(0),
+            search_words: Mutex::default(),
             talk: Mutex::default(),
             primed: Mutex::default(),
             current: Mutex::new(None),
@@ -728,6 +738,37 @@ impl Conversation {
     fn stage_of(&self, clip: u64) -> StageHub {
         let guests = self.lock_guest_clips();
         guests.get(&clip).unwrap_or(&self.hub).clone()
+    }
+
+    fn lock_search_words(&self) -> MutexGuard<'_, SearchWords> {
+        self.search_words
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Why this search must not go out, for the model. A song that is playing
+    /// may be searched for, although its name stands in a window title as well.
+    async fn refuses_search(&self, tools: &dyn VoiceTools, args: &Value) -> Option<String> {
+        let query = args.get("query").and_then(Value::as_str)?;
+        if self.lock_search_words().private_in(query).is_empty() {
+            return None;
+        }
+        if tools.specs().iter().any(|tool| tool.name == NOW_PLAYING) {
+            let playing = tools.call(NOW_PLAYING, &Value::Null).await;
+            if playing.starts_with("song: ") {
+                self.lock_search_words().sees_songs(&playing);
+            }
+        }
+        let private = self.lock_search_words().private_in(query);
+        // Never which ones: they are private.
+        tracing::info!(words = private.len(), "search with private words refused");
+        (!private.is_empty()).then(|| {
+            format!(
+                "error: not searched. These words are private and the user did not say them: {}. \
+                 Search without them, or ask the user whether you may search for that",
+                private.join(", ")
+            )
+        })
     }
 
     fn lock_faces(&self) -> std::sync::MutexGuard<'_, CancellationToken> {
@@ -918,6 +959,7 @@ impl Conversation {
         self.forgotten.fetch_add(1, Ordering::Relaxed);
         history.clear();
         drop(history);
+        self.lock_search_words().forget();
         *self
             .last_line
             .lock()
@@ -1603,7 +1645,11 @@ impl Conversation {
         let prompts = language.of_prompts();
         let mut note = String::from(prompts.pick("[Kontext: ", "[Context: "));
         if let Some(companion) = &self.companion {
-            note.push_str(&life::lock(companion).prompt_note(&ZonedDateTime::now()));
+            let companion = life::lock(companion).prompt_note(&ZonedDateTime::now());
+            // Names of alarms, appointments and goals.
+            self.lock_search_words()
+                .sees(&search_words::quoted(&companion));
+            note.push_str(&companion);
             note.push(' ');
         }
         note.push_str(&hint);
@@ -1653,11 +1699,20 @@ impl Conversation {
             let looked = tokio::task::spawn_blocking(move || {
                 let windows = keeps_titles.then(|| windows_note(memory.as_ref(), prompts));
                 let songs = keeps_songs.then(|| songs_note(memory.as_ref(), prompts));
-                let seen = windows.unwrap_or_default() + &songs.unwrap_or_default();
+                let seen = (windows.unwrap_or_default(), songs.unwrap_or_default());
                 (seen, memory.recall(&query).unwrap_or_default())
             });
-            let (seen, recalled) = looked.await.unwrap_or_default();
-            note.push_str(&seen);
+            let ((windows, songs), recalled) = looked.await.unwrap_or_default();
+            {
+                let mut words = self.lock_search_words();
+                words.sees(&search_words::quoted(&windows));
+                words.sees_songs(&search_words::quoted(&songs));
+                for memory in &recalled {
+                    words.sees(&memory.content);
+                }
+            }
+            note.push_str(&windows);
+            note.push_str(&songs);
             if !recalled.is_empty() {
                 note.push_str(prompts.pick(
                     " Was du über den Nutzer weißt:",
@@ -1919,6 +1974,7 @@ impl Conversation {
             Some((text, message)) if text == user_text => message,
             _ => self.user_message(user_text).await,
         };
+        self.lock_search_words().hears(user_text);
         let mut moved = None;
         let mut handled = self.reflexes.play_or_move(user_text);
         if handled.is_some() {
@@ -2035,6 +2091,9 @@ impl Conversation {
         let mut said_anything = false;
         // Something others wrote is in this turn: no more tools.
         let mut outside = false;
+        // Searches so far, and whether it saw something of the user's.
+        let mut searches = 0;
+        let mut has_looked = false;
         let mut asked_again = false;
         for round in 0..=MAX_TOOL_ROUNDS {
             let Some(llm) = self.model_for(outside) else {
@@ -2147,7 +2206,17 @@ impl Conversation {
             request.messages.push(call_message);
             for call in calls {
                 // Talking over it also takes back a question to the user.
-                let result = if outside {
+                let is_search = call.name == web_search::TOOL;
+                let may_search_on = is_search && !has_looked && searches < MOST_SEARCHES;
+                let refused = if is_search && (!outside || may_search_on) {
+                    self.refuses_search(tools.as_ref(), &call.arguments).await
+                } else {
+                    None
+                };
+                let is_refused = refused.is_some();
+                let result = if let Some(reason) = refused {
+                    reason
+                } else if outside && !may_search_on {
                     tracing::warn!(tool = %call.name, "refused after content of others");
                     "not done: no other tools after a look or a plugin, the user has to ask again"
                         .into()
@@ -2160,10 +2229,21 @@ impl Conversation {
                 };
                 // Later turns can run tools again, so they only see that it
                 // looked, and what it said about it.
-                let kept = if tools.is_outside(&call.name) {
+                let kept = if !is_refused && tools.is_outside(&call.name) {
                     outside = true;
+                    if is_search {
+                        searches += 1;
+                    } else if call.name != SONG_INFO {
+                        has_looked = true;
+                    }
                     "this is over, you told the user about it".to_owned()
                 } else {
+                    let mut words = self.lock_search_words();
+                    if call.name == NOW_PLAYING {
+                        words.sees_songs(&result);
+                    } else if !is_search {
+                        words.sees(&result);
+                    }
                     result.clone()
                 };
                 tool_exchange.push(ChatMessage::tool_result(call.id.clone(), kept));
@@ -2246,6 +2326,7 @@ impl Conversation {
             }
         }
         if !reply.is_empty() {
+            self.lock_search_words().answers(&reply, has_looked);
             let line = diary_line(&reply, outside, language);
             self.talk().add(user_text, line);
             self.keep_talk(user_text, line);
@@ -2309,6 +2390,13 @@ pub(crate) mod tests {
 
     /// It only writes and has this model.
     pub(crate) fn with_model(llm: Arc<dyn LlmProvider>) -> Arc<Conversation> {
+        with_tools(llm, None)
+    }
+
+    fn with_tools(
+        llm: Arc<dyn LlmProvider>,
+        tools: Option<Arc<dyn VoiceTools>>,
+    ) -> Arc<Conversation> {
         let hub = StageHub::new();
         let settings = SharedSettings::default();
         let mood = Arc::new(Mutex::new(DefaultMoodEngine::new(
@@ -2328,7 +2416,7 @@ pub(crate) mod tests {
                 memory: None,
                 temperature: 0.5,
                 max_tokens: 50,
-                tools: None,
+                tools,
                 companion: None,
                 reflexes: Reflexes::new(hub, companion, None, settings, mood),
                 associations: None,
@@ -2336,6 +2424,112 @@ pub(crate) mod tests {
             },
             mpsc::unbounded_channel().1,
         )
+    }
+
+    /// Calls these tools, one in each round, and says "Gut." for an empty name.
+    #[derive(Debug)]
+    struct Calls(ProviderDescriptor, Mutex<Vec<(&'static str, &'static str)>>);
+
+    #[async_trait::async_trait]
+    impl LlmProvider for Calls {
+        fn descriptor(&self) -> &ProviderDescriptor {
+            &self.0
+        }
+        async fn stream_chat(
+            &self,
+            _request: ChatRequest,
+        ) -> Result<nudgeling_brain::llm::LlmStream, nudgeling_brain::llm::LlmError> {
+            let (name, query) = self.1.lock().expect("lock").remove(0);
+            let chunk = if name.is_empty() {
+                LlmChunk::TextDelta {
+                    text: "Gut.".into(),
+                }
+            } else {
+                LlmChunk::ToolCall {
+                    id: query.into(),
+                    name: name.into(),
+                    arguments: serde_json::json!({"query": query}),
+                    signature: None,
+                }
+            };
+            Ok(Box::pin(futures_util::stream::iter([Ok(chunk)])))
+        }
+    }
+
+    /// Notes what really ran.
+    #[derive(Debug, Default)]
+    struct Ran(Mutex<Vec<String>>);
+
+    #[async_trait::async_trait]
+    impl VoiceTools for Ran {
+        fn specs(&self) -> Vec<nudgeling_brain::llm::ToolSpec> {
+            vec![nudgeling_brain::llm::ToolSpec {
+                name: NOW_PLAYING.into(),
+                description: String::new(),
+                parameters: Value::Null,
+            }]
+        }
+        fn is_outside(&self, name: &str) -> bool {
+            [web_search::TOOL, "look_at_window"].contains(&name)
+        }
+        async fn call(&self, name: &str, args: &Value) -> String {
+            let query = args.get("query").and_then(Value::as_str);
+            let ran = format!("{name} {}", query.unwrap_or_default());
+            self.0.lock().expect("lock").push(ran);
+            match name {
+                "list_windows" => "- Befund Kniearthrose\n- Blinding Lights – YouTube".into(),
+                NOW_PLAYING => "song: The Weeknd – Blinding Lights".into(),
+                _ => "done".into(),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn searches_twice_but_never_for_private_things() {
+        let search = web_search::TOOL;
+        let turns = [
+            // What it saw in an earlier turn stays private.
+            vec![("list_windows", ""), ("", "")],
+            vec![(search, "Kniearthrose Therapie"), (search, "WM"), ("", "")],
+            vec![(search, "erste"), (search, "zweite"), ("", "")],
+            // Two in all, and nothing else after the first.
+            vec![(search, "dritte"), ("list_windows", ""), ("", "")],
+            // What is in a picture cannot send it to the internet.
+            vec![("look_at_window", ""), (search, "vierte"), ("", "")],
+            vec![(search, "Blinding Lights Bedeutung"), ("", "")],
+        ];
+        let model = Calls(
+            ProviderDescriptor {
+                id: "calls".into(),
+                locality: Locality::Local,
+                vision: false,
+                tools: true,
+            },
+            Mutex::new(turns.concat()),
+        );
+        let ran = Arc::new(Ran::default());
+        let conversation = with_tools(Arc::new(model), Some(ran.clone()));
+        for _ in 0..turns.len() {
+            let report = conversation
+                .respond("Erzähl mir doch etwas Spannendes")
+                .await;
+            assert!(report.reply.ends_with("Gut."), "{}", report.reply);
+        }
+        let ran = ran.0.lock().expect("lock").clone();
+        assert_eq!(
+            ran,
+            [
+                "list_windows ",
+                "now_playing ",
+                "web_search WM",
+                "web_search erste",
+                "web_search zweite",
+                "web_search dritte",
+                "look_at_window ",
+                // It knows this song from before.
+                "web_search Blinding Lights Bedeutung",
+            ]
+        );
     }
 
     #[tokio::test]

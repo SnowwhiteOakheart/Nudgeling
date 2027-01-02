@@ -254,7 +254,8 @@ and only when you ask.
 If you ask about something it does not know or that may have changed ("Who won yesterday?", "What does a litre of petrol
 cost right now?", "Look up when ..."), it says that it will check, searches the internet and answers in a sentence or two. The
 search goes to [Exa](https://exa.ai), without an account or a key, and to the Wikipedia if Exa does not answer. Only the words to
-search for go out. It opens no pages, and it can be wrong, like any search. During a visit the two figures
+search for go out. Words from window titles and from its memories stay here unless you said them yourself; songs may be searched for. If the first
+search does not hold the answer, it searches once more. It opens no pages, fills in no forms and signs in nowhere, and it can be wrong, like any search. During a visit the two figures
 may also search for films and books to talk about, with nothing about you in it. The switch for all this and for the songs is "Look things up" in the settings.
 
 With an `mmproj` the buddy can look at a window ("What does this window say?"), on Windows also at the whole screen the mouse

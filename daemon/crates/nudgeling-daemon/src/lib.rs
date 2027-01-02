@@ -87,6 +87,7 @@ mod reckon;
 pub mod recollection;
 pub mod reflexes;
 pub mod rps;
+pub mod search_words;
 pub mod senses;
 pub mod servers;
 pub mod session_token;

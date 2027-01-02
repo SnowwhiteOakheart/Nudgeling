@@ -1596,7 +1596,8 @@ impl DesktopTools {
             }
             Ok(found) => format!(
                 "Today is {}. Answer the user's question in ONE or TWO short sentences, only with \
-                 what is written here; if the answer is not in it, say so. Read no addresses \
+                 what is written here. If the answer is not in it, you may search ONE more time with \
+                 other words; if it is not there either, say so. Read no addresses \
                  aloud. Results:\n- {}",
                 ZonedDateTime::now().strftime("%Y-%m-%d"),
                 found.join("\n- ")

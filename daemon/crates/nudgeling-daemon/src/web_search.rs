@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 use crate::song_info::Library;
 use crate::web::{self, WebError};
 
+/// The tool of the model for it.
+pub const TOOL: &str = "web_search";
 const SERVICE: &str = "https://mcp.exa.ai/mcp";
 /// An answer has about 5 kB.
 const MOST_BYTES: usize = 256 * 1024;

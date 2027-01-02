@@ -34,6 +34,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Ein kurzes „Ja“ oder „Stimmt“ bringt deine Figur nicht mehr mitten im Satz zum Schweigen. Sie redet zu Ende und antwortet dir dann. Sprichst du weiter oder sagst „Stopp“, „Warte“ oder ihren Namen, ist sie sofort still.
 - Acht weitere Tänze sind jetzt fest eingebaut: Macarena, Twist, Charleston, Salsa, Ententanz, Cabbage Patch, Egyptian Walk und ein indischer Tanz. Du musst sie nicht mehr laden, sag einfach „Tanz“.
 - Bei vollem Zugriff kannst du unter „Privatsphäre“ jetzt Einzelnes ausschalten: Fenstertitel ansehen, Tippen bemerken, Fenstertitel merken und Lieder merken. Bisher waren diese Schalter grau.
+- Wenn deine Figur etwas im Internet nachsieht, gehen Wörter aus Fenstertiteln und aus ihren Erinnerungen nicht mehr mit hinaus, außer du hast sie selbst gesagt. Nach Liedern darf sie weiterhin suchen. Hilft die erste Suche nicht, sucht sie jetzt ein zweites Mal.
 - Deine Figur hüpft nicht mehr auf ein Fenster, nur weil du seine Titelleiste anklickst oder doppelklickst. Halt Strg und klick auf die Titelleiste, um sie dorthin zu rufen.
 
 ### Fixed

@@ -1347,7 +1347,12 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    Wikipedia in the language of the figure, then in English. A switch (`looks_up`) takes the tool away.
    Other questions (`web_search.rs`, tool `web_search`, same switch): the model gives a few words, which go to the public MCP server of Exa
    (no key, limited per day), or to the Wikipedia if that fails. Mail addresses and long numbers are refused, words are never logged. Titles and
-   passages come back as text from outside: no other tool runs in that turn, and no page is ever opened.
+   passages come back as text from outside: only one more search may follow in that turn, no other tool, and no page is ever opened,
+   no form filled in, nobody signed in.
+   The program checks the words, not the model (`search_words.rs`): what stands in window titles, memories, names of appointments, results of
+   tools or answers about a window or file goes out only if the user said it in their last four messages, or agreed with a short "yes" to what
+   the figure proposed. Names of songs may go out. After a look at a window, a file or a picture there is no search in that turn. It compares
+   words: what a model spells letter by letter or translates, it does not recognize.
    Updates (`updates.rs`, `download.rs`, `unpack.rs`): once a week GitHub is asked for the latest stable release of llama.cpp and CrispASR
    (switch `looks_for_updates`, message `look_for_updates`). Only programs in `runtimes` count, only the kind for the same graphics card, and
    only files with a SHA-256 from the repository itself. After a yes they are unpacked beside the old ones, `VoiceStack::change_programs`
