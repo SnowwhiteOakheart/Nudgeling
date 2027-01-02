@@ -64,7 +64,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - a conversation of several turns on such a chip: in the only answer measured so far (0.11.0) the voice began after 11.5 s
 - Linux on a real computer: X11 and Wayland windows, Hyprland, Plasma with the KWin script
 - Linux: the webcam, the picture of the screen through the portal, and the packed archive
-- a real crash while a window is narrowed, and a graphics card without room for the models
+- a real crash while a window is narrowed
 
 **Figures**
 - faces with ARKit's shapes, and figures without VRM data

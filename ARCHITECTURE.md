@@ -724,7 +724,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   and the language model as many layers as are left room for (`-ngl`, number of layers from the head of the GGUF file); what does not
   fit at all runs on the processor (`--no-gpu`). The figure says so, and `voice_status` has the problem `little_memory`. If the system does not
   tell how full the card is, there is more than one real card or it has less than 3 GB, everything goes to the card as before.
-  Tested with made-up numbers, **not yet with a full card**.
+  Tried on 2027-01-02 with a card of which another model held 12.7 of 24 GB: everything started, with 43 to 47 layers of the language model on it.
 * **Two speech recognitions** (`recognizer.rs`, setting `ears`): Whisper in its server (`whisper`, the standard), TinyASR on the processor
   (`light`), or `auto`: TinyASR when `card_room.rs` finds no room for all models, when Whisper does not start and while a game has the card. Everybody
   who listens holds a clone of `Recognizer`, so a change counts at once (`VoiceStack::settle_ears`). While the models rest, only its name
