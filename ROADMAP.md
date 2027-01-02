@@ -1,7 +1,7 @@
 # Roadmap
 
 Only what is still open. What is done stands in [CHANGELOG.md](CHANGELOG.md), how it works in
-[ARCHITECTURE.md](ARCHITECTURE.md). As of 31 December 2026.
+[ARCHITECTURE.md](ARCHITECTURE.md). As of 2 January 2027.
 
 ## Built, but not tried for real yet
 
@@ -75,6 +75,26 @@ All of this passes its tests, but only with played parts, made-up files or pictu
   - a native speaker for the Chinese page
 - An AppImage or Flatpak for Linux; so far there is an archive
 - macOS: the adapter (CoreGraphics, Accessibility) is an empty stub; needs a Mac
+
+**A better web search**
+
+The search itself is there (`web_search.rs`, switch "Look things up"): a few words go to Exa, or to the Wikipedia, and titles and passages
+come back. It only reads, works without full access, and no other tool runs in that turn. What is missing, in this order:
+
+1. Nothing private in the words it searches for. So far only mail addresses and long numbers are refused; otherwise the model is merely
+   asked. But window titles, songs and memories stand in the same prompt, and a web page chooses its own title, so it could
+   talk the model into searching for something private. A check in the program, not in the prompt: a word that stands in those
+   private parts and that the user did not say in the last turns is refused. Tests with titles that give orders.
+2. Show what it did: the words it searched for and the pages the answer is from, in the bubble and in the talk. A click opens a page in
+   the user's browser; the figure itself still opens none.
+3. A second search in the same turn if the first one does not hold the answer, two at most, each through the check of step 1. All
+   other tools stay closed after the first.
+4. Say so when the free searches of the day are used up, instead of quietly asking only the Wikipedia. A key of one's own for Exa, kept as
+   the other keys are.
+5. Try it in everyday use with the local models: whether they search when they should, and whether they stick to what was found.
+
+Not planned: opening any address, filling in forms, signing in or loading files. A page could give orders to the model, and together with
+full access it could carry private things outside.
 
 **The figure on other devices: phone and Holo-Pod**
 
