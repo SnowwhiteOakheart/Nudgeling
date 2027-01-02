@@ -87,7 +87,7 @@ impl Drop for Aside {
 /// start with an argument it does not know. Other servers ignore it.
 const NO_THINKING: (&str, &str) = ("LLAMA_ARG_REASONING", "off");
 
-fn base_url(port: u16) -> String {
+pub(crate) fn base_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
 

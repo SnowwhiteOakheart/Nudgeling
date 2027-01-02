@@ -58,6 +58,7 @@ fn input(language: UiLanguage) -> UiInput {
             raw_microphone: Some(false),
             looks_for_updates: true,
             makes_room: MakesRoom::Auto,
+            ears: nudgeling_protocol::Ears::Auto,
             starts_with_system: Some(false),
             figure_voice: Some(FigureVoice::Vivian),
             foley: true,

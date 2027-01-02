@@ -180,6 +180,7 @@ Nudgeling has no account, no advertising and no server of its own.
 | Films and books | During a visit, for the two figures to talk about; the same switch | The same: titles to search for, nothing about you |
 | Songs | Only when you ask about the one that is playing; you can switch it off | Wikipedia, MusicBrainz, and Exa if neither knows it: title and artist |
 | New versions | Once a day for Nudgeling, once a week for llama.cpp and CrispASR; you can switch it off | GitHub: a request like that of any visitor. Loaded only if you agree |
+| Light speech recognition | Only if you choose "Automatic" or "Light" under Settings → Voice, once per group of languages | Hugging Face: a request for the files, never what you say |
 | More figures | Listed when you open their page, loaded after you agreed | GitHub: the same |
 
 [Backups and recovery](docs/GUIDE.md#backups) · [Tray controls](docs/GUIDE.md#the-icon-beside-the-clock)

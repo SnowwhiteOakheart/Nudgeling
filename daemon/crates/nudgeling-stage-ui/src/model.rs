@@ -6,9 +6,9 @@ use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardMoment,
     BoardResult, CardPick, CardTable, CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse,
-    FigureVoice, FirstItem, Food, Keepsake, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel,
-    NeedBars, NookPiece, OnlineFigure, OpenSheet, PackItem, QuietHours, SearchProblem, Secret,
-    SheetItem, SkillItem, StageToDaemon, TalkItem, TaskItem, Thing, Together, UiLanguage,
+    Ears, FigureVoice, FirstItem, Food, Keepsake, KeyUse, Language, MakesRoom, MemoryItem,
+    MoodLabel, NeedBars, NookPiece, OnlineFigure, OpenSheet, PackItem, QuietHours, SearchProblem,
+    Secret, SheetItem, SkillItem, StageToDaemon, TalkItem, TaskItem, Thing, Together, UiLanguage,
     VoiceProblem, VoiceState, WeatherProblem,
 };
 
@@ -150,7 +150,9 @@ settings!(
     /// Looks for newer versions of its programs.
     looks_for_updates: bool,
     /// When the models leave the graphics card to a game.
-    makes_room: MakesRoom
+    makes_room: MakesRoom,
+    /// Which speech recognition understands the user.
+    ears: Ears
     ;
     /// Starts with the session; `None` where that is impossible.
     starts_with_system: bool,
@@ -211,6 +213,7 @@ impl Default for Settings {
             has_visitors: false,
             mischief: false,
             makes_room: MakesRoom::default(),
+            ears: Ears::default(),
             looks_up: true,
             looks_for_updates: true,
             starts_with_system: None,
@@ -922,7 +925,9 @@ macro_rules! same_on_the_wire {
     )+};
 }
 
-same_on_the_wire!(bool, u8, u16, UiLanguage, Language, Accessory, MakesRoom);
+same_on_the_wire!(
+    bool, u8, u16, UiLanguage, Language, Accessory, MakesRoom, Ears
+);
 
 impl Wire for Hours {
     type Wire = QuietHours;
@@ -1032,6 +1037,7 @@ mod tests {
             has_visitors: false,
             mischief: false,
             makes_room: MakesRoom::Always,
+            ears: Ears::Auto,
             looks_up: false,
             raw_microphone: Some(true),
             looks_for_updates: false,

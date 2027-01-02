@@ -37,6 +37,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - When your companion watches a progress bar for you, it goes to it and cheers it on.
 - If a program flashes in the taskbar and you do not look, your companion goes to its button, points at it and knocks. Switch this on under Settings → Daily life → Point at flashing programs; it is off at first. So far only on Windows.
 - When a friend visits, the two now also sit down on two windows and throw a ball to each other from there.
+- Under Settings → Voice you choose which speech recognition listens. “Exact” is the one you know. “Light” runs on the processor, needs no graphics memory and is not fooled by noises, but understands long sentences a little worse. “Automatic” takes the light one when graphics memory runs short and while you play: then your companion hears its name even during a game. The light one is loaded once, about 40 MB for your language.
 
 ### Changed
 

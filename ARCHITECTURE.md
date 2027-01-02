@@ -676,7 +676,7 @@ and the model only finds the words; if it fails or stays silent, the fixed line 
 ### Conversation pipeline ✅ (Windows, verified)
 
 ```
-mic (cpal, 16 kHz) → Vad (Silero) → CrispASR STT (/v1/audio/transcriptions) → hearing::accept (noise or user?)
+mic (cpal, 16 kHz) → Vad (Silero) → Recognizer: Whisper in CrispASR (/v1/audio/transcriptions) or TinyASR → hearing::accept (noise or user?)
    → Conversation::respond: system prompt = persona + mood hint + recalled memories, history (up to 24 turns)
    → llama-server stream → SentenceChunker (abbreviation-aware; first chunk may end at a comma)
    → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style), in pieces of 0.64 s
@@ -725,6 +725,15 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   fit at all runs on the processor (`--no-gpu`). The figure says so, and `voice_status` has the problem `little_memory`. If the system does not
   tell how full the card is, there is more than one real card or it has less than 3 GB, everything goes to the card as before.
   Tested with made-up numbers, **not yet with a full card**.
+* **Two speech recognitions** (`recognizer.rs`, setting `ears`): Whisper in its server (`whisper`, the standard), TinyASR on the processor
+  (`light`), or `auto`: TinyASR when `card_room.rs` finds no room for all models, when Whisper does not start and while a game has the card. Everybody
+  who listens holds a clone of `Recognizer`, so a change counts at once (`VoiceStack::settle_ears`). While the models rest, only its name
+  wakes the figure, as the user may be talking to others. TinyASR (`nudgeling_voice::light`, `daemon/vendor/tinyasr`: copied, as the released crate is
+  under the GPL and the repository has 2 GB) knows one group of languages per pack; `ear_packs.rs` loads the one for the language of the
+  figure, with a checksum, to `<data>/models/ears/`, only after the user chose `auto` or `light`. Without the pack Whisper listens. It gives no
+  confidence, so the thresholds of `hearing` do not apply; its own speech detection drops noises. Measured on 2027-01-02 against Whisper
+  large-v3-turbo: wrong words 8.4 instead of 6.5 % (German, FLEURS) and 8.2 instead of 4.8 % (English), German commands in loud noise 25.0
+  instead of 29.1 %, names 10 instead of 12 of 18, noises that became words 0 instead of 13 of 14, 0.06 s per command, about 0.1 GB of memory.
 * **Reading ahead** (`Conversation::prime`): the transcript made during the pause is already sent to the local
   model with one token to answer, so its prompt is in the cache when the turn starts. Compared within one run it
   saves the 0.3 s until the end of the utterance is certain; if the user pauses and goes on, nearly the whole
@@ -1242,6 +1251,7 @@ whatever the gates say (for debugging; not in the menu).
 | Vision projector (`--mmproj`) | 0.6–1.2 GB | — | only loaded with vision-capable models |
 | KV cache 16k ctx (q8_0) | 1–2 GB | — | `--cache-type-k/v q8_0`, flash attention |
 | STT whisper large-v3-turbo (q5) | 0.6–1.0 GB | — | or CPU (≈ real-time ×5 on modern CPUs) |
+| STT TinyASR (instead, setting `ears`) | 0 | ~0.1 GB | on the processor, 4 threads at most |
 | TTS Qwen3-TTS 0.6B or 1.7B (CrispASR) | see `catalog.rs` of the setup | — | on the graphics card |
 | Embedding model (optional) | 0 | size of the model | a second llama-server on the processor |
 | VAD Silero | ~0 | 1.2 MB | CPU, plain Rust |

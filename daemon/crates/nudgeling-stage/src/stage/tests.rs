@@ -116,6 +116,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         has_visitors: false,
         mischief: false,
         makes_room: nudgeling_protocol::MakesRoom::Auto,
+        ears: nudgeling_protocol::Ears::Whisper,
         looks_up: true,
         raw_microphone: None,
         looks_for_updates: true,

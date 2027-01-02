@@ -16,6 +16,8 @@ members = [
     "crates/nudgeling-studio",
     "crates/nudgeling-mobile",
 ]
+# Work of others, kept as it is.
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.14.0"
@@ -83,6 +85,8 @@ rpassword = "8"
 
 # Audio
 cpal = "0.18"
+# Speech recognition on the processor; why it lies here: vendor/tinyasr/NUDGELING.md
+tinyasr = { path = "vendor/tinyasr" }
 
 # Local time and calendar (alarms, days together)
 jiff = { version = "1.1", features = ["serde"] }
@@ -116,6 +120,8 @@ pollster = "1"
 # Window of the setup assistant, its folder dialog, archives
 eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wayland", "wgpu", "x11"] }
 rfd = "0.18"
+# Packs of the speech recognition; already in the tree through zip
+flate2 = "1.1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Windows itself; each crate names the features it needs.
 windows = "0.101"

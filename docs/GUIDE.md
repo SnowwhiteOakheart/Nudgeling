@@ -190,6 +190,11 @@ optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model). If OtakuSoul is 
 automatically. With a Vulkan build, `card = 1` in `[llm]`, `[tts]` and `[stt]` picks the graphics card
 (`llama-server --list-devices` and `crispasr --diagnostics` count them, each in its own order); without it the build decides.
 
+**Speech recognition** (Settings → Voice → Listening): "Exact" is Whisper, which needs about 1 GB of graphics memory. "Light" is TinyASR on the
+processor: no graphics memory, not fooled by noises, but a little worse with long sentences and names, and it only knows the language of the
+figure. "Automatic" is Whisper as long as there is room, and TinyASR when graphics memory runs short or a game has it. For "Automatic"
+and "Light" Nudgeling loads about 40 MB once from Hugging Face, and again for a language of another group.
+
 **New versions** of both programs: once a week Nudgeling looks on GitHub, tells you what there is and how large it is, and only loads it
 after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Check" in the area System
 looks right away; the switch above it turns the look off. Programs you put somewhere else yourself are left alone.
@@ -284,7 +289,8 @@ recognition leave the graphics card:
 - **Never:** they stay
 
 Until the game ends, the microphone is closed and the buddy only understands typed fixed phrases; then everything comes back by
-itself. A minimized game counts as running for half an hour. Films, browsers and slides are no games. Model servers you started
+itself. With the speech recognition on "Automatic" or "Light" the microphone stays open, and it understands the fixed phrases when you
+say its name first. A minimized game counts as running for half an hour. Films, browsers and slides are no games. Model servers you started
 yourself are left alone.
 
 Without enough free VRAM a remote model can step in. This is off by default; if you turn it on, the conversation

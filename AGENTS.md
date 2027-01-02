@@ -91,6 +91,7 @@ Report honestly which of these you could not run.
 * Every public item has a doc comment; every `unsafe` block has a `// SAFETY:` comment
   explaining why the invariants hold. Keep `unsafe` inside `nudgeling-desktop` platform modules
   and `app/platform.rs` of the stage, and in the bridges of `nudgeling-mobile` (`android.rs`, `ios.rs`).
+  `daemon/vendor/` is code of others, copied unchanged and with its own `unsafe`: do not edit it, see the `NUDGELING.md` beside it.
 * Platform code lives in `#[cfg(...)]` modules (`windows/`, `linux/`, `macos/`), never as
   scattered `cfg` attributes inside shared logic.
 * Async: `tokio`. Blocking work (SQLite, model loading, file IO) goes through

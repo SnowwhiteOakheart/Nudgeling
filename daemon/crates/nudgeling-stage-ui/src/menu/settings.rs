@@ -3,7 +3,7 @@
 
 use egui::{Color32, Stroke, vec2};
 use nudgeling_protocol::{
-    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, Secret, VoiceProblem,
+    Accessory, AudioUse, BlossomColor, Ears, FigureVoice, KeyUse, MakesRoom, Secret, VoiceProblem,
     VoiceState, WebPage,
 };
 
@@ -714,6 +714,10 @@ impl Menu {
                 self.set(events, |c| c.raw_microphone = Some(!raw));
             }
         }
+        if speaks {
+            let of = (T::Ears, settings.ears);
+            self.one_of_three(ui, view, events, of, Ears::ALL, text::ears, |c| &mut c.ears);
+        }
         shortcut(&mut self.search, ui, view, KeyUse::Talk, events);
         // Without an open microphone there is nothing to switch.
         let open = listens && settings.microphone;
@@ -1030,7 +1034,16 @@ impl Menu {
         self.toggle(ui, view, events, lean, settings.lean_graphics, |c| {
             &mut c.lean_graphics
         });
-        self.makes_room(ui, view, events);
+        let room = (T::MakesRoom, settings.makes_room);
+        self.one_of_three(
+            ui,
+            view,
+            events,
+            room,
+            MakesRoom::ALL,
+            text::makes_room,
+            |c| &mut c.makes_room,
+        );
 
         self.search.group(Page::System, T::Keys);
         shortcut(&mut self.search, ui, view, KeyUse::Layer, events);
@@ -1060,33 +1073,43 @@ impl Menu {
         self.leads(ui, view, events, version, Page::About);
     }
 
-    fn makes_room(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+    /// A card with three choices; the help is that of the chosen one.
+    #[allow(clippy::too_many_arguments)]
+    fn one_of_three<C: Copy + PartialEq>(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+        (title, chosen): (T, C),
+        choices: [C; 3],
+        words_of: impl Fn(C) -> (T, T),
+        field: fn(&mut SettingsChange) -> &mut Option<C>,
+    ) {
         const GAP: f32 = 4.0;
-        let chosen = view.settings.makes_room;
-        let title = view.t(T::MakesRoom);
+        let title = view.t(title);
         let mut words = vec![title];
-        for choice in MakesRoom::ALL {
-            let (name, help) = text::makes_room(choice);
+        for choice in choices {
+            let (name, help) = words_of(choice);
             words.extend([view.t(name), view.t(help)]);
         }
         if !self.search.wants(ui, view, &words) {
             return;
         }
         widgets::card(ui, |ui| {
-            let (_, help) = text::makes_room(chosen);
+            let (_, help) = words_of(chosen);
             widgets::name_and_help(ui, title, view.brief(help));
             ui.add_space(5.0);
             let width = (ui.available_width() - 2.0 * GAP) / 3.0;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
-                for choice in MakesRoom::ALL {
-                    let (name, _) = text::makes_room(choice);
+                for choice in choices {
+                    let (name, _) = words_of(choice);
                     let button = widgets::Button::new(view.t(name), Kind::Choice)
                         .selected(chosen == choice)
                         .text_size(13.0)
                         .sized(ui, vec2(width, 28.0));
                     if button.clicked() {
-                        self.set(events, |change| change.makes_room = Some(choice));
+                        self.set(events, |change| *field(change) = Some(choice));
                     }
                 }
             });

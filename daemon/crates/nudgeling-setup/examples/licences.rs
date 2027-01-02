@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, bail, ensure};
+use nudgeling_daemon::ear_packs::FROM as EAR_PACKS;
 use nudgeling_setup::catalog::{LIBRARIES, LIBRARIES_TITLE, MODELS, RUNTIMES};
 use serde_json::Value;
 
@@ -155,6 +156,12 @@ fn page(texts: &BTreeMap<String, Vec<String>>) -> anyhow::Result<String> {
             model.title, model.licence, model.file.url
         )?;
     }
+    // The page with the files instead of the address they are loaded from.
+    let packs = EAR_PACKS.replace("/resolve/", "/tree/");
+    writeln!(
+        page,
+        "* Language packs of TinyASR (Apache-2.0), chosen in the settings: {packs}"
+    )?;
     for runtime in RUNTIMES {
         for file in runtime.archives {
             let licence = if file.url.contains("cudart") {

@@ -2981,6 +2981,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "clap",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "image",
@@ -3216,6 +3217,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.31",
+ "tinyasr",
  "tokio",
  "tracing",
 ]
@@ -5126,6 +5128,10 @@ dependencies = [
  "weezl 0.1.12",
  "zune-jpeg",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

@@ -29,7 +29,7 @@ use nudgeling_daemon::voice::{self, SelfTest, VoiceDeps};
 use nudgeling_daemon::voice_config::VoiceConfig;
 use nudgeling_desktop::platform_adapter;
 use nudgeling_protocol::WindowId;
-use nudgeling_protocol::{DEFAULT_IPC_PORT, Descent, HorizontalDirection};
+use nudgeling_protocol::{DEFAULT_IPC_PORT, Descent, Ears, HorizontalDirection};
 use tracing_subscriber::EnvFilter;
 
 /// Nudgeling companion daemon.
@@ -138,6 +138,10 @@ enum Command {
         /// about: a sister's birthday and a cake. Needs its tools.
         #[arg(long)]
         keep_talks: bool,
+        /// Who listens: whisper, auto or light; loads the pack of the light
+        /// speech recognition if it is not there.
+        #[arg(long, value_parser = parse_ears)]
+        ears: Option<Ears>,
         /// Language of the figure instead of the one in voice.toml, e.g. en.
         #[arg(long)]
         language: Option<String>,
@@ -452,6 +456,7 @@ async fn main() -> anyhow::Result<()> {
             talk_over,
             hold_key,
             keep_talks,
+            ears,
             language,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
@@ -462,6 +467,14 @@ async fn main() -> anyhow::Result<()> {
             let settings = SharedSettings::new(Settings::from_config(&config));
             if keep_talks {
                 settings.change(|s| s.kept_talk_days = 7);
+            }
+            if let Some(ears) = ears {
+                let (_, now) = settings.change(|s| s.ears = ears);
+                if ears != Ears::Whisper {
+                    let packs = nudgeling_daemon::ear_packs::EarPacks::new(&data_dir);
+                    let cancel = tokio_util::sync::CancellationToken::new();
+                    packs.fetch(now.figure_language, &cancel).await?;
+                }
             }
             // Serve the stage too, so a running overlay shows the lip-sync.
             let hub = StageHub::new();
@@ -640,5 +653,15 @@ async fn main() -> anyhow::Result<()> {
             })
             .await
         }
+    }
+}
+
+/// Which speech recognition, by its name in the settings.
+fn parse_ears(name: &str) -> Result<Ears, String> {
+    match name {
+        "whisper" => Ok(Ears::Whisper),
+        "auto" => Ok(Ears::Auto),
+        "light" => Ok(Ears::Light),
+        _ => Err("whisper, auto or light".to_owned()),
     }
 }

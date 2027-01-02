@@ -3,7 +3,7 @@
 //! there; the settings unfold the rest on a click.
 
 use nudgeling_protocol::{
-    Accessory, Activity, BlossomColor, FigureVoice, Food, Language, MakesRoom, MoodLabel,
+    Accessory, Activity, BlossomColor, Ears, FigureVoice, Food, Language, MakesRoom, MoodLabel,
     UiLanguage,
 };
 
@@ -562,6 +562,13 @@ texts! {
     MenuLanguageHelp: "Die Figur hat ihre eigene, unter Figur.", "The figure has its own, under Figure.", "角色有自己的语言，在“角色”中设置。";
     LeanGraphics: "Sparsame Grafik", "Lean graphics", "节省显存的画面";
     LeanGraphicsHelp: "Braucht weniger Speicher.\nEs sieht etwas anders aus. Startet die Figur neu.", "Needs less memory.\nIt looks slightly different. Restarts the figure.", "需要更少的显存。\n看起来会略有不同。会重新启动角色。";
+    Ears: "Spracherkennung", "Speech recognition", "语音识别";
+    EarsWhisper: "Genau", "Exact", "精确";
+    EarsAuto: "Automatisch", "Automatic", "自动";
+    EarsLight: "Leicht", "Light", "轻量";
+    EarsWhisperHelp: "Versteht am besten, was du sagst.\nWhisper braucht dafür etwa 1 GB Grafikspeicher. Während ein Spiel ihn hat, hört dich deine Figur nicht.", "Understands best what you say.\nWhisper needs about 1 GB of graphics memory for it. While a game has it, your figure does not hear you.", "最能听懂你说的话。\nWhisper 需要约 1 GB 显存。游戏占用显存时，角色听不到你。";
+    EarsAutoHelp: "Genau, solange Platz ist.\nReicht der Grafikspeicher nicht oder braucht ihn ein Spiel, hört die leichte Erkennung zu. Im Spiel nur auf ihren Namen. Lädt einmal rund 40 MB für deine Sprache von Hugging Face.", "Exact as long as there is room.\nIf graphics memory runs short or a game needs it, the light recognition listens. In a game only to its name. Loads about 40 MB for your language once from Hugging Face.", "空间足够时使用精确识别。\n显存不足或游戏需要显存时，由轻量识别来听；游戏中只回应它的名字。会从 Hugging Face 为你的语言下载一次约 40 MB。";
+    EarsLightHelp: "Braucht keinen Grafikspeicher.\nTinyASR läuft auf dem Prozessor und fällt nicht auf Geräusche herein, versteht lange Sätze aber etwas schlechter und nur die Sprache der Figur. Lädt einmal rund 40 MB von Hugging Face.", "Needs no graphics memory.\nTinyASR runs on the processor and is not fooled by noises, but understands long sentences a little worse and only the language of the figure. Loads about 40 MB once from Hugging Face.", "不需要显存。\nTinyASR 在处理器上运行，不会被噪音误导，但长句识别稍差，而且只懂角色的语言。会从 Hugging Face 下载一次约 40 MB。";
     MakesRoom: "Grafikspeicher für Spiele freigeben", "Free graphics memory for games", "为游戏释放显存";
     MakesRoomAlways: "Immer", "Always", "总是";
     MakesRoomAuto: "Automatisch", "Automatic", "自动";
@@ -674,6 +681,16 @@ pub const fn name_of_voice(voice: FigureVoice) -> &'static str {
 }
 
 /// Name of a choice and what it does.
+#[must_use]
+pub const fn ears(choice: Ears) -> (T, T) {
+    match choice {
+        Ears::Whisper => (T::EarsWhisper, T::EarsWhisperHelp),
+        Ears::Auto => (T::EarsAuto, T::EarsAutoHelp),
+        Ears::Light => (T::EarsLight, T::EarsLightHelp),
+    }
+}
+
+/// Name and explanation of when the models make room.
 #[must_use]
 pub const fn makes_room(choice: MakesRoom) -> (T, T) {
     match choice {

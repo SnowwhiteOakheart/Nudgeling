@@ -26,7 +26,7 @@ use nudgeling_desktop::{
     can_watch_keys, platform_adapter,
 };
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, DropUse, FoleySound,
+    Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, DropUse, Ears, FoleySound,
     HorizontalDirection, KeyUse, LookTarget, MemoryItem, QuietHours, ScreenPoint, SearchProblem,
     Secret, SheetPart, SheetWish, StageToDaemon, Together, UiLanguage, VoiceProblem, VoiceState,
     WindowId,
@@ -48,6 +48,7 @@ use crate::conversation::Conversation;
 use crate::devices::Devices;
 use crate::discretion::{self, Discretion};
 use crate::drops::{self, Kind};
+use crate::ear_packs::EarPacks;
 use crate::everyday::{Everyday, Mode};
 use crate::eyes::{Eyes, View as EyesView};
 use crate::figure_voices::FigureVoices;
@@ -215,6 +216,10 @@ struct Ctx {
     playing: Arc<watch::Sender<bool>>,
     /// Its ears are away together with the models.
     is_deaf: Arc<AtomicBool>,
+    /// Another speech recognition may have to listen, see [`VoiceStack::settle_ears`].
+    ears_changed: Arc<Notify>,
+    /// A pack for it may have to be loaded.
+    ears_wanted: Arc<Notify>,
     /// What it does and answers without a language model.
     reflexes: Reflexes,
     /// Whether the stage uses the leaner renderer.
@@ -701,6 +706,8 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     stack.conversation.is_heard_from(output);
     ctx.mute(ctx.muted.load(Ordering::Relaxed));
     ctx.life.voice_settled();
+    // Before the microphone opens.
+    ctx.set_deaf(stack.is_deaf());
     let mic = match (&stack.stt, config.microphone) {
         (Some(stt), true) => match voice::spawn_microphone(
             Arc::clone(&stack.conversation),
@@ -725,17 +732,23 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         } else {
             VoiceState::Failed
         },
-        can_listen: mic.is_some(),
+        can_listen: mic.is_some() && !stack.is_deaf(),
         thinks: stack.conversation.thinks(),
         is_cramped: stack.is_cramped(),
     };
     ctx.set_voice(now);
     tracing::info!(?now, "voice loop ready");
+    let ready = VoiceNow {
+        can_listen: mic.is_some(),
+        ..now
+    };
     ctx.tell_if_cramped(stack.is_cramped());
     let (swaps, wanted) = tokio::sync::mpsc::channel(1);
+    let (packs, has_microphone) = (EarPacks::new(&data_dir), config.microphone);
     tokio::select! {
         () = ctx.shutdown.cancelled() => {}
-        () = make_room_for_games(&ctx, &mut stack, now, wanted) => {}
+        () = make_room_for_games(&ctx, &mut stack, ready, wanted) => {}
+        () = brings_ears(&ctx, packs, has_microphone) => {}
         () = watch_for_updates(&ctx, config, data_dir, swaps) => {}
         () = know_itself(&ctx, &eyes) => {}
         () = follow_devices(&ctx) => {}
@@ -1021,21 +1034,25 @@ async fn make_room_for_games(
                 let _ = swap.done.send(works);
                 continue;
             }
+            () = ctx.ears_changed.notified() => {
+                tokio::select! {
+                    () = stack.settle_ears() => {}
+                    () = until_playing(ctx, true) => ctx.ears_changed.notify_one(),
+                }
+                show_what_is_back(ctx, stack, ready);
+                continue;
+            }
         }
         ctx.set_deaf(true);
         if !stack.make_room().await {
             tracing::info!("a game runs, but the models are not ours to stop");
-            ctx.set_deaf(false);
+            ctx.set_deaf(stack.is_deaf());
             until_playing(ctx, false).await;
             continue;
         }
-        ctx.set_voice(VoiceNow {
-            thinks: stack.conversation.thinks(),
-            ..VoiceNow::without(VoiceState::Resting)
-        });
         let mut tries = 0;
         while tries < TRIES {
-            until_playing(ctx, false).await;
+            rest_until_the_game_is_over(ctx, stack, ready).await;
             ctx.set_voice(VoiceNow {
                 state: VoiceState::Loading,
                 ..ready
@@ -1065,10 +1082,83 @@ async fn make_room_for_games(
     }
 }
 
+/// Without models; the light speech recognition may still listen, but only to
+/// its name: the user talks to others while they play.
+async fn rest_until_the_game_is_over(ctx: &Ctx, stack: &mut VoiceStack, ready: VoiceNow) {
+    while *ctx.playing.borrow() {
+        let is_deaf = stack.is_deaf();
+        ctx.set_voice(VoiceNow {
+            thinks: stack.conversation.thinks(),
+            can_listen: ready.can_listen && !is_deaf,
+            ..VoiceNow::without(VoiceState::Resting)
+        });
+        ctx.set_deaf(is_deaf);
+        tokio::select! {
+            () = until_playing(ctx, false) => {}
+            () = ctx.ears_changed.notified() => stack.settle_ears().await,
+        }
+    }
+}
+
+/// Loads the pack of the light speech recognition once the user wants it, also
+/// for another language. Never ends.
+async fn brings_ears(ctx: &Ctx, packs: EarPacks, has_microphone: bool) {
+    const RETRY: Duration = Duration::from_secs(30 * 60);
+    let wanted = || {
+        let settings = ctx.settings();
+        (settings.ears, settings.figure_language)
+    };
+    let mut told = None;
+    loop {
+        let (choice, language) = wanted();
+        let mut has_failed = false;
+        if has_microphone && choice != Ears::Whisper && !packs.has(language) {
+            let is_news = told.replace(language) != Some(language);
+            if is_news {
+                let size = packs.megabytes(language);
+                ctx.note((
+                    &format!("Ich lade die leichte Spracherkennung für meine Sprache ({size} MB)."),
+                    &format!(
+                        "I am loading the light speech recognition for my language ({size} MB)."
+                    ),
+                    &format!("我正在下载我的语言的轻量语音识别（{size} MB）。"),
+                ));
+            }
+            match packs.fetch(language, &ctx.shutdown).await {
+                Ok(()) => {
+                    tracing::info!(
+                        ?language,
+                        "the pack of the light speech recognition is there"
+                    );
+                    ctx.ears_changed.notify_one();
+                }
+                Err(err) => {
+                    tracing::warn!("no light speech recognition: {err:#}");
+                    has_failed = true;
+                    if is_news {
+                        ctx.note((
+                            "Die leichte Spracherkennung ließ sich nicht laden. Ich versuche es später noch einmal.",
+                            "I could not load the light speech recognition. I will try again later.",
+                            "轻量语音识别没能下载，我稍后再试。",
+                        ));
+                    }
+                }
+            }
+        }
+        if wanted() != (choice, language) {
+            continue;
+        }
+        tokio::select! {
+            () = ctx.ears_wanted.notified() => {}
+            () = tokio::time::sleep(RETRY), if has_failed => {}
+        }
+    }
+}
+
 /// After the models were away. `ready`: how the voice is with all of them.
 fn show_what_is_back(ctx: &Ctx, stack: &VoiceStack, ready: VoiceNow) {
     ctx.tell_if_cramped(stack.is_cramped() && !ready.is_cramped);
-    let is_deaf = stack.lacks(voice::STT);
+    let is_deaf = stack.is_deaf();
     ctx.set_deaf(is_deaf);
     ctx.set_voice(VoiceNow {
         state: if stack.lacks(voice::TTS) {
@@ -1166,6 +1256,10 @@ impl Ctx {
                 }
             });
         }
+        if (settings.ears, settings.figure_language) != (before.ears, before.figure_language) {
+            self.ears_wanted.notify_one();
+            self.ears_changed.notify_one();
+        }
         if settings.figure_voice != before.figure_voice
             && let (Some(conversation), Some(voice)) =
                 (self.conversation.get(), settings.figure_voice)
@@ -1217,11 +1311,17 @@ impl Ctx {
         );
         self.listening.send_replace(Listening {
             // What is said in a meeting is not meant for it.
-            needs_name: now.needs_name || self.everyday.discretion().meeting,
+            needs_name: now.needs_name || self.everyday.discretion().meeting || self.rests(),
             ..now
         });
         let is_deaf = self.is_deaf.load(Ordering::Relaxed);
         self.far.settles(self.settings().barge_in, is_deaf);
+    }
+
+    /// A game has the graphics memory.
+    fn rests(&self) -> bool {
+        let voice = self.voice.lock().unwrap_or_else(PoisonError::into_inner);
+        voice.state == VoiceState::Resting
     }
 
     /// Closes the microphone because nobody understands what it hears.
@@ -2848,6 +2948,8 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         voice: Arc::new(Mutex::new(VoiceNow::without(VoiceState::Off))),
         playing: Arc::new(watch::Sender::new(is_playing)),
         is_deaf: Arc::default(),
+        ears_changed: Arc::default(),
+        ears_wanted: Arc::default(),
         lean_graphics: Arc::new(watch::Sender::new(stored.lean_graphics)),
         memory,
         life,
@@ -3460,6 +3562,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 has_visitors,
                 mischief,
                 makes_room,
+                ears,
                 looks_up,
                 raw_microphone,
                 looks_for_updates,
@@ -3517,6 +3620,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
                     s.mischief = mischief.unwrap_or(s.mischief);
                     s.makes_room = makes_room.unwrap_or(s.makes_room);
+                    s.ears = ears.unwrap_or(s.ears);
                     s.looks_up = looks_up.unwrap_or(s.looks_up);
                     s.raw_microphone = raw_microphone.unwrap_or(s.raw_microphone);
                     s.looks_for_updates = looks_for_updates.unwrap_or(s.looks_for_updates);

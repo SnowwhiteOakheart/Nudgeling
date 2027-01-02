@@ -9,6 +9,7 @@
 //!   barge-in mode.
 //! * [`foley`] — small sounds of what the figure does, computed.
 //! * [`formants`] — which vowel is heard.
+//! * [`light`] — speech recognition on the processor, without a server.
 //! * [`playback`] — the queue of clips itself, also for a phone.
 //! * [`silero`] — neural speech detector behind the VAD.
 //! * [`speech`] — clients for OpenAI-compatible STT/TTS servers (CrispASR).
@@ -30,6 +31,8 @@ pub mod devices;
 #[cfg(feature = "computer")]
 pub mod foley;
 pub mod formants;
+#[cfg(feature = "computer")]
+pub mod light;
 pub mod playback;
 pub mod silero;
 #[cfg(feature = "computer")]

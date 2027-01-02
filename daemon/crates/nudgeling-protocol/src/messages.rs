@@ -520,6 +520,9 @@ pub enum DaemonToStage {
         /// Whether the models leave the graphics card to a game.
         #[serde(default)]
         makes_room: MakesRoom,
+        /// Who understands the user.
+        #[serde(default)]
+        ears: Ears,
         /// It may look up songs on the internet.
         #[serde(default)]
         looks_up: bool,
@@ -2695,6 +2698,9 @@ pub enum StageToDaemon {
         makes_room: Option<MakesRoom>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        ears: Option<Ears>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         looks_up: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3380,6 +3386,25 @@ pub enum MakesRoom {
 impl MakesRoom {
     /// All of them, in the order of their declaration.
     pub const ALL: [Self; 3] = [Self::Always, Self::Auto, Self::Never];
+}
+
+/// Which speech recognition understands the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ears {
+    /// Whisper on the graphics card: exact, but it needs about 1 GB there.
+    #[default]
+    Whisper,
+    /// Whisper, and the light one when the graphics card is short of memory or
+    /// a game has it.
+    Auto,
+    /// A small one on the processor.
+    Light,
+}
+
+impl Ears {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 3] = [Self::Whisper, Self::Auto, Self::Light];
 }
 
 /// What sets one buddy's life apart from another's.

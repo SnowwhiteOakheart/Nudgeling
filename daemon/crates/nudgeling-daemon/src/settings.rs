@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use nudgeling_brain::companion::rests::Every;
 use nudgeling_desktop::KeyChord;
 use nudgeling_protocol::{
-    Accessory, BlossomColor, DaemonToStage, FigureVoice, KeyUse, Language, MakesRoom, QuietHours,
-    ScreenRect, Temperament, UiLanguage,
+    Accessory, BlossomColor, DaemonToStage, Ears, FigureVoice, KeyUse, Language, MakesRoom,
+    QuietHours, ScreenRect, Temperament, UiLanguage,
 };
 use nudgeling_voice::stretch::PACES;
 use serde::{Deserialize, Serialize};
@@ -170,6 +170,9 @@ pub struct Settings {
     pub mischief: bool,
     /// When the models leave the graphics card to a game.
     pub makes_room: MakesRoom,
+    /// Who understands the user. The light one only once the user chose it:
+    /// its pack comes from the internet.
+    pub ears: Ears,
     /// It may look up a song on the internet when the user asks about it.
     pub looks_up: bool,
     /// It hears the microphone without what the driver does to the sound.
@@ -310,6 +313,7 @@ impl Default for Settings {
             has_visitors: false,
             mischief: false,
             makes_room: MakesRoom::default(),
+            ears: Ears::default(),
             looks_up: true,
             raw_microphone: false,
             looks_for_updates: true,
@@ -650,6 +654,7 @@ impl Settings {
             has_visitors: self.has_visitors,
             mischief: self.mischief,
             makes_room: self.makes_room,
+            ears: self.ears,
             looks_up: self.looks_up,
             raw_microphone: nudgeling_desktop::RawMicrophone::is_supported()
                 .then_some(self.raw_microphone),
@@ -775,6 +780,7 @@ mod tests {
             || defaults.remembers_titles
             || defaults.remembers_songs
             || defaults.notices_flashing
+            || defaults.ears != Ears::Whisper
             || defaults.full_access;
         assert!(!unasked, "only if the user wants it");
         let on = Settings {
@@ -826,6 +832,7 @@ mod tests {
             has_visitors: true,
             mischief: true,
             makes_room: MakesRoom::Never,
+            ears: Ears::Light,
             looks_up: false,
             raw_microphone: true,
             looks_for_updates: false,

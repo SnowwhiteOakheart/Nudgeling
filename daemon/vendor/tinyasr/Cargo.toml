@@ -1,0 +1,21 @@
+# Changed for Nudgeling: without the C library and the build profile. The sources are untouched, see NUDGELING.md.
+[package]
+name = "tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Lightweight speech recognition on the processor"
+repository = "https://github.com/dkaraush/tinyasr"
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[features]
+default = ["std"]
+std = []
+c-api = []
+
+[lints.rust]
+dead_code = "allow"

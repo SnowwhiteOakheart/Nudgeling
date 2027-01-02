@@ -3,7 +3,7 @@
 //! obeys, without a voice it writes, without ears the user types.
 //!
 //! ```text
-//! mic ─► Vad (Silero) ─► CrispASR STT ─► Conversation::respond ─► llama-server (stream)
+//! mic ─► Vad (Silero) ─► Recognizer ─► Conversation::respond ─► llama-server (stream)
 //!          │ barge-in (louder threshold while speaking)          │ sentence chunks
 //!          └──────────► Conversation::interrupt                  ▼
 //!                                         CrispASR TTS ─► Speaker ─► speak_viseme → stage
@@ -35,13 +35,14 @@ use tokio::sync::{oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::association::Associations;
-use crate::card_room;
+use crate::card_room::{self, Fit};
 use crate::conversation::{Conversation, ConversationParts, Rest, Voice};
 use crate::eyes::Eyes;
 use crate::gist::Gist;
 use crate::hearing;
 use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
+use crate::recognizer::{LightWhen, Recognizer};
 use crate::recollection;
 use crate::reflexes::Reflexes;
 use crate::servers::{self, ManagedServer, ModelProcess};
@@ -56,8 +57,12 @@ use crate::wake_word::WakeWord;
 pub struct VoiceStack {
     /// The conversation (text entry point).
     pub conversation: Arc<Conversation>,
-    /// STT client (None without microphone or speech recognition).
-    pub stt: Option<SttClient>,
+    /// Understands the user (None without microphone).
+    pub stt: Option<Recognizer>,
+    /// Whisper is set up.
+    has_whisper: bool,
+    /// The graphics memory is given away.
+    is_resting: bool,
     /// TTS client (None without a voice).
     pub tts: Option<TtsClient>,
     servers: Vec<ManagedServer>,
@@ -90,7 +95,11 @@ impl VoiceStack {
     pub async fn make_room(&mut self) -> bool {
         let is_ours = |s: &ManagedServer| s.is_owned() && ON_THE_CARD.contains(&s.name);
         if !self.servers.iter().any(is_ours) {
-            return !self.stopped.is_empty();
+            self.is_resting = !self.stopped.is_empty();
+            if self.is_resting {
+                self.settle_ears().await;
+            }
+            return self.is_resting;
         }
         let deadline = Instant::now() + FINISHES_WITHIN;
         while self.conversation.is_busy() && Instant::now() < deadline {
@@ -102,6 +111,7 @@ impl VoiceStack {
         self.servers = others;
         self.stopped.extend(ours.iter().map(|s| s.name));
         self.is_cramped = false;
+        self.is_resting = true;
         let stand_in = {
             let config = self.config.clone();
             tokio::task::spawn_blocking(move || route(&config, None)).await
@@ -109,6 +119,9 @@ impl VoiceStack {
         self.tell(stand_in.ok().flatten());
         // Whatever still asks one of them would only get an error.
         self.conversation.interrupt();
+        if let Some(ears) = &self.stt {
+            ears.set_light(ears.light_when() != LightWhen::Never);
+        }
         for server in ours {
             server.stop().await;
         }
@@ -122,8 +135,15 @@ impl VoiceStack {
         let started = Instant::now();
         let (config, data_dir) = (&self.config, self.data_dir.as_path());
         let logs = data_dir.join("logs");
-        let fit = card_room::look(config, &self.stopped, FREES_WITHIN).await;
-        let starting = self.stopped.iter().map(|&name| {
+        let mut wanted = self.stopped.clone();
+        if self.has_whisper && !self.runs(STT) && !wanted.contains(&STT) {
+            // The light one listened so far; maybe there is room again.
+            wanted.push(STT);
+        }
+        let (fit, is_light) = plan(config, &wanted, FREES_WITHIN, self.stt.as_ref()).await;
+        let is_only_ears = wanted == [STT];
+        wanted.retain(|name| *name != STT || !is_light);
+        let starting = wanted.iter().map(|&name| {
             let (logs, fit) = (&logs, &fit);
             async move {
                 let language = config.language.as_str();
@@ -144,8 +164,21 @@ impl VoiceStack {
         let back = futures_util::future::join_all(starting).await;
         self.servers.extend(back.into_iter().flatten());
         self.is_cramped |= fit.is_cramped();
-        self.stopped
-            .retain(|name| !self.servers.iter().any(|s| s.name == *name));
+        self.is_resting = false;
+        wanted.retain(|name| !self.runs(name));
+        self.stopped = wanted;
+        if let Some(ears) = &self.stt {
+            // Better than nobody, if Whisper did not come.
+            let is_light = is_light || ears.light_when() != LightWhen::Never && !self.runs(STT);
+            ears.set_light(is_light);
+            if is_light {
+                self.stopped.retain(|name| *name != STT);
+            }
+        }
+        if is_only_ears {
+            warm_hearing(self.stt.as_ref()).await;
+            return self.stopped.is_empty();
+        }
         let stand_in = self.conversation.llm().filter(|_| self.lacks(LLM));
         self.tell(stand_in);
         let (warmed, (), ()) = tokio::join!(
@@ -161,6 +194,51 @@ impl VoiceStack {
         let secs = started.elapsed().as_secs_f32();
         tracing::info!(secs, missing = ?self.stopped, "the models are back");
         self.stopped.is_empty()
+    }
+
+    /// Lets the speech recognition listen that the user wants now: after another
+    /// choice, another language, or when its pack has come. Dropped before it is
+    /// done, it can be called again.
+    pub async fn settle_ears(&mut self) {
+        let Some(ears) = self.stt.clone() else {
+            return;
+        };
+        let when = ears.light_when();
+        if self.is_resting {
+            ears.set_light(when != LightWhen::Never);
+            return;
+        }
+        let is_light = match when {
+            LightWhen::Always => true,
+            LightWhen::Cramped if !self.has_whisper => true,
+            LightWhen::Cramped => self.is_cramped && (self.runs(STT) || ears.is_light()),
+            LightWhen::Never => false,
+        };
+        if is_light {
+            ears.set_light(true);
+            warm_hearing(Some(&ears)).await;
+            let is_ours = |s: &mut ManagedServer| s.name == STT && s.is_owned();
+            let whisper: Vec<_> = self.servers.extract_if(.., is_ours).collect();
+            for server in whisper {
+                server.stop().await;
+            }
+            self.stopped.retain(|name| *name != STT);
+        } else if self.runs(STT) || !self.has_whisper {
+            ears.set_light(false);
+        } else {
+            // Whisper, if there is room, or the light one after all.
+            self.come_back().await;
+        }
+    }
+
+    fn runs(&self, name: &str) -> bool {
+        self.servers.iter().any(|server| server.name == name)
+    }
+
+    /// Nobody understands the user.
+    #[must_use]
+    pub fn is_deaf(&self) -> bool {
+        !(self.stt.as_ref()).is_some_and(|ears| ears.is_light() || self.runs(STT))
     }
 
     /// Runs the models in the programs of `config` from now on. `false` if they
@@ -196,12 +274,11 @@ impl VoiceStack {
                 }
             }
         }
-        if let Some(stt) = &self.stt {
-            let silence = [0.0; VAD_SAMPLE_RATE as usize];
-            if let Err(err) = stt.transcribe(&silence, VAD_SAMPLE_RATE, "").await {
-                tracing::warn!("the ears hear nothing: {err:#}");
-                return false;
-            }
+        if let Some(stt) = self.stt.as_ref().filter(|_| !self.is_deaf())
+            && let Err(err) = stt.warm_up().await
+        {
+            tracing::warn!("the ears hear nothing: {err:#}");
+            return false;
         }
         true
     }
@@ -280,6 +357,28 @@ pub struct VoiceDeps {
     pub reader: Eyes,
 }
 
+/// Where the models of the servers `names` go, see [`card_room::look`], and
+/// whether the light speech recognition takes the place of Whisper.
+async fn plan(
+    config: &VoiceConfig,
+    names: &[&'static str],
+    patience: Duration,
+    ears: Option<&Recognizer>,
+) -> (Fit, bool) {
+    let without: Vec<_> = names.iter().copied().filter(|name| *name != STT).collect();
+    let when = ears.map_or(LightWhen::Never, Recognizer::light_when);
+    if when == LightWhen::Always {
+        return (card_room::look(config, &without, patience).await, true);
+    }
+    let fit = card_room::look(config, names, patience).await;
+    if when == LightWhen::Never || !fit.is_cramped() || without.len() == names.len() {
+        return (fit, false);
+    }
+    // What Whisper would take goes to the others.
+    let fit = card_room::look(config, &without, Duration::ZERO).await;
+    (fit, true)
+}
+
 /// A part that may be missing: says why in the log.
 fn or_without<T>(part: &str, started: anyhow::Result<T>) -> Option<T> {
     started
@@ -307,12 +406,16 @@ pub async fn start(
     with_stt: bool,
 ) -> anyhow::Result<VoiceStack> {
     let logs = data_dir.join("logs");
-    let wanted = if with_stt {
+    let has_whisper = with_stt && is_ready("Whisper", config.stt_lacks());
+    let ears = with_stt
+        .then(|| recognizer(config, deps.settings.clone(), data_dir, has_whisper))
+        .transpose()?;
+    let wanted = if has_whisper {
         &ON_THE_CARD[..]
     } else {
         &[LLM, TTS]
     };
-    let fit = card_room::look(config, wanted, CLEARS_WITHIN).await;
+    let (fit, is_light) = plan(config, wanted, CLEARS_WITHIN, ears.as_ref()).await;
     let llm = async {
         if !config.llm.enabled {
             tracing::info!("the language model is switched off in voice.toml");
@@ -345,11 +448,11 @@ pub async fn start(
         )
     };
     let stt = async {
-        if !with_stt || !is_ready("speech recognition", config.stt_lacks()) {
+        if !has_whisper || is_light {
             return None;
         }
         or_without(
-            "speech recognition",
+            "Whisper",
             servers::start_speech(STT, &config.stt, &fit, &config.language, data_dir).await,
         )
     };
@@ -414,14 +517,10 @@ pub async fn start(
         tts,
         speaker: Arc::new(speaker),
     });
-    let stt_client = stt
-        .as_ref()
-        .map(|s| SttClient::new(&s.url))
-        .transpose()?
-        .map(|client| {
-            let names = config.wake_words.iter().map(String::as_str);
-            client.with_names(names.chain([config.persona.name.as_str()]))
-        });
+    if let Some(ears) = &ears {
+        // Better than nobody, if Whisper does not run.
+        ears.set_light(is_light || ears.light_when() != LightWhen::Never && stt.is_none());
+    }
     let model_process = ModelProcess::default();
     model_process.set(llm.as_ref().and_then(ManagedServer::process_id));
     let conversation = Conversation::new(
@@ -448,7 +547,7 @@ pub async fn start(
     let (warmed, (), ()) = tokio::join!(
         conversation.warm_up(),
         conversation.warm_voice(),
-        warm_hearing(stt_client.as_ref()),
+        warm_hearing(ears.as_ref()),
     );
     conversation.measures_voice().await;
     conversation.prepares_noises();
@@ -464,7 +563,9 @@ pub async fn start(
         .collect();
     Ok(VoiceStack {
         conversation,
-        stt: stt_client,
+        stt: ears,
+        has_whisper,
+        is_resting: false,
         tts: tts_client,
         servers: all,
         stopped: Vec::new(),
@@ -477,11 +578,25 @@ pub async fn start(
     })
 }
 
+/// Whisper, if it is set up, and the light one.
+fn recognizer(
+    config: &VoiceConfig,
+    settings: SharedSettings,
+    data_dir: &Path,
+    has_whisper: bool,
+) -> anyhow::Result<Recognizer> {
+    let whisper = has_whisper
+        .then(|| SttClient::new(servers::base_url(config.stt.port)))
+        .transpose()?;
+    let names = config.wake_words.iter().map(String::as_str);
+    Ok(Recognizer::new(whisper, settings, data_dir)
+        .with_names(names.chain([config.persona.name.as_str()])))
+}
+
 /// Lets it listen to silence: the first time takes a second.
-async fn warm_hearing(stt: Option<&SttClient>) {
-    let silence = [0.0; VAD_SAMPLE_RATE as usize];
+async fn warm_hearing(stt: Option<&Recognizer>) {
     if let Some(stt) = stt {
-        let _ = stt.transcribe(&silence, VAD_SAMPLE_RATE, "").await;
+        let _ = stt.warm_up().await;
     }
 }
 
@@ -632,7 +747,7 @@ pub async fn self_test(
             ] {
                 let pcm = tts.synthesize(&sentence, language, None).await?;
                 let heard = stt
-                    .transcribe(&pcm.samples, pcm.sample_rate, language)
+                    .transcribe(&pcm.samples, pcm.sample_rate, own_language)
                     .await?
                     .text;
                 let woke = wake_word.accepts(&heard, Instant::now());
@@ -645,7 +760,7 @@ pub async fn self_test(
             let tts_ms = t.elapsed().as_millis();
             let t = Instant::now();
             let heard = stt
-                .transcribe(&pcm.samples, pcm.sample_rate, language)
+                .transcribe(&pcm.samples, pcm.sample_rate, own_language)
                 .await?;
             let is_user = hearing::accept(&heard, own_language, &stt.names).is_some();
             println!(
@@ -722,6 +837,7 @@ pub async fn self_test(
         anyhow::ensure!(stack.make_room().await, "there is nothing to stop");
         println!("room made after {} ms", t.elapsed().as_millis());
         println!("free graphics memory: {:?} MiB", free());
+        println!("deaf meanwhile: {}", stack.is_deaf());
         println!(
             "the models need about {} MiB",
             stack.config.graphics_need() >> 20
@@ -1015,7 +1131,7 @@ impl Draft {
     /// With `reader` the language model reads the text ahead. If the user wants
     /// to talk, the buddy falls silent in `talk_over` before anything else.
     fn start(
-        stt: SttClient,
+        stt: Recognizer,
         samples: Vec<f32>,
         language: Language,
         reader: Option<Arc<Conversation>>,
@@ -1025,7 +1141,7 @@ impl Draft {
         let mut task = tokio::task::JoinSet::new();
         task.spawn(async move {
             let heard = stt
-                .transcribe(&samples, VAD_SAMPLE_RATE, language.code())
+                .transcribe(&samples, VAD_SAMPLE_RATE, language)
                 .await
                 .inspect_err(|e| tracing::warn!(%e, "transcription failed"))
                 .ok();
@@ -1247,7 +1363,7 @@ impl HeldTalk {
 /// The microphone cannot be used at all.
 pub fn spawn_microphone(
     conversation: Arc<Conversation>,
-    stt: SttClient,
+    stt: Recognizer,
     names: watch::Receiver<Vec<String>>,
     listening: watch::Receiver<Listening>,
     device: DeviceChoice,
@@ -1288,7 +1404,7 @@ impl FarMicrophone {
 /// Never so far.
 pub fn spawn_far_microphone(
     conversation: Arc<Conversation>,
-    stt: SttClient,
+    stt: Recognizer,
     names: watch::Receiver<Vec<String>>,
     heard: UnboundedSender<String>,
     listening: watch::Receiver<Listening>,
@@ -1314,7 +1430,7 @@ struct Known {
 /// first of the two is dropped.
 fn listen<M: Send + 'static>(
     conversation: Arc<Conversation>,
-    mut stt: SttClient,
+    mut stt: Recognizer,
     known: Known,
     mut listening: watch::Receiver<Listening>,
     shutdown: CancellationToken,

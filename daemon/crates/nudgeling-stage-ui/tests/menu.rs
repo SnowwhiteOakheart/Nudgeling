@@ -1114,6 +1114,22 @@ fn the_voice_can_be_chosen_where_there_is_a_choice() {
 }
 
 #[test]
+fn the_user_chooses_who_understands() {
+    let mut h = open(input(), Page::Voice);
+    h.get_by_label("Leicht").scroll_to_me();
+    h.run_ok();
+    h.get_by_label("Leicht").click();
+    h.run_steps(3);
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            ears: Some(nudgeling_protocol::Ears::Light),
+            ..SettingsChange::default()
+        })]
+    );
+}
+
+#[test]
 fn quiet_sounds_have_a_switch_and_a_volume() {
     let has_slider = |h: &Harness<'static, State>, label: &str| {
         h.query_by_role_and_label(Role::Slider, label).is_some()

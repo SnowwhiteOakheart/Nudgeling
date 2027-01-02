@@ -98,33 +98,17 @@ without its interface breaks easily.
 Ruled out for good: opening any address, filling in forms, signing in or loading files. A page could give orders to the model, and together
 with full access it could carry private things outside.
 
-**Lighter speech recognition on the processor (TinyASR)**
+**Light speech recognition (TinyASR): what is not tested yet**
 
-[TinyASR](https://github.com/dkaraush/tinyasr) is pure Rust without dependencies and reads speech on the processor. Tested on 2027-01-02
-(revision `82df8aa`, Apache-2.0, Core Ultra 9 290HX Plus with 4 threads, RTX 5090 Laptop) against the present Whisper large-v3-turbo.
-The result: worth it **as an option**, and as the better choice where Whisper finds no room on the graphics card. Whisper stays the standard.
+It can be chosen in the settings (see ARCHITECTURE.md, "Two speech recognitions"). Not tested yet: a real microphone, children, dialects, other
+voices in the room, a real game beside it, slow processors without AVX2, and the languages besides German and English. Very short words in
+loud noise ("Ja.", "Komm her.") are lost.
 
-| | Whisper | TinyASR |
-|---|---|---|
-| Wrong words, real speakers, German (FLEURS, 55 recordings) | 6.5 % | 8.4 % |
-| Wrong words, real speakers, English (55 recordings) | 4.8 % | 8.2 % |
-| Wrong words, 28 German commands and sentences (Qwen3-TTS), clean | 8.8 % | 11.5 % |
-| The same, noise 10 dB below the voice / as loud as it | 12.2 % / 29.1 % | 11.5 % / 25.0 % |
-| Names found, 6 sentences in 3 levels of noise | 12 of 18 | 10 of 18 |
-| Made-up noises that became words (7 noises, 2 languages, before `hearing.rs`) | 13 of 14 | 0 of 14 |
-| One command, median | 0.08 s on the card, 7.8 s without it | 0.06 s (one thread: 0.08 s) |
-| Memory | 1.2 GB on the card, 0.6 GB beside it | about 0.1 GB, nothing on the card |
+**Short calls while the figure speaks**
 
-Names of programs inside German ("Öffne mal Visual Studio Code") came out as well as with Whisper. It builds for Windows (MSVC) and passes `cargo check` for Linux.
-
-- **Where to use it**: when `card_room.rs` would take Whisper off the card, while gaming (`make_room()`), and as a choice in the settings.
-- **What it needs**: recognition behind a trait instead of `SttClient` alone; the packs in `nudgeling-setup` and on a change of language
-  (`fr-de`, `en-es-it-pt`, `en-ru-uk`, `zh`, `ja`, `ko`, 30–37 MB each, and 2 MB for the VAD); a pinned revision and `licences.rs`.
-- **Mind**: it gives no confidence, so the thresholds of `hearing.rs` do not apply, its own VAD has to do that work. Another language than
-  the chosen one often becomes nonsense, where Whisper copes. Very short words in loud noise ("Ja.", "Komm her.") are lost. Its live mode
-  reads the open sentence again and again and took about 15 to 30 % of the length of the recording; whole utterances are enough for us.
-- **Not tested yet**: a real microphone, children, dialects, other voices in the room, calls while the figure speaks (`talk_over_test`),
-  slow processors without AVX2, the other languages.
+`voice-test --mute --talk-over` on 2027-01-02: of its four calls only "Stopp, warte mal kurz." silenced the figure, with Whisper as well as with
+TinyASR. "Kannst du bitte mal still sein?" was understood but is shorter than the 2 s that other words need; "Stopp!" and "Halt!" (0.3 s, made by
+the voice model) were misheard. Open: whether that also happens with a real voice, and whether a request for silence should count at once.
 
 **The figure on other devices: phone and Holo-Pod**
 

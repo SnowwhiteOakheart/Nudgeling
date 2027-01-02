@@ -36,6 +36,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Passt deine Figur für dich auf einen Fortschrittsbalken auf, geht sie zu ihm und feuert ihn an.
 - Blinkt ein Programm in der Taskleiste und du schaust nicht hin, geht deine Figur zu seinem Knopf, zeigt darauf und klopft an. Einschalten kannst du das unter Einstellungen → Tagesablauf → Auf blinkende Programme zeigen; am Anfang ist es aus. Bisher nur unter Windows.
 - Kommt ein Freund zu Besuch, setzen sich die beiden jetzt auch auf zwei Fenster und werfen sich von dort einen Ball zu.
+- Unter Einstellungen → Stimme wählst du, welche Spracherkennung zuhört. „Genau“ ist die bisherige. „Leicht“ läuft auf dem Prozessor, braucht keinen Grafikspeicher und fällt nicht auf Geräusche herein, versteht lange Sätze aber etwas schlechter. „Automatisch“ nimmt die leichte, wenn der Grafikspeicher knapp wird und während du spielst: Dann hört deine Figur auch im Spiel auf ihren Namen. Die leichte wird einmal geladen, rund 40 MB für deine Sprache.
 
 ### Changed
 
