@@ -59,6 +59,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Deine Figur redet nicht mehr mitten in einer Geschichte Kauderwelsch. Das konnte passieren, nachdem du sie ein paarmal unterbrochen hattest.
 - Deine Figur flackert nicht mehr und springt nicht mehr kurz zur Seite, wenn sie mit der Leiter auf ein Fenster klettert.
 - Ganz nah bei dir sagte deine Figur, dass sie etwas gefunden hat, zeigte es aber nicht. Jetzt hält sie es dir auch dort hin.
 

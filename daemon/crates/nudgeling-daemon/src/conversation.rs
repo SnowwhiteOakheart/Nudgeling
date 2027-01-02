@@ -55,7 +55,7 @@ use crate::search_words::{self, SearchWords};
 use crate::servers::ModelProcess;
 use crate::settings::SharedSettings;
 use crate::talks;
-use crate::tempo::{Tempo, asks_for_more};
+use crate::tempo::{Tempo, asks_for_more, longest};
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
 use crate::voice_tools;
@@ -1249,8 +1249,9 @@ impl Conversation {
         };
         let mut clip = None;
         let mut begun: Option<Instant> = None;
-        // Seconds of speech so far.
-        let mut made = 0.0;
+        // Seconds of speech so far, as played and as the model made them.
+        let (mut made, mut raw) = (0.0, 0.0);
+        let longest = longest(text);
         // Made, but not queued yet.
         let mut waiting: Option<Pcm> = None;
         loop {
@@ -1259,7 +1260,15 @@ impl Conversation {
                 () = cancel.cancelled() => return Ok(clip),
                 piece = speech.next() => piece,
             };
+            if let Ok(Some(pcm)) = &piece {
+                raw += pcm.duration_secs();
+            }
+            let has_lost_it = raw > longest;
             let (piece, is_over) = match piece {
+                Ok(Some(_)) if has_lost_it => {
+                    tracing::warn!(secs = raw, "the voice does not find the end, it is cut off");
+                    (stretch.finish(), true)
+                }
                 Ok(Some(pcm)) => (Some(stretch.push(pitched(pcm, pitch))), false),
                 Ok(None) => (stretch.finish(), true),
                 Err(err) if clip.is_none() => return Err(err),
@@ -1309,8 +1318,10 @@ impl Conversation {
                 aside.take();
             }
             if is_over {
-                self.tempo
-                    .measured(text, made, started.elapsed().as_secs_f32());
+                if !has_lost_it {
+                    self.tempo
+                        .measured(text, made, started.elapsed().as_secs_f32());
+                }
                 if let Some(id) = clip {
                     voice.speaker.finish(id);
                 }

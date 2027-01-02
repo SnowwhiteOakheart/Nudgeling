@@ -679,7 +679,8 @@ and the model only finds the words; if it fails or stays silent, the fixed line 
 mic (cpal, 16 kHz) → Vad (Silero) → Recognizer: Whisper in CrispASR (/v1/audio/transcriptions) or TinyASR → hearing::accept (noise or user?)
    → Conversation::respond: system prompt = persona + mood hint + recalled memories, history (up to 24 turns)
    → llama-server stream → SentenceChunker (abbreviation-aware; first chunk may end at a comma)
-   → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style), in pieces of 0.64 s
+   → speakable() (drops *actions*, emojis, markdown, a dash alone at either end) → CrispASR TTS (Qwen3-TTS, mood → style), in pieces of 0.64 s
+     (a sentence that takes far longer than its letters can is cut off: the voice has lost the text, `tempo::longest`)
    → Speaker queue (cpal) ── on PlaybackEvent::Started(clip) ──▶ speak_viseme{frames} to the stage
 barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → words for more than about 2 s, or "stop", "wait", its name? → interrupt(): stop audio, stop_speaking,
    cancel stream; a noise or a few words → as loud as before, and `Asides` answers the words once it has finished

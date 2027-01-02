@@ -17,7 +17,8 @@ const fn weight(c: char) -> usize {
 }
 
 /// How much text this is, in letters.
-fn length(text: &str) -> usize {
+#[must_use]
+pub fn length(text: &str) -> usize {
     text.chars().map(weight).sum()
 }
 
@@ -151,7 +152,10 @@ impl SentenceChunker {
 }
 
 /// Prepares a chunk for TTS: drops markdown, emojis and stage directions
-/// (`*lacht*`), collapses whitespace. Returns `None` if nothing speakable is left.
+/// (`*lacht*`), signs alone before the text, dashes after it, and collapses whitespace.
+/// Returns `None` if nothing speakable is left.
+///
+/// A dash alone before a sentence made Qwen3-TTS talk nonsense for 25 seconds.
 #[must_use]
 pub fn speakable(text: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len());
@@ -167,11 +171,15 @@ pub fn speakable(text: &str) -> Option<String> {
             c => out.push(c),
         }
     }
-    let collapsed = out.split_whitespace().collect::<Vec<_>>().join(" ");
-    collapsed
-        .chars()
-        .any(char::is_alphanumeric)
-        .then_some(collapsed)
+    let words: Vec<&str> = out.split_whitespace().collect();
+    let first = words
+        .iter()
+        .position(|word| word.contains(char::is_alphanumeric))?;
+    let said = words[first..].join(" ");
+    let said = said
+        .trim_start_matches(['—', '–'])
+        .trim_end_matches([' ', '—', '–', '-']);
+    Some(said.to_owned())
 }
 
 #[cfg(test)]
@@ -276,5 +284,27 @@ mod tests {
             Some("Na klar! Gern")
         );
         assert_eq!(speakable("*winkt* 👋"), None);
+    }
+
+    #[test]
+    fn signs_alone_at_either_end_are_not_spoken() {
+        for text in [
+            "— Elara war da.",
+            "- Elara war da.",
+            "—Elara war da. —",
+            "… Elara war da.",
+        ] {
+            assert_eq!(speakable(text).as_deref(), Some("Elara war da."), "{text}");
+        }
+        // French has a space there.
+        assert_eq!(speakable("Ça va ?").as_deref(), Some("Ça va ?"));
+        for text in [
+            "Sie kam — und blieb.",
+            "-5 Grad sind kalt.",
+            "„Ja“, sagte sie …und ging.",
+        ] {
+            assert_eq!(speakable(text).as_deref(), Some(text));
+        }
+        assert_eq!(speakable(" — "), None);
     }
 }

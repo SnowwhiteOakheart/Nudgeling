@@ -100,14 +100,15 @@ with full access it could carry private things outside.
 
 **Light speech recognition (TinyASR): what is not tested yet**
 
-It can be chosen in the settings (see ARCHITECTURE.md, "Two speech recognitions"). Not tested yet: a real microphone, children, dialects, other
+It can be chosen in the settings (see ARCHITECTURE.md, "Two speech recognitions"). A real microphone works (2027-01-02, short calls and everyday
+sentences in German and English). Not tested yet: children, dialects, other
 voices in the room, a real game beside it, slow processors without AVX2, and the languages besides German and English. Very short words in
 loud noise ("Ja.", "Komm her.") are lost.
 
 **Short calls while the figure speaks**
 
-"Stopp!" and "Sei still!" silence her at once (`hearing::calls`), tried with made-up voices only. Open: real voices, and the other languages. Whisper
-repeats the last command of a list out of hisses there, so they need another way than the prompt, such as TinyASR only for calls.
+"Stopp!" and "Sei still!" silence it at once (`hearing::calls`). Tried with a real voice in German and English, with both recognitions (2027-01-02).
+Open: the other languages. Whisper repeats the last command of a list out of hisses there, so they need another way than the prompt, such as TinyASR only for calls.
 
 **The figure on other devices: phone and Holo-Pod**
 

@@ -60,6 +60,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- Your companion no longer talks gibberish in the middle of a story. It could happen after you had interrupted it a few times.
 - Your companion no longer flickers or jumps aside for a moment while it climbs onto a window with its ladder.
 - Close to you, your companion said it had found something but did not show it. Now it holds it out to you there too.
 

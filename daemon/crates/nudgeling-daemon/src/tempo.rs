@@ -7,6 +7,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use nudgeling_protocol::Language;
+use nudgeling_voice::chunker::length;
 
 /// Shorter sounds say little: what comes before the first one weighs too much.
 const LEAST_SECS: f32 = 0.8;
@@ -41,6 +42,20 @@ fn blend(before: Option<f32>, now: f32) -> f32 {
 #[allow(clippy::cast_precision_loss)]
 fn letters(text: &str) -> f32 {
     text.chars().count() as f32
+}
+
+/// No voice needs more seconds than this for `text`. One that does has lost the
+/// text and makes up words. Measured: up to 0.09 seconds per letter in long
+/// sentences, 3.5 seconds for two slow words.
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn longest(text: &str) -> f32 {
+    const PAUSES: f32 = 4.0;
+    const PER_LETTER: f32 = 0.12;
+    /// "1984" is four signs, but many syllables.
+    const PER_DIGIT: f32 = 0.5;
+    let digits = text.chars().filter(char::is_ascii_digit).count() as f32;
+    PAUSES + length(text) as f32 * PER_LETTER + digits * PER_DIGIT
 }
 
 impl Tempo {
@@ -162,6 +177,17 @@ mod tests {
     use super::*;
 
     const TEXT: &str = "Hallo, da bin ich wieder.";
+
+    #[test]
+    fn a_voice_that_lost_the_text_is_told_from_a_slow_one() {
+        // As measured with Qwen3-TTS: the same sentence, right and lost.
+        let text = "Elara war keine gewöhnliche Fee, denn sie hatte die Gabe, die Farben der \
+                    Blumen mit ihrem Lachen zu verändern.";
+        assert!((10.0..20.0).contains(&longest(text)));
+        assert!(longest("Das freut mich.") > 4.0);
+        assert!(longest("1984") > 5.0);
+        assert!(longest("おはようございます") > 5.0);
+    }
 
     #[test]
     fn notices_a_slow_voice_and_a_faster_one_later() {
