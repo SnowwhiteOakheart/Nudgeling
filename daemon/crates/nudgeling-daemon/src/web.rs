@@ -92,9 +92,21 @@ pub async fn ask<T: DeserializeOwned>(
     service: &str,
     question: &[(&str, &str)],
 ) -> Result<T, WebError> {
+    ask_for(service, question, MOST_BYTES).await
+}
+
+/// As [`ask`], for a service that sends up to `most` bytes.
+///
+/// # Errors
+/// [`WebError`].
+pub async fn ask_for<T: DeserializeOwned>(
+    service: &str,
+    question: &[(&str, &str)],
+    most: usize,
+) -> Result<T, WebError> {
     let url =
         reqwest::Url::parse_with_params(service, question).map_err(|_| WebError::Unexpected)?;
-    let bytes = read(client()?.get(url), MOST_BYTES).await?;
+    let bytes = read(client()?.get(url), most).await?;
     serde_json::from_slice(&bytes).map_err(|_| WebError::Unexpected)
 }
 

@@ -248,8 +248,9 @@ where it is until you say "You may go everywhere again" or the program ends; the
 It knows what it wears and what else it has: "What are you wearing?", "Take off your wings", "Put on the crown", spoken or written.
 That covers everything under "To wear" and "Wardrobe" in the menu, and nothing else: clothes with nothing below them stay on.
 
-"Tell me something about this song" makes it look the song up in the Wikipedia and answer in a sentence. Only title and artist go out,
-and only when you ask.
+"Tell me something about this song" makes it look the song up in the Wikipedia and in [MusicBrainz](https://musicbrainz.org)
+(year, album, genre) and answer in a sentence or two. If neither knows the song, it searches the internet for it. Only title and artist
+go out, and only when you ask. Lyrics are not looked up.
 
 If you ask about something it does not know or that may have changed ("Who won yesterday?", "What does a litre of petrol
 cost right now?", "Look up when ..."), it says that it will check, searches the internet and answers in a sentence or two. The

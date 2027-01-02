@@ -20,9 +20,9 @@ const MOST_SPOKEN: usize = 320;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Known {
     /// About the song itself.
-    Song(String),
+    Song(Found),
     /// Only about who plays it.
-    Artist(String),
+    Artist(Found),
 }
 
 /// Where songs are looked up.
@@ -62,7 +62,7 @@ struct Page {
 }
 
 /// Small letters and digits, a space around each word.
-fn words(text: &str) -> String {
+pub(crate) fn words(text: &str) -> String {
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower
         .split(|c: char| !c.is_alphanumeric())
@@ -79,7 +79,7 @@ fn split_title(title: &str) -> (&str, &str) {
 }
 
 /// "Ada – Regen feat. Bo" as artist and title.
-fn parts(name: &str) -> (Option<&str>, &str) {
+pub(crate) fn parts(name: &str) -> (Option<&str>, &str) {
     let found = [" – ", " — ", " - "]
         .iter()
         .find_map(|dash| name.split_once(dash));
@@ -123,6 +123,14 @@ fn shortened(page: &Page) -> Option<String> {
         .collect::<Vec<_>>()
         .join(" ");
     (!text.is_empty()).then(|| text.chars().take(MOST_CHARS).collect())
+}
+
+/// What the page begins with, and where it is.
+fn found(page: &Page, language: &str) -> Option<Found> {
+    Some(Found {
+        text: shortened(page)?,
+        page: page_of(&page.title, language),
+    })
 }
 
 const fn code(language: Language) -> &'static str {
@@ -305,8 +313,9 @@ impl Library {
         let wanted = artist.map_or_else(|| title.to_owned(), |artist| format!("{title} {artist}"));
         for language in &languages {
             let pages = self.search(language, &wanted).await?;
-            if let Some(text) = about_song(&pages, artist, title).and_then(shortened) {
-                return Ok(Some(Known::Song(text)));
+            let page = about_song(&pages, artist, title);
+            if let Some(found) = page.and_then(|page| found(page, language)) {
+                return Ok(Some(Known::Song(found)));
             }
         }
         let Some(artist) = artist else {
@@ -317,8 +326,8 @@ impl Library {
             let page = pages
                 .iter()
                 .find(|page| words(split_title(&page.title).0) == words(artist));
-            if let Some(text) = page.and_then(shortened) {
-                return Ok(Some(Known::Artist(text)));
+            if let Some(found) = page.and_then(|page| found(page, language)) {
+                return Ok(Some(Known::Artist(found)));
             }
         }
         Ok(None)

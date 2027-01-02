@@ -178,7 +178,7 @@ Nudgeling has no account, no advertising and no server of its own.
 | Weather | Off until you name a town or let Windows find your location | Open-Meteo: the town's name once, then only coordinates rounded to about a kilometre. Your location is never stored. A remote model learns the town's name if it looks up the weather |
 | Questions it cannot answer | When you ask one; you can switch it off | [Exa](https://exa.ai), or Wikipedia if Exa does not answer: the words to search for, not the conversation |
 | Films and books | During a visit, for the two figures to talk about; the same switch | The same: titles to search for, nothing about you |
-| Songs | Only when you ask about the one that is playing; you can switch it off | Wikipedia: title and artist |
+| Songs | Only when you ask about the one that is playing; you can switch it off | Wikipedia, MusicBrainz, and Exa if neither knows it: title and artist |
 | New versions | Once a day for Nudgeling, once a week for llama.cpp and CrispASR; you can switch it off | GitHub: a request like that of any visitor. Loaded only if you agree |
 | More figures | Listed when you open their page, loaded after you agreed | GitHub: the same |
 

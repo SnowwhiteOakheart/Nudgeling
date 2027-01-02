@@ -2241,7 +2241,7 @@ impl Conversation {
                         result = tools.call(&call.name, &call.arguments) => result,
                     }
                 };
-                if is_search {
+                if is_search || call.name == SONG_INFO {
                     looked.extend(tools.looked_up());
                 }
                 // Later turns can run tools again, so they only see that it

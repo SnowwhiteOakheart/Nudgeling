@@ -95,6 +95,7 @@ pub mod session_token;
 pub mod settings;
 pub mod shortcuts;
 mod showing;
+pub mod song_facts;
 pub mod song_info;
 pub mod songs;
 pub mod stage_process;

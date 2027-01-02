@@ -1347,7 +1347,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    afterwards only coordinates rounded to about a kilometre do. A town is stored, a location never is; neither is logged. If an
    online model is configured and asks for the weather, it learns the name of the town. Deleting the place deletes the backups too.
    Songs (`song_info.rs`, tool `song_info`): only when the user asks about the song that is playing, title and artist go to the
-   Wikipedia in the language of the figure, then in English. A switch (`looks_up`) takes the tool away.
+   Wikipedia in the language of the figure, then in English, and at the same time to MusicBrainz (`song_facts.rs`: year, album, genre; one
+   question per second, often busy, so it asks again for six seconds at most). If neither knows the song itself, the web search is asked.
+   No lyrics: LRCLIB does not say under which terms its texts may be used. A switch (`looks_up`) takes the tool away.
    Other questions (`web_search.rs`, tool `web_search`, same switch): the model gives a few words, which go to the public MCP server of Exa
    (limited without a key), or to the Wikipedia if that fails. Used-up searches come as an ordinary answer with `ai.exa/rateLimited`, a wrong key or one
    without credit as an error with 401 or 402; then it asks once more without the key. The figure says it once a day, the bubble and the settings show it

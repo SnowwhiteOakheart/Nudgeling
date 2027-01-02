@@ -56,13 +56,14 @@ use crate::perch::Percher;
 use crate::plugins::Plugins;
 use crate::settings::SharedSettings;
 use crate::showing;
+use crate::song_facts::{Archive, Facts};
 use crate::song_info::{Known, Library};
 use crate::songs;
 use crate::talks;
 use crate::tools::{Prepared, Tool, ToolBox};
 use crate::watching::{End, Refusal, Until, Watches};
 use crate::weather::{Day, Weather, WeatherError};
-use crate::web::Looked;
+use crate::web::{Found, Looked};
 use crate::web_search::{self, Search};
 
 /// How long it sits on a window when asked to.
@@ -89,6 +90,7 @@ pub struct DesktopTools {
     everyday: Option<Everyday>,
     kitchen: Option<Kitchen>,
     library: Library,
+    archive: Archive,
     notepad: Option<UnboundedSender<NotepadOrder>>,
     /// What is on it.
     sheets: Option<Notepad>,
@@ -232,6 +234,7 @@ impl DesktopTools {
             everyday: None,
             kitchen: None,
             library: Library::default(),
+            archive: Archive::default(),
             notepad: None,
             sheets: None,
             files: None,
@@ -1567,20 +1570,41 @@ impl DesktopTools {
             return "nothing is playing, or the player does not tell".into();
         };
         let language = self.settings.get().figure_language;
-        match self.library.look_up(&name, language).await {
-            Ok(Some(Known::Song(text))) => format!(
-                "song: {name}. Tell the user the most interesting of this in ONE short \
-                 sentence: {text}"
-            ),
-            Ok(Some(Known::Artist(text))) => format!(
-                "song: {name}. Nothing was found about the song itself, only about the artist. \
-                 Tell the user the most interesting of this in ONE short sentence: {text}"
-            ),
-            Ok(None) => format!("song: {name}. Nothing else was found; say so and add nothing"),
-            Err(err) => {
-                tracing::info!(%err, "song not looked up");
-                format!("song: {name}. The internet does not answer; say so and add nothing")
-            }
+        let (known, facts) = tokio::join!(
+            self.library.look_up(&name, language),
+            self.archive.look_up(&name)
+        );
+        let has_answer = known.is_ok();
+        let known = known.unwrap_or_else(|err| {
+            tracing::info!(%err, "song not looked up");
+            None
+        });
+        // Nobody wrote about many songs, least of all those that are only on a
+        // page for videos.
+        let is_known = matches!(known, Some(Known::Song(_))) || facts.told().is_some();
+        let words = web_search::question(&name).filter(|_| !is_known);
+        let others = match words {
+            Some(words) => self.search.look_up(&words, language).await.ok(),
+            None => None,
+        };
+        let has_answer = has_answer || others.is_some() || facts.told().is_some();
+        let (others, problem) =
+            others.map_or_else(Default::default, |answer| (answer.found, answer.problem));
+        let about = match &known {
+            Some(Known::Song(found) | Known::Artist(found)) => found.page.clone(),
+            None => None,
+        };
+        let pages = about.into_iter().chain(facts.page.clone());
+        let pages = pages.chain(others.iter().filter_map(|found| found.page.clone()));
+        *self.looked.lock().unwrap_or_else(PoisonError::into_inner) = Some(Looked {
+            query: name.clone(),
+            pages: pages.collect(),
+            problem,
+        });
+        if has_answer {
+            told_of_song(&name, known.as_ref(), &facts, &others)
+        } else {
+            format!("song: {name}. The internet does not answer; say so and add nothing")
         }
     }
 
@@ -1747,6 +1771,32 @@ fn watched(until: &Until, end: End, language: PromptLanguage) -> String {
     }
 }
 
+/// What was found about the song, for the model.
+fn told_of_song(name: &str, known: Option<&Known>, facts: &Facts, others: &[Found]) -> String {
+    let mut told = Vec::new();
+    told.extend(facts.told().map(|facts| format!("Known for sure: {facts}")));
+    match known {
+        Some(Known::Song(found)) => told.push(format!("About the song: {}", found.text)),
+        Some(Known::Artist(found)) => told.push(format!("About the artist: {}", found.text)),
+        None => {}
+    }
+    for found in others {
+        told.push(format!(
+            "From a search, maybe about something else: {}",
+            found.text
+        ));
+    }
+    if told.is_empty() {
+        return format!("song: {name}. Nothing else was found; say so and add nothing");
+    }
+    format!(
+        "song: {name}. Answer what the user wanted to know in ONE or TWO short sentences, or tell \
+         the most interesting of this, only with what is written here. If the answer is not in \
+         it, say so. Results:\n- {}",
+        told.join("\n- ")
+    )
+}
+
 #[async_trait]
 impl ToolBox for DesktopTools {
     fn looked_up(&self) -> Option<Looked> {
@@ -1863,7 +1913,7 @@ impl ToolBox for DesktopTools {
                 Tool::safe(ToolSpec {
                     name: "song_info".into(),
                     description: "Look up on the internet what is known about the song that is \
-                        playing: who it is by, when it came out, what it is about. Use it when \
+                        playing: who it is by, when it came out, its album and genre, what it is about. Use it when \
                         the user wants to know more about the song or the artist than the name."
                         .into(),
                     parameters: json!({"type": "object", "properties": {}}),
@@ -2147,6 +2197,25 @@ impl DesktopAdapter for RestrictedDesktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_apart_what_is_sure_about_a_song() {
+        let found = |text: &str| Found {
+            text: text.into(),
+            page: None,
+        };
+        let facts = Facts {
+            year: Some(1977),
+            ..Facts::default()
+        };
+        let artist = Known::Artist(found("Ada singt."));
+        let told = told_of_song("Ada – Regen", Some(&artist), &facts, &[]);
+        assert!(told.contains("sure: released in 1977") && told.contains("artist: Ada singt."));
+        let told = told_of_song("Regen", None, &Facts::default(), &[found("Wetter")]);
+        assert!(told.contains("maybe about something else: Wetter"));
+        let told = told_of_song("Regen", None, &Facts::default(), &[]);
+        assert!(told.contains("Nothing else was found"));
+    }
     use crate::actions::ActionConfig;
     use nudgeling_brain::companion::needs::Temperament;
     use nudgeling_brain::memory::SqliteMemoryStore;
