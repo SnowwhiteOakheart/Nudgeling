@@ -11,6 +11,7 @@ use nudgeling_protocol::UiLanguage;
 
 use crate::model::{UiEvent, UiInput};
 use crate::notes::{self, Look, Stage};
+use crate::sources;
 use crate::style::{INK, PAPER};
 use crate::text::T;
 use crate::widgets::{self, Kind};
@@ -50,7 +51,16 @@ struct Shown {
     /// Escape was pressed.
     is_refused: bool,
     look: Look,
+    /// What it searched for stands below, for so long.
+    sources: Option<Sourced>,
     /// Time of the first frame it was on screen.
+    since: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Sourced {
+    duration: f64,
+    /// Time of the first frame with them.
     since: Option<f64>,
 }
 
@@ -96,9 +106,32 @@ impl Bubble {
             question: None,
             offers_session: false,
             is_refused: false,
+            sources: None,
             since: None,
         });
         self.rect = None;
+    }
+
+    /// Below the text that is shown, or alone.
+    pub(crate) fn show_sources(&mut self, duration: Duration) {
+        if self.asking() || duration.is_zero() {
+            return;
+        }
+        let duration = duration.as_secs_f64();
+        let shown = self.shown.get_or_insert_with(|| Shown {
+            text: String::new(),
+            duration,
+            question: None,
+            offers_session: false,
+            is_refused: false,
+            look: Look::Bubble,
+            sources: None,
+            since: None,
+        });
+        shown.sources = Some(Sourced {
+            duration,
+            since: None,
+        });
     }
 
     pub(crate) fn ask(&mut self, question: Question) {
@@ -154,6 +187,26 @@ impl Bubble {
         let now = ctx.input(|i| i.time);
         let Some(shown) = &mut self.shown else { return };
         let age = now - *shown.since.get_or_insert(now);
+        // Taken back, or forgotten meanwhile.
+        let sources = input.sources.as_ref().filter(|_| shown.sources.is_some());
+        if sources.is_none() && shown.text.is_empty() {
+            self.close();
+            return;
+        }
+        let mut can_open = false;
+        if let Some(sourced) = &mut shown.sources {
+            let since = *sourced.since.get_or_insert(now);
+            can_open = now - since >= GUARD_S;
+            let end = since + sourced.duration - (now - age);
+            shown.duration = shown.duration.max(end);
+            // It does not go while the user reads or aims.
+            let pointer = ctx.input(|i| i.pointer.hover_pos());
+            if let (Some(at), Some(rect)) = (pointer, self.rect)
+                && rect.contains(at)
+            {
+                shown.duration = shown.duration.max(age + 2.0);
+            }
+        }
         let left = shown.duration - age;
         if left <= 0.0 {
             self.close();
@@ -180,9 +233,21 @@ impl Bubble {
         } else {
             Vec2::ZERO
         };
-        let room = input.area.height() - 2.0 * padding.y - buttons.y;
-        let text_size = vec2(galley.size().x.ceil(), galley.size().y.ceil().min(room));
-        let content = vec2(text_size.x.max(buttons.x), text_size.y + buttons.y);
+        let below = sources.map_or(Vec2::ZERO, |sources| {
+            vec2(width, sources.height(ctx, language, width))
+        });
+        let room = input.area.height() - 2.0 * padding.y - buttons.y - below.y;
+        let mut text_size = vec2(galley.size().x.ceil(), galley.size().y.ceil().min(room));
+        let mut gap = 0.0;
+        if shown.text.is_empty() {
+            text_size = Vec2::ZERO;
+        } else if sources.is_some() {
+            gap = ROW_GAP;
+        }
+        let content = vec2(
+            text_size.x.max(buttons.x).max(below.x),
+            text_size.y + buttons.y + gap + below.y,
+        );
         let size = content + 2.0 * padding;
         let mut at = place(size, input.anchor, input.body, input.area);
         let mut stage = shown.look.stage(age);
@@ -210,6 +275,7 @@ impl Bubble {
         let guarded = age < GUARD_S;
         let mut answer = None;
         let mut clicked = false;
+        let mut wanted = None;
         Area::new(Id::unique("nudgeling-bubble"))
             .order(Order::Foreground)
             .fixed_pos(at)
@@ -234,6 +300,14 @@ impl Bubble {
                     return;
                 }
                 let text_rect = Rect::from_min_size(rect.min + padding, text_size);
+                if let Some(sources) = sources {
+                    let at = text_rect.left_bottom() + vec2(0.0, gap);
+                    let place = Rect::from_min_size(at, below);
+                    wanted = sources.show(ui, place, language, sources::ON_PAPER, can_open);
+                }
+                if shown.text.is_empty() {
+                    return;
+                }
                 painter
                     .with_clip_rect(text_rect)
                     .galley(text_rect.min, galley, INK);
@@ -266,6 +340,9 @@ impl Bubble {
                 }
             });
 
+        if let Some(page) = wanted {
+            events.push(UiEvent::SourceWanted(page.clone()));
+        }
         if question.is_some() && is_refused {
             answer = Some((false, false));
         }
@@ -285,6 +362,9 @@ impl Bubble {
             let mut wake = left - FADE_S;
             if question.is_some() && guarded {
                 wake = wake.min(GUARD_S - age);
+            }
+            if sources.is_some() && !can_open {
+                wake = wake.min(GUARD_S);
             }
             ctx.request_repaint_after(Duration::from_secs_f64(wake.max(0.0)));
         }

@@ -571,6 +571,8 @@ texts! {
     DataFolderHelp: "Eigene Figuren, voice.toml, apps.toml und Protokolle.", "Your own figures, voice.toml, apps.toml and logs.", "你自己的角色、voice.toml、apps.toml 和日志。";
     Yes: "Ja", "Yes", "是";
     No: "Nein", "No", "否";
+    SearchedFor: "Gesucht:", "Searched for:", "搜索了：";
+    SearchedInVain: "Nichts gefunden", "Nothing found", "没有找到";
     YesForSession: "Ja, für diese Sitzung", "Yes, for this session", "是，本次会话都允许";
 }
 

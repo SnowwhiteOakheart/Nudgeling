@@ -15,7 +15,7 @@ use nudgeling_figure::thing::Thing;
 use nudgeling_figure::{Gesture, SHOES};
 use nudgeling_protocol::{
     CardPick, CarryState, DaemonToStage, Food, MouseButton, PROTOCOL_VERSION, ScreenPoint,
-    ScreenRect, StageGame, StageToDaemon, TouchZone, UiLanguage, WindowId,
+    ScreenRect, StageGame, StageToDaemon, TouchZone, UiLanguage, WebPage, WindowId,
 };
 use nudgeling_stage_ui::InspectTarget;
 use nudgeling_stage_ui::Page;
@@ -126,6 +126,9 @@ pub enum PointerEvent {
     Released(MouseButton),
 }
 
+/// So long the last search can be looked at in the panel.
+const SOURCES_STAY_S: f64 = 600.0;
+
 /// What only the app can do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
@@ -133,8 +136,9 @@ pub enum Request {
     LoadModel(PathBuf),
     /// Show this folder in the file manager.
     OpenFolder(PathBuf),
-    /// Show this page of our website in the browser.
-    OpenPage(&'static str),
+    /// Show this page of our website, or one that the user clicked, in the
+    /// browser.
+    OpenPage(String),
     /// Look into files on a thread and answer with [`Stage::inspected`].
     Inspect(Job),
     /// Put the mouse pointer there (desktop pixels).
@@ -166,6 +170,8 @@ pub struct Stage {
     controller: Controller,
     interaction: Interaction,
     touch: Touch,
+    /// When what it searched for is taken out of the panel.
+    sources_until: f64,
     /// When its furniture was pushed the last time.
     slid_at: Option<f64>,
     /// The daemon was asked to move the shared seat then and did not do it yet.
@@ -286,6 +292,7 @@ impl Stage {
             controller,
             interaction: Interaction::default(),
             touch: Touch::default(),
+            sources_until: 0.0,
             slid_at: None,
             asked_to_slide: None,
             caress: Caress::default(),
@@ -976,7 +983,12 @@ impl Stage {
                         "https://snowwhiteoakheart.github.io/Nudgeling/report.html"
                     }
                 };
-                self.requests.push(Request::OpenPage(page));
+                self.requests.push(Request::OpenPage(page.into()));
+            }
+            UiEvent::SourceWanted(page) => {
+                if page.host().is_some() {
+                    self.requests.push(Request::OpenPage(page.url));
+                }
             }
             UiEvent::QuitWanted => self.beg_to_stay(),
         }
@@ -1969,7 +1981,23 @@ impl Stage {
         }
     }
 
+    /// Shows it below the bubble and keeps it for the panel for a while.
+    fn has_searched(&mut self, queries: Vec<String>, pages: Vec<WebPage>, duration_ms: u32) {
+        self.sources_until = self.time + SOURCES_STAY_S;
+        self.ui.sources = (!queries.is_empty()).then(|| {
+            let pages = pages.into_iter().filter(|p| p.host().is_some()).collect();
+            std::sync::Arc::new(nudgeling_stage_ui::Sources { queries, pages })
+        });
+        if self.ui.sources.is_some() && duration_ms > 0 {
+            self.commands
+                .push_back(UiCommand::ShowSources { duration_ms });
+        }
+    }
+
     fn update_ui(&mut self) {
+        if self.time > self.sources_until {
+            self.ui.sources = None;
+        }
         let c = &self.controller;
         let ui = &mut self.ui;
         let head = self.corner.head().or(self.closeup.head());

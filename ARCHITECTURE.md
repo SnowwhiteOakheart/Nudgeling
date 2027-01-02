@@ -253,6 +253,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `friend_board` | the board between two figures after every move, or `null`: goes to both stages, and the one whose figure moves draws it |
 | `friend_ball` | a throw between two figures, or `null`: goes to both stages, each with its own role; the one of the host draws the ball |
 | `show_bubble` | text + duration of a speech bubble |
+| `show_sources` | what it searched the internet for, the pages found (title, address) and how long they stand below the bubble; 0: only in the panel; no queries: forget them |
 | `show_note` | the same text on a `paper_plane` that unfolds into a letter, or on a `sign` on the floor; the time counts from when it can be read |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 | `speech_beats` | small movements of hands and head (`stress`, `open`, `shrug`, `yes`, `no`, `me`, `you`, `ask`) for the words of one utterance |
@@ -1349,6 +1350,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    (no key, limited per day), or to the Wikipedia if that fails. Mail addresses and long numbers are refused, words are never logged. Titles and
    passages come back as text from outside: only one more search may follow in that turn, no other tool, and no page is ever opened,
    no form filled in, nobody signed in.
+   The user sees the words and up to four pages (`show_sources`), sent once the last sentence is done; nothing of it is stored. Addresses come from
+   outside: `WebPage::host` lets only http(s) with the name of a website through (no files, programs, numbers, ports, names at home or "user@"), in
+   the daemon, on arrival in the stage and again at the click. The site stands before the title, which can claim anything. Only a click opens it.
    The program checks the words, not the model (`search_words.rs`): what stands in window titles, memories, names of appointments, results of
    tools or answers about a window or file goes out only if the user said it in their last four messages, or agreed with a short "yes" to what
    the figure proposed. Names of songs may go out. After a look at a window, a file or a picture there is no search in that turn. It compares

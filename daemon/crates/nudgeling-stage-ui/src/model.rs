@@ -599,6 +599,9 @@ pub struct UiInput {
     pub memories: Vec<MemoryItem>,
     /// Last `talks`.
     pub talks: Vec<TalkItem>,
+    /// What it searched the internet for last, shared as it is handed on every
+    /// frame.
+    pub sources: Option<std::sync::Arc<crate::Sources>>,
     /// Models to choose from.
     pub figures: Vec<FigureEntry>,
     /// File of the model on screen.
@@ -680,6 +683,7 @@ impl Default for UiInput {
             pomodoro: None,
             memories: Vec::new(),
             talks: Vec::new(),
+            sources: None,
             figures: Vec::new(),
             current_figure: String::new(),
             own_name: String::new(),
@@ -856,6 +860,8 @@ pub enum UiEvent {
     OpenDataFolder,
     /// Wants to tell the makers about an answer that should not have been given.
     ReportWanted,
+    /// Clicked a page that a search found.
+    SourceWanted(nudgeling_protocol::WebPage),
     /// End the whole program; the figure asks back first.
     QuitRequested,
     /// The menu closed, however it happened.

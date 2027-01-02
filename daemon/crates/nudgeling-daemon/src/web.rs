@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use futures_util::StreamExt as _;
+use nudgeling_protocol::WebPage;
 use reqwest::header::ACCEPT;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -14,6 +15,44 @@ const PATIENCE: Duration = Duration::from_secs(8);
 const MOST_BYTES: usize = 64 * 1024;
 /// Some services want a name. It says nothing about the user.
 const WHO: &str = concat!("Nudgeling/", env!("CARGO_PKG_VERSION"));
+
+/// Longest title that is shown.
+const LONGEST_TITLE: usize = 120;
+
+/// Something that was found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// For the model.
+    pub text: String,
+    /// Where it stands, if the user can open that.
+    pub page: Option<WebPage>,
+}
+
+/// What a search was for and what came of it, for the user to see.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Looked {
+    /// The words that went out.
+    pub query: String,
+    /// Best first.
+    pub pages: Vec<WebPage>,
+}
+
+/// The page at `url`, if it is an ordinary website.
+#[must_use]
+pub fn page(title: &str, url: &str) -> Option<WebPage> {
+    let url = reqwest::Url::parse(url.trim()).ok()?;
+    // Nothing that turns the line around or breaks it.
+    let is_shown = |c: &char| {
+        !c.is_control()
+            && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+    };
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let page = WebPage {
+        title: title.chars().filter(is_shown).take(LONGEST_TITLE).collect(),
+        url: url.into(),
+    };
+    page.host().is_some().then_some(page)
+}
 
 /// Why there is no answer. Never contains the question.
 #[derive(Debug, Error)]

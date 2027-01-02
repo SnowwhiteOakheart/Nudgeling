@@ -719,7 +719,7 @@ impl Stay<'_> {
             Ok(Ok(found)) => found
                 .iter()
                 .take(MOST_FACTS)
-                .map(|text| text.chars().take(FACT_CHARS).collect())
+                .map(|found| found.text.chars().take(FACT_CHARS).collect())
                 .collect(),
             Ok(Err(err)) => {
                 tracing::debug!(%err, "the friends know no news");

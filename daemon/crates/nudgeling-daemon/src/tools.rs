@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::confirm::{Confirmer, Lasting};
 use crate::settings::SharedSettings;
+use crate::web::Looked;
 
 /// Longest text of one audit column.
 const AUDIT_TEXT: usize = 500;
@@ -32,6 +33,10 @@ pub trait VoiceTools: Send + Sync + std::fmt::Debug {
     /// The tool's result contains what others wrote, see [`Tool::outside`].
     fn is_outside(&self, _name: &str) -> bool {
         false
+    }
+    /// What the last call searched the internet for; told only once.
+    fn looked_up(&self) -> Option<Looked> {
+        None
     }
 }
 
@@ -150,6 +155,10 @@ pub trait ToolBox: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// Why it cannot be done, for the model.
     fn prepare(&self, name: &str, args: &Value) -> Result<Prepared, String>;
+    /// See [`VoiceTools::looked_up`].
+    fn looked_up(&self) -> Option<Looked> {
+        None
+    }
 }
 
 /// Gate in front of a [`ToolBox`].
@@ -286,6 +295,10 @@ impl VoiceTools for ToolRegistry {
             .tools()
             .iter()
             .any(|t| t.outside && t.spec.name == name)
+    }
+
+    fn looked_up(&self) -> Option<Looked> {
+        self.toolbox.looked_up()
     }
 
     async fn call(&self, name: &str, args: &Value) -> String {

@@ -4,10 +4,10 @@
 //! written by others: it goes to the model as text and no other tool runs in
 //! that turn (`Tool::outside`).
 
-use nudgeling_protocol::Language;
+use nudgeling_protocol::{Language, WebPage};
 use serde::Deserialize;
 
-use crate::web::{self, WebError};
+use crate::web::{self, Found, WebError};
 
 /// `{}` is the language.
 const WIKIPEDIA: &str = "https://{}.wikipedia.org/w/api.php";
@@ -105,6 +105,15 @@ fn about_song<'a>(pages: &'a [Page], artist: Option<&str>, title: &str) -> Optio
             && !is_other.iter().any(|other| kind.contains(other))
             && artist.is_some_and(|artist| text.contains(&words(artist)))
     })
+}
+
+/// Where the page with this title is.
+fn page_of(title: &str, language: &str) -> Option<WebPage> {
+    let mut url = reqwest::Url::parse(&format!("https://{language}.wikipedia.org/wiki/")).ok()?;
+    (url.path_segments_mut().ok()?)
+        .pop_if_empty()
+        .push(&title.replace(' ', "_"));
+    web::page(&format!("{title} – Wikipedia"), url.as_str())
 }
 
 fn shortened(page: &Page) -> Option<String> {
@@ -255,11 +264,15 @@ impl Library {
     ///
     /// # Errors
     /// [`WebError`].
-    pub async fn about(&self, wanted: &str, language: Language) -> Result<Vec<String>, WebError> {
-        let pages = self.search(code(language), wanted).await?;
+    pub async fn about(&self, wanted: &str, language: Language) -> Result<Vec<Found>, WebError> {
+        let language = code(language);
+        let pages = self.search(language, wanted).await?;
         let texts = pages.iter().take(2).filter_map(|page| {
             let text = shortened(page)?;
-            Some(format!("{}: {text}", page.title))
+            Some(Found {
+                text: format!("{}: {text}", page.title),
+                page: page_of(&page.title, language),
+            })
         });
         Ok(texts.collect())
     }
@@ -315,6 +328,19 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_where_a_page_is() {
+        let url = |title| page_of(title, "de").map(|page| page.url);
+        assert_eq!(
+            url("Bo (Hund)").as_deref(),
+            Some("https://de.wikipedia.org/wiki/Bo_(Hund)")
+        );
+        assert_eq!(
+            url("AC/DC? Österreich").as_deref(),
+            Some("https://de.wikipedia.org/wiki/AC%2FDC%3F_%C3%96sterreich")
+        );
+    }
 
     #[test]
     fn takes_names_apart() {

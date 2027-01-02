@@ -78,14 +78,12 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 **A better web search**
 
-The search itself is there (`web_search.rs`, switch "Look things up"), private words stay here (`search_words.rs`), and it may search twice.
-What is missing, in this order:
+The search itself is there (`web_search.rs`, switch "Look things up"), private words stay here (`search_words.rs`), it may search twice, and the
+user sees the words and the pages and can open them. What is missing, in this order:
 
-1. Show what it did: the words it searched for and the pages the answer is from, in the bubble and in the talk. A click opens a page in
-   the user's browser; the figure itself still opens none.
-2. Say so when the free searches of the day are used up, instead of quietly asking only the Wikipedia. A key of one's own for Exa, kept as
+1. Say so when the free searches of the day are used up, instead of quietly asking only the Wikipedia. A key of one's own for Exa, kept as
    the other keys are.
-3. Try it in everyday use with the local models: whether they search when they should, whether they stick to what was found, and whether
+2. Try it in everyday use with the local models: whether they search when they should, whether they stick to what was found, and whether
    harmless words are held back too often.
 
 Why Exa: it answers a program without an account or a key. Google takes no new customers for its search interface, that of Bing was switched

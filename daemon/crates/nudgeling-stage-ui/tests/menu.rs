@@ -7,7 +7,7 @@ use std::time::Duration;
 use egui::accesskit::Role;
 use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
     BoardResult, Card, CardAct, CardGame, CardHand, CardMove, CardPick, CardPlayer, CardSeat,
@@ -15,12 +15,12 @@ use nudgeling_protocol::{
     HandCard, Keepsake, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, NookNeed, NookPiece,
     OnlineFigure, OpenSheet, PackItem, Paint, SheetItem, SheetPart, SheetWish, SkillItem,
     StageToDaemon, TalkItem, TaskItem, Together, UiLanguage, VoiceProblem, VoiceState,
-    WeatherProblem,
+    WeatherProblem, WebPage,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, GarmentEntry, Hours,
-    InnerLife, Look, Nook, NotepadView, Page, Question, Settings, SettingsChange, Shortcuts, Ui,
-    UiEvent, UiInput, Voice,
+    InnerLife, Look, Nook, NotepadView, Page, Question, Settings, SettingsChange, Shortcuts,
+    Sources, Ui, UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -1673,6 +1673,108 @@ fn bubbles_end_by_time_or_click_and_stay_inside() {
     h.drop_at(middle);
     h.run_steps(2);
     assert!(h.state().ui.rects().is_empty());
+}
+
+fn searched(pages: usize) -> Option<Arc<Sources>> {
+    let page = |i| WebPage {
+        title: format!("Seite {i} {}", "mit einem sehr langen Titel ".repeat(5)),
+        url: format!("https://www.example{i}.org/seite,{i}"),
+    };
+    Some(Arc::new(Sources {
+        queries: vec!["Ada Bern".into(), "Ada wohnt".into()],
+        pages: (1..=pages).map(page).collect(),
+    }))
+}
+
+/// Where the link is that begins with this.
+fn source_at(h: &Harness<'static, State>, site: &str) -> Pos2 {
+    let label = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().unwrap_or_default();
+    h.get_all_by_role(Role::Link)
+        .find(|n| label(n).starts_with(site))
+        .expect("the page is there")
+        .rect()
+        .center()
+}
+
+fn press_at(h: &mut Harness<'static, State>, at: Pos2) {
+    h.hover_at(at);
+    h.drag_at(at);
+    h.drop_at(at);
+    h.run_steps(2);
+}
+
+#[test]
+fn the_pages_of_a_search_stand_below_the_bubble_and_open_with_a_click() {
+    for text in ["", "Ada wohnt in Bern."] {
+        let mut h = harness(UiInput {
+            sources: searched(3),
+            ..input()
+        });
+        h.run_steps(2);
+        assert!(h.state().ui.rects().is_empty(), "only when it is told to");
+        let ui = &mut h.state_mut().ui;
+        ui.show_bubble(text, Duration::from_secs(1));
+        ui.show_sources(Duration::from_secs(4));
+        h.run_steps(6);
+        let at = source_at(&h, "example2.org");
+        // Just there again: that click was meant for the window below.
+        h.state_mut().ui.show_bubble(text, Duration::from_secs(1));
+        h.state_mut().ui.show_sources(Duration::from_secs(4));
+        press_at(&mut h, at);
+        assert_eq!(events(&mut h), []);
+        assert_eq!(h.state().ui.rects().len(), 1, "still there");
+        h.run_steps(4);
+        press_at(&mut h, at);
+        let wanted = searched(3).expect("pages").pages[1].clone();
+        assert_eq!(events(&mut h), [UiEvent::SourceWanted(wanted)]);
+        assert_eq!(h.state().ui.rects().len(), 1, "stays for the next page");
+        h.hover_at(pos2(1.0, 1.0));
+        h.run_steps(20);
+        assert!(h.state().ui.rects().is_empty());
+    }
+}
+
+#[test]
+fn what_it_searched_for_goes_when_it_is_forgotten_or_asks_something() {
+    let mut h = harness(UiInput {
+        sources: searched(0),
+        ..input()
+    });
+    h.state_mut().ui.show_sources(Duration::from_secs(30));
+    h.run_steps(2);
+    assert_eq!(h.state().ui.rects().len(), 1, "says that nothing was found");
+    h.state_mut().input.sources = None;
+    h.run_steps(2);
+    assert!(h.state().ui.rects().is_empty());
+
+    h.state_mut().input.sources = searched(2);
+    h.state_mut().ui.ask(Question {
+        id: 9,
+        text: "Darf ich?".into(),
+        timeout: Duration::from_secs(30),
+        offers_session: false,
+    });
+    h.state_mut().ui.show_sources(Duration::from_secs(30));
+    h.run_steps(2);
+    assert!(h.state().ui.is_asking());
+    assert!(h.query_all_by_role(Role::Link).next().is_none());
+}
+
+#[test]
+fn the_last_search_is_in_the_panel_to_write_in() {
+    let mut h = ring(
+        UiInput {
+            sources: searched(4),
+            ..input()
+        },
+        &[],
+    );
+    h.run_steps(4);
+    events(&mut h);
+    let at = source_at(&h, "example4.org");
+    press_at(&mut h, at);
+    let wanted = searched(4).expect("pages").pages[3].clone();
+    assert!(events(&mut h).contains(&UiEvent::SourceWanted(wanted)));
 }
 
 #[test]

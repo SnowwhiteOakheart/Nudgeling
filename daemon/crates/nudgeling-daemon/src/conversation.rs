@@ -25,7 +25,7 @@ use nudgeling_brain::memory::{Likeness, MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_protocol::{
     Attention, DaemonToStage, Expression, FigureVoice, Language, MoodLabel, PromptLanguage,
-    VisemeFrame,
+    VisemeFrame, WebPage,
 };
 use nudgeling_voice::audio::{Output, PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
@@ -58,6 +58,7 @@ use crate::tempo::{Tempo, asks_for_more};
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
 use crate::voice_tools;
+use crate::web::Looked;
 use crate::web_search;
 
 /// Most past turns in the prompt (a turn = user message, tool exchange, reply);
@@ -960,6 +961,7 @@ impl Conversation {
         history.clear();
         drop(history);
         self.lock_search_words().forget();
+        self.hub.send(sources(&[], false));
         *self
             .last_line
             .lock()
@@ -2093,6 +2095,7 @@ impl Conversation {
         let mut outside = false;
         // Searches so far, and whether it saw something of the user's.
         let mut searches = 0;
+        let mut looked: Vec<Looked> = Vec::new();
         let mut has_looked = false;
         let mut asked_again = false;
         for round in 0..=MAX_TOOL_ROUNDS {
@@ -2227,6 +2230,9 @@ impl Conversation {
                         result = tools.call(&call.name, &call.arguments) => result,
                     }
                 };
+                if is_search {
+                    looked.extend(tools.looked_up());
+                }
                 // Later turns can run tools again, so they only see that it
                 // looked, and what it said about it.
                 let kept = if !is_refused && tools.is_outside(&call.name) {
@@ -2262,6 +2268,10 @@ impl Conversation {
             self.lets_read(&feeling::without(&full_text));
         }
         let spoken = worker.await.unwrap_or_default();
+        // After the last words, whose bubble would take its place.
+        if !looked.is_empty() && self.forgotten.load(Ordering::Relaxed) == forgotten {
+            self.hub.send(sources(&looked, !cancel.is_cancelled()));
+        }
         // The model failed or had nothing to say: never leave the user without
         // an answer.
         let silent = !said_anything && spoken.is_empty() && tool_exchange.len() <= moves;
@@ -2351,6 +2361,27 @@ impl Conversation {
             "turn finished"
         );
         report
+    }
+}
+
+/// Most pages that are shown.
+const MOST_SOURCES: usize = 4;
+/// So long they can be read.
+const SOURCES_MS: u32 = 15_000;
+
+/// What it searched for, with the pages of the last search first: if it asked
+/// again, the answer was not in those before.
+fn sources(looked: &[Looked], below_bubble: bool) -> DaemonToStage {
+    let mut pages: Vec<WebPage> = Vec::new();
+    for page in looked.iter().rev().flat_map(|one| &one.pages) {
+        if pages.len() < MOST_SOURCES && pages.iter().all(|p| p.url != page.url) {
+            pages.push(page.clone());
+        }
+    }
+    DaemonToStage::ShowSources {
+        queries: looked.iter().map(|one| one.query.clone()).collect(),
+        pages,
+        duration_ms: if below_bubble { SOURCES_MS } else { 0 },
     }
 }
 
@@ -2456,6 +2487,28 @@ pub(crate) mod tests {
         }
     }
 
+    fn page(name: &str) -> WebPage {
+        WebPage {
+            title: name.into(),
+            url: format!("https://example.org/{name}"),
+        }
+    }
+
+    #[test]
+    fn shows_the_pages_of_the_last_search_first() {
+        let search = |query: &str, pages: &[&str]| Looked {
+            query: query.into(),
+            pages: pages.iter().map(|name| page(name)).collect(),
+        };
+        let looked = [search("a", &["1", "2", "3"]), search("b", &["4", "2"])];
+        let expected = DaemonToStage::ShowSources {
+            queries: vec!["a".into(), "b".into()],
+            pages: ["4", "2", "1", "3"].map(page).into(),
+            duration_ms: 15_000,
+        };
+        assert_eq!(sources(&looked, true), expected);
+    }
+
     /// Notes what really ran.
     #[derive(Debug, Default)]
     struct Ran(Mutex<Vec<String>>);
@@ -2471,6 +2524,12 @@ pub(crate) mod tests {
         }
         fn is_outside(&self, name: &str) -> bool {
             [web_search::TOOL, "look_at_window"].contains(&name)
+        }
+        fn looked_up(&self) -> Option<Looked> {
+            let ran = self.0.lock().expect("lock").last().cloned()?;
+            let query = ran.strip_prefix("web_search ")?.to_owned();
+            let pages = vec![page("both"), page(&query)];
+            Some(Looked { query, pages })
         }
         async fn call(&self, name: &str, args: &Value) -> String {
             let query = args.get("query").and_then(Value::as_str);

@@ -630,6 +630,11 @@ impl Stage {
                 self.commands
                     .push_back(UiCommand::ShowBubble { text, duration_ms });
             }
+            M::ShowSources {
+                queries,
+                pages,
+                duration_ms,
+            } => self.has_searched(queries, pages, duration_ms),
             M::Keepsakes { items, spot } => {
                 self.keepsakes.set(&items, spot);
                 self.ui.nook.spots = items;

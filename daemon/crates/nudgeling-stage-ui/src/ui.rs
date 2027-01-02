@@ -116,6 +116,12 @@ impl Ui {
         self.bubble.show_text(text, duration, look);
     }
 
+    /// Shows [`UiInput::sources`] below the text of the bubble, or alone if
+    /// there is none. Not while a question is open.
+    pub fn show_sources(&mut self, duration: Duration) {
+        self.bubble.show_sources(duration);
+    }
+
     /// Asks for permission with two buttons.
     pub fn ask(&mut self, question: Question) {
         self.bubble.ask(question);

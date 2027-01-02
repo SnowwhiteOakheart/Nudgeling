@@ -72,6 +72,8 @@ pub struct UiModel {
     pub pomodoro: Option<String>,
     pub memories: Vec<MemoryItem>,
     pub talks: Vec<TalkItem>,
+    /// What it searched the internet for last.
+    pub sources: Option<std::sync::Arc<nudgeling_stage_ui::Sources>>,
     pub figures: Vec<Figure>,
     /// File name of the present model.
     pub current_figure: String,
@@ -258,6 +260,10 @@ pub enum UiCommand {
         duration_ms: u32,
         look: NoteLook,
     },
+    /// Shows [`UiModel::sources`] below the bubble.
+    ShowSources {
+        duration_ms: u32,
+    },
     /// Asks for permission with two buttons, or three with one for as long as
     /// the program runs; void after `timeout_ms`.
     Ask {
@@ -326,6 +332,8 @@ pub enum UiEvent {
     OpenDataFolder,
     /// Tell the makers about an answer that should not have been given.
     ReportWanted,
+    /// Open a page that a search found.
+    SourceWanted(nudgeling_protocol::WebPage),
     /// Opens the folder with the content folders.
     OpenPacksFolder,
     /// End the whole program.

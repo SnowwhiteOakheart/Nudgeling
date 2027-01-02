@@ -207,6 +207,7 @@ impl Front {
             command,
             UiCommand::ShowBubble { .. }
                 | UiCommand::ShowNote { .. }
+                | UiCommand::ShowSources { .. }
                 | UiCommand::Ask { .. }
                 | UiCommand::OpenMenu(_)
                 | UiCommand::OpenRing
@@ -227,6 +228,10 @@ impl Front {
                 };
                 self.ui
                     .show_note(&text, Duration::from_millis(duration_ms.into()), look);
+            }
+            UiCommand::ShowSources { duration_ms } => {
+                self.ui
+                    .show_sources(Duration::from_millis(duration_ms.into()));
             }
             UiCommand::Ask {
                 id,
@@ -373,6 +378,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         pomodoro: model.pomodoro.clone(),
         memories: model.memories.clone(),
         talks: model.talks.clone(),
+        sources: model.sources.clone(),
         figures: model
             .figures
             .iter()
@@ -477,6 +483,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::OpenFiguresFolder => UiEvent::OpenFigureFolder,
         E::OpenDataFolder => UiEvent::OpenDataFolder,
         E::ReportWanted => UiEvent::ReportWanted,
+        E::SourceWanted(page) => UiEvent::SourceWanted(page),
         E::QuitRequested => UiEvent::QuitWanted,
         E::MenuClosed => UiEvent::MenuClosed,
         E::MenuGrabbed => UiEvent::MenuGrabbed,

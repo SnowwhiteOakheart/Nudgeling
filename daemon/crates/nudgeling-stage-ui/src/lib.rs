@@ -18,6 +18,7 @@ mod model;
 mod notes;
 mod radial;
 mod random;
+mod sources;
 pub mod style;
 mod talk;
 pub mod text;
@@ -35,4 +36,5 @@ pub use model::{
 };
 pub use notes::Look;
 pub use nudgeling_games::{Sign, four, tictactoe};
+pub use sources::Sources;
 pub use ui::Ui;

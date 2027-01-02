@@ -62,6 +62,7 @@ use crate::talks;
 use crate::tools::{Prepared, Tool, ToolBox};
 use crate::watching::{End, Refusal, Until, Watches};
 use crate::weather::{Day, Weather, WeatherError};
+use crate::web::Looked;
 use crate::web_search::{self, Search};
 
 /// How long it sits on a window when asked to.
@@ -93,6 +94,8 @@ pub struct DesktopTools {
     sheets: Option<Notepad>,
     files: Option<FileReader>,
     search: Search,
+    /// The last one, until the conversation shows it to the user.
+    looked: Mutex<Option<Looked>>,
     /// When it moved windows and when it started programs lately.
     moves: Mutex<VecDeque<Instant>>,
     starts: Mutex<VecDeque<Instant>>,
@@ -233,6 +236,7 @@ impl DesktopTools {
             sheets: None,
             files: None,
             search: Search::default(),
+            looked: Mutex::default(),
             moves: Mutex::default(),
             starts: Mutex::default(),
             watches: Watches::default(),
@@ -1590,7 +1594,18 @@ impl DesktopTools {
             return "error: 'query' needs a few words to search for, nothing personal".into();
         };
         let language = self.settings.get().figure_language;
-        match self.search.look_up(&words, language).await {
+        let keep = |pages| {
+            let query = words.clone();
+            *self.looked.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(Looked { query, pages });
+        };
+        // They may have gone out even if no answer comes.
+        keep(Vec::new());
+        let found = self.search.look_up(&words, language).await;
+        if let Ok(found) = &found {
+            keep(found.iter().filter_map(|f| f.page.clone()).collect());
+        }
+        match found {
             Ok(found) if found.is_empty() => {
                 "nothing was found; say so honestly and add nothing".into()
             }
@@ -1600,7 +1615,9 @@ impl DesktopTools {
                  other words; if it is not there either, say so. Read no addresses \
                  aloud. Results:\n- {}",
                 ZonedDateTime::now().strftime("%Y-%m-%d"),
-                found.join("\n- ")
+                (found.iter().map(|f| f.text.as_str()))
+                    .collect::<Vec<_>>()
+                    .join("\n- ")
             ),
             Err(err) => {
                 tracing::info!(%err, "nothing looked up");
@@ -1728,6 +1745,12 @@ fn watched(until: &Until, end: End, language: PromptLanguage) -> String {
 
 #[async_trait]
 impl ToolBox for DesktopTools {
+    fn looked_up(&self) -> Option<Looked> {
+        (self.looked.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+
     fn tools(&self) -> Vec<Tool> {
         let language = self.languages().1;
         let fact = match language {

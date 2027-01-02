@@ -10,6 +10,7 @@ use nudgeling_protocol::VoiceState;
 use crate::draw;
 use crate::menu::{self, View};
 use crate::model::{Settings, UiEvent, Voice};
+use crate::sources;
 use crate::style::{ACCENT, BAD, CARD, DIM, EDGE, GOOD, HEART, SMALL_PX, WAITING};
 use crate::text::{self, T};
 use crate::widgets::{self, Kind};
@@ -68,6 +69,15 @@ impl Talk {
         });
         if connected && let Some(inner) = &view.input.inner {
             menu::needs(ui, view, inner.needs);
+        }
+        if connected && let Some(sources) = view.input.sources.clone() {
+            let height = sources.height(ui.ctx(), view.language, WIDTH);
+            let (rect, _) = ui.allocate_exact_size(vec2(WIDTH, height), Sense::hover());
+            let clicked = sources.show(ui, rect, view.language, sources::IN_PANEL, true);
+            if let Some(page) = clicked {
+                events.push(UiEvent::SourceWanted(page.clone()));
+                events.push(UiEvent::RingUsed);
+            }
         }
         if connected {
             menu::modes(ui, view, events);

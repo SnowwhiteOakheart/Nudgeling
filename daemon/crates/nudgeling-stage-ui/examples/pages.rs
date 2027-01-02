@@ -12,11 +12,12 @@ use egui_kittest::kittest::Queryable as _;
 use nudgeling_protocol::{
     Accessory, AudioDevice, Card, CardGame, CardHand, CardPlayer, CardSeat, CardTable, CardWish,
     FigureVoice, FirstItem, FirstPhoto, HandCard, Keepsake, MakesRoom, NookNeed, NookPiece,
-    OpenSheet, PackItem, Paint, Rank, SheetItem, Suit, TalkItem, UiLanguage, VoiceState,
+    OpenSheet, PackItem, Paint, Rank, SheetItem, Suit, TalkItem, UiLanguage, VoiceState, WebPage,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, DropView, FigureEntry, Hours, InspectTarget, Inspected, Nook, NotepadView,
-    PackFile, PackReport, Page, Report, Settings, Shortcuts, Ui, UiInput, Voice, WeatherPlace,
+    PackFile, PackReport, Page, Report, Settings, Shortcuts, Sources, Ui, UiInput, Voice,
+    WeatherPlace,
 };
 
 /// Large enough for the longest page.
@@ -454,6 +455,36 @@ fn table(name: &str) -> CardTable {
     table
 }
 
+/// What a search found.
+fn found(language: UiLanguage) -> Sources {
+    let page = |title: &str, url: &str| WebPage {
+        title: title.into(),
+        url: url.into(),
+    };
+    Sources {
+        queries: vec![
+            language
+                .pick(
+                    "höchster Berg Österreichs",
+                    "highest mountain in Austria",
+                    "奥地利最高的山",
+                )
+                .into(),
+        ],
+        pages: vec![
+            page(
+                "Großglockner – Wikipedia",
+                "https://de.wikipedia.org/wiki/Gro%C3%9Fglockner",
+            ),
+            page(
+                "The highest mountains of Austria and how to climb them",
+                "https://www.example.org/mountains",
+            ),
+            page("Alpen", "https://example.com/alpen"),
+        ],
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let folder = PathBuf::from(std::env::args().nth(1).ok_or("which folder?")?);
     std::fs::create_dir_all(&folder)?;
@@ -483,6 +514,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Page::Notepad, "cards_last_card"),
         (Page::Notepad, "cards_blackjack"),
         (Page::Notepad, "cards_over"),
+        (Page::Talks, "sources_bubble"),
+        (Page::Talks, "sources_ring"),
     ];
     if photo.is_some() {
         pages = vec![(Page::Album, "album")];
@@ -535,6 +568,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 cards: Some(Arc::new(table(cards))),
                                 ..input(language)
                             },
+                            sources if sources.starts_with("sources_") => UiInput {
+                                anchor: egui::pos2(310.0, 1000.0),
+                                body: Rect::from_min_size(
+                                    egui::pos2(210.0, 1000.0),
+                                    vec2(200.0, 400.0),
+                                ),
+                                sources: Some(Arc::new(found(language))),
+                                ..input(language)
+                            },
                             "inspector_pack" => input_looking(language, false),
                             "inspector_broken" => input_looking(language, true),
                             _ => input_with(language, photo.as_deref()),
@@ -542,7 +584,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         false,
                     ),
                 );
-            if name != "dropped" && !name.starts_with("cards_") {
+            if name == "sources_ring" {
+                harness.state_mut().0.open_ring();
+            } else if name == "sources_bubble" {
+                let answer = language.pick(
+                    "Der Großglockner ist 3798 Meter hoch.",
+                    "The Grossglockner is 3798 metres high.",
+                    "大格洛克纳山高3798米。",
+                );
+                let time = std::time::Duration::from_secs(30);
+                harness.state_mut().0.show_bubble(answer, time);
+                harness.state_mut().0.show_sources(time);
+            } else if name != "dropped" && !name.starts_with("cards_") {
                 harness.state_mut().0.open_menu(page);
             }
             harness.run_steps(6);
@@ -558,7 +611,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // The photos come from a thread.
             std::thread::sleep(std::time::Duration::from_millis(200));
             harness.run_steps(2);
-            let around = harness.state().0.rects()[0];
+            let rects = harness.state().0.rects();
+            // The ring has many, its panel is the last one.
+            let around = if name == "sources_ring" {
+                rects[rects.len() - 1]
+            } else {
+                rects[0]
+            };
             let picture = harness.render()?;
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let px = |points: f32| (points * 1.5).round() as u32;

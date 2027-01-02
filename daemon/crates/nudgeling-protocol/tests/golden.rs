@@ -21,7 +21,7 @@ use nudgeling_protocol::{
     OneLeg, OnlineFigure, OpenSheet, PackItem, Paint, Posture, QuietHours, Rank, Ride, ScreenPoint,
     ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, SpeechBeat,
     StageGame, StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind, TouchZone,
-    UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
+    UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WebPage, WindowId,
     WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
@@ -1897,6 +1897,70 @@ fn play_gesture_and_bubble() {
             },
             json!({"type": "show_note", "text": "Tee!", "duration_ms": 20_000, "look": name}),
         );
+    }
+}
+
+#[test]
+fn show_sources() {
+    assert_daemon(
+        &DaemonToStage::ShowSources {
+            queries: vec!["Ada Bern".into()],
+            pages: vec![WebPage {
+                title: "Ada".into(),
+                url: "https://example.org/ada".into(),
+            }],
+            duration_ms: 15_000,
+        },
+        json!({
+            "type": "show_sources",
+            "queries": ["Ada Bern"],
+            "pages": [{"title": "Ada", "url": "https://example.org/ada"}],
+            "duration_ms": 15_000
+        }),
+    );
+}
+
+#[test]
+fn only_ordinary_websites_can_be_opened() {
+    let host = |url: &str| {
+        let page = WebPage {
+            title: String::new(),
+            url: url.into(),
+        };
+        page.host().map(str::to_owned)
+    };
+    assert_eq!(
+        host("https://www.example.org/a?b=c,d#e").as_deref(),
+        Some("example.org")
+    );
+    assert_eq!(
+        host("http://xn--bcher-kva.de").as_deref(),
+        Some("xn--bcher-kva.de")
+    );
+    let long = format!("https://example.org/{}", "a".repeat(3000));
+    for bad in [
+        "",
+        "example.org",
+        "file:///C:/Windows/System32/calc.exe",
+        "javascript:alert(1)",
+        "ms-settings:privacy",
+        "HTTPS://example.org",
+        "https://",
+        "https://localhost/a",
+        "http://192.168.1.1/reset",
+        "http://[::1]/",
+        "http://printer.local/",
+        "http://router/",
+        "https://example.org:8080/",
+        "https://bank.example@evil.example/",
+        "https://example.org\\@evil.example/",
+        "https://exämple.org/",
+        "https://example.org/a b",
+        "https://example.org/\"&calc",
+        "https://example.org/\ncalc",
+        &long,
+    ] {
+        assert_eq!(host(bad), None, "{bad}");
     }
 }
 

@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use nudgeling_daemon::song_info::Library;
+use nudgeling_daemon::web::Found;
 use nudgeling_daemon::web_search::Search;
 use nudgeling_protocol::Language;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -59,7 +60,11 @@ async fn serve() -> (Search, Arc<Mutex<Vec<String>>>) {
 async fn asks_the_wikipedia_only_if_the_search_has_nothing() {
     let (search, asked) = serve().await;
     let look = async |words| search.look_up(words, Language::De).await.expect("answer");
-    assert_eq!(look("wo wohnt Ada").await, ["Ada: Ada wohnt in Bern."]);
+    let texts = |found: Vec<Found>| found.into_iter().map(|f| f.text).collect::<Vec<_>>();
+    assert_eq!(
+        texts(look("wo wohnt Ada").await),
+        ["Ada: Ada wohnt in Bern."]
+    );
     {
         let asked = asked.lock().expect("log");
         assert_eq!(asked.len(), 1);
@@ -70,7 +75,10 @@ async fn asks_the_wikipedia_only_if_the_search_has_nothing() {
             asked[0]
         );
     }
-    assert_eq!(look("wer ist Bo").await, ["Bo: Bo ist ein Hund."]);
+    let found = look("wer ist Bo").await;
+    let page = found[0].page.as_ref().expect("page");
+    assert_eq!(page.url, "https://de.wikipedia.org/wiki/Bo");
+    assert_eq!(texts(found), ["Bo: Bo ist ein Hund."]);
     assert!(look("wer ist Cleo").await.is_empty());
 }
 

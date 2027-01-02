@@ -2422,3 +2422,44 @@ fn it_comes_in_if_it_was_somewhere_else() {
     assert!(!stage.is_outside() && !stage.controller.is_walking());
     assert!(!stage.take_outgoing().contains(&StageToDaemon::Left));
 }
+
+#[test]
+fn opens_only_websites_that_a_search_found() {
+    let mut stage = stage();
+    let page = |url: &str| WebPage {
+        title: "Ada".into(),
+        url: url.into(),
+    };
+    let search = |duration_ms| DaemonToStage::ShowSources {
+        queries: vec!["Ada".into()],
+        pages: vec![page("file:///C:/calc.exe"), page("https://example.org/a,b")],
+        duration_ms,
+    };
+    let shows = |stage: &mut Stage| {
+        let commands = stage.take_ui_commands();
+        (commands.iter()).any(|c| matches!(c, UiCommand::ShowSources { .. }))
+    };
+    stage.on_message(search(0));
+    assert!(!shows(&mut stage), "the user talked over it");
+    stage.on_message(search(15_000));
+    assert!(shows(&mut stage));
+    let pages = &stage.ui().sources.as_ref().expect("sources").pages;
+    assert_eq!(*pages, [page("https://example.org/a,b")]);
+
+    let _ = stage.take_requests();
+    stage.act_on(UiEvent::SourceWanted(page("file:///C:/calc.exe")));
+    assert_eq!(stage.take_requests(), []);
+    stage.act_on(UiEvent::SourceWanted(page("https://example.org/a,b")));
+    let opens = Request::OpenPage("https://example.org/a,b".into());
+    assert_eq!(stage.take_requests(), [opens]);
+
+    stage.update(601.0, None);
+    assert_eq!(stage.ui().sources, None, "old");
+    stage.on_message(search(0));
+    stage.on_message(DaemonToStage::ShowSources {
+        queries: vec![],
+        pages: vec![],
+        duration_ms: 0,
+    });
+    assert_eq!(stage.ui().sources, None, "forgotten");
+}

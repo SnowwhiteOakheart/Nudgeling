@@ -4,13 +4,14 @@
 //!
 //! Only the words to search for go out. What comes back was written by others:
 //! it goes to the model as text and no other tool runs in that turn
-//! (`Tool::outside`). The pages themselves are never opened.
+//! (`Tool::outside`). The pages themselves are never opened; the user sees which
+//! ones were found and can open them in the browser.
 
 use nudgeling_protocol::Language;
 use serde_json::{Value, json};
 
 use crate::song_info::Library;
-use crate::web::{self, WebError};
+use crate::web::{self, Found, WebError};
 
 /// The tool of the model for it.
 pub const TOOL: &str = "web_search";
@@ -76,7 +77,7 @@ fn text_of(answer: &str) -> Option<String> {
 }
 
 /// Title, day and the best passages of each result.
-fn results(text: &str) -> Vec<String> {
+fn results(text: &str) -> Vec<Found> {
     let one = |part: &str| {
         let (head, passages) = part.split_once("Highlights:")?;
         let field = |name: &str| head.lines().find_map(|line| line.strip_prefix(name));
@@ -100,7 +101,10 @@ fn results(text: &str) -> Vec<String> {
             .chars()
             .take(MOST_CHARS)
             .collect();
-        (!passages.is_empty()).then(|| format!("{title}{day}: {passages}"))
+        (!passages.is_empty()).then(|| Found {
+            text: format!("{title}{day}: {passages}"),
+            page: field("URL:").and_then(|url| web::page(title, url)),
+        })
     };
     text.split("\n---\n")
         .filter_map(one)
@@ -118,7 +122,7 @@ impl Search {
         }
     }
 
-    async fn ask(&self, wanted: &str) -> Result<Vec<String>, WebError> {
+    async fn ask(&self, wanted: &str) -> Result<Vec<Found>, WebError> {
         let question = json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -142,7 +146,7 @@ impl Search {
     ///
     /// # Errors
     /// [`WebError`], if neither service answers.
-    pub async fn look_up(&self, wanted: &str, language: Language) -> Result<Vec<String>, WebError> {
+    pub async fn look_up(&self, wanted: &str, language: Language) -> Result<Vec<Found>, WebError> {
         let found = self.ask(wanted).await;
         match &found {
             Ok(results) if !results.is_empty() => return found,
@@ -179,8 +183,21 @@ mod tests {
             Highlights:\nEin Hund.\n\n---\n\nTitle: Empty\nHighlights:\n";
         assert_eq!(
             results(text),
-            ["Ada (2026-07-19): Ada wohnt in Bern.", "Bo: Ein Hund."]
+            [
+                Found {
+                    text: "Ada (2026-07-19): Ada wohnt in Bern.".into(),
+                    page: web::page("Ada", "https://example.org/"),
+                },
+                Found {
+                    text: "Bo: Ein Hund.".into(),
+                    page: None,
+                }
+            ]
         );
+        assert!(results(text)[0].page.is_some());
+        let turned = web::page("Ada\u{202e}\n gro", "https://example.org/ä b").expect("page");
+        assert_eq!(turned.title, "Ada gro");
+        assert_eq!(turned.url, "https://example.org/%C3%A4%20b");
         let answer = json!({"result": {"content": [{"type": "text", "text": "x"}]}});
         assert_eq!(text_of(&answer.to_string()).as_deref(), Some("x"));
         let event = format!("event: message\ndata: {answer}\n\n");

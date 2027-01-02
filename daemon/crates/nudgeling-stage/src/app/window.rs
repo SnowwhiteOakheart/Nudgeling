@@ -383,9 +383,9 @@ impl Running {
                     }
                 }
                 Request::OpenPage(page) => {
-                    // The same programs open both.
-                    if let Err(err) = platform::open_folder(page.as_ref()) {
-                        tracing::warn!(%err, page, "page not opened");
+                    // The address tells what the user asked about: not logged.
+                    if let Err(err) = platform::open_page(page) {
+                        tracing::warn!(%err, "page not opened");
                     }
                 }
                 // Pressed beside the figure, where the stage does not see it.

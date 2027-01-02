@@ -342,6 +342,18 @@ pub enum DaemonToStage {
         look: NoteLook,
     },
 
+    /// What it searched the internet for and the pages that were found. No
+    /// queries: forget the last ones.
+    ShowSources {
+        /// The words that went out, in order.
+        queries: Vec<String>,
+        /// Best first; empty if nothing was found.
+        pages: Vec<WebPage>,
+        /// How long they can be read below the bubble, in milliseconds. With 0
+        /// they are only in the panel to write in.
+        duration_ms: u32,
+    },
+
     /// What stands at its favourite place; sent on every change.
     Keepsakes {
         /// From left to right, the last one lies on the floor; `None`: free.
@@ -1484,6 +1496,48 @@ pub struct MemoryItem {
     pub id: i64,
     /// Plain text.
     pub text: String,
+}
+
+/// A page on the internet. Others wrote both, so neither is to be trusted: only
+/// what [`WebPage::host`] accepts may be opened, and only if the user clicks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebPage {
+    /// What it is called.
+    pub title: String,
+    /// Its whole address.
+    pub url: String,
+}
+
+/// Longest address that is opened.
+const LONGEST_URL: usize = 2000;
+
+impl WebPage {
+    /// The name of the website, as it is shown to the user. `None` if the page
+    /// must not be opened: it is no ordinary address on the internet, but a
+    /// file, a program, a device at home, or dressed up as something else.
+    #[must_use]
+    pub fn host(&self) -> Option<&str> {
+        let rest = (self.url.strip_prefix("https://")).or(self.url.strip_prefix("http://"))?;
+        let is_plain = |c: char| c.is_ascii_graphic() && !"\"<>\\^`{|}".contains(c);
+        if self.url.len() > LONGEST_URL || !self.url.chars().all(is_plain) {
+            return None;
+        }
+        let host = rest.split(['/', '?', '#']).next()?;
+        let parts: Vec<&str> = host.split('.').collect();
+        let is_name = |part: &&str| {
+            !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        };
+        let end = parts.last()?;
+        let is_at_home = ["local", "localhost", "internal", "lan", "home", "arpa"]
+            .iter()
+            .any(|home| end.eq_ignore_ascii_case(home));
+        // Numbers are an address of a device; "@" and ":" are no part of a name.
+        let is_website = parts.len() >= 2
+            && parts.iter().all(is_name)
+            && end.starts_with(|c: char| c.is_ascii_alphabetic())
+            && !is_at_home;
+        is_website.then(|| host.strip_prefix("www.").unwrap_or(host))
+    }
 }
 
 /// What the user said once and what the buddy answered.

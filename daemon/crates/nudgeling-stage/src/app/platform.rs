@@ -46,8 +46,8 @@ pub fn monitors(event_loop: &ActiveEventLoop, only: Option<ScreenRect>) -> Vec<M
 }
 
 pub use imp::{
-    decorate, is_button_down, is_in_front, on_wayland, open_folder, pass_clicks, pointer, raise,
-    sink,
+    decorate, is_button_down, is_in_front, on_wayland, open_folder, open_page, pass_clicks,
+    pointer, raise, sink,
 };
 
 /// The program that started this one; `None` if it is gone or cannot be told.
@@ -61,6 +61,7 @@ mod imp {
     use super::{CLASS, MonitorHandle, Vec2, Window, WindowAttributes};
     use windows::Win32::Foundation::{COLORREF, HWND, POINT};
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
         TH32CS_SNAPPROCESS,
@@ -72,14 +73,15 @@ mod imp {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
     };
+    use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::{
         GW_HWNDPREV, GWL_EXSTYLE, GetCursorPos, GetWindow, GetWindowLongPtrW, HWND_BOTTOM,
-        HWND_NOTOPMOST, HWND_TOPMOST, IsWindowVisible, LWA_ALPHA, SWP_ASYNCWINDOWPOS,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowLongPtrW,
-        SetWindowPos, WS_EX_LAYERED, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+        HWND_NOTOPMOST, HWND_TOPMOST, IsWindowVisible, LWA_ALPHA, SW_SHOWNORMAL,
+        SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes,
+        SetWindowLongPtrW, SetWindowPos, WS_EX_LAYERED, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
 
-    use windows::core::{Owned, PWSTR};
+    use windows::core::{HSTRING, Owned, PWSTR, w};
 
     use std::os::windows::ffi::OsStringExt as _;
 
@@ -210,6 +212,31 @@ mod imp {
         }
     }
 
+    /// In the browser. Starting one takes a while, so not on this thread. The
+    /// explorer would read a comma in the address as an option of its own.
+    pub fn open_page(page: String) -> std::io::Result<()> {
+        std::thread::Builder::new()
+            .name("browser".into())
+            .spawn(move || {
+                let page = HSTRING::from(page);
+                // SAFETY: COM is started and ended on this thread, the texts
+                // outlive the call.
+                let result = unsafe {
+                    let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+                    let result = ShellExecuteW(None, w!("open"), &page, None, None, SW_SHOWNORMAL);
+                    if com.is_ok() {
+                        CoUninitialize();
+                    }
+                    result
+                };
+                // More than 32 means that it worked.
+                if result.0 as usize <= 32 {
+                    tracing::warn!(code = result.0 as usize, "page not opened");
+                }
+            })
+            .map(drop)
+    }
+
     pub fn open_folder(path: &std::path::Path) -> std::io::Result<()> {
         std::process::Command::new("explorer")
             .arg(path)
@@ -298,6 +325,11 @@ mod imp {
         if let Err(err) = window.set_cursor_hittest(!pass) {
             tracing::warn!(%err, "clicks do not pass through");
         }
+    }
+
+    pub fn open_page(page: String) -> std::io::Result<()> {
+        // The same programs open both.
+        open_folder(page.as_ref())
     }
 
     pub fn open_folder(path: &std::path::Path) -> std::io::Result<()> {
