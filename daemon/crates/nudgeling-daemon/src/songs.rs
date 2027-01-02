@@ -1,11 +1,13 @@
 //! Which song is playing, also in a browser on a page like YouTube that shows
 //! everything else as well. The system knows what the media keys act on
 //! ([`DesktopAdapter::now_playing`]); here it is told apart whether that is a
-//! song. Names are neither stored nor logged.
+//! song. Names are never logged, and stored only if the user agreed: then it knows
+//! which songs come often and talks about them.
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use nudgeling_brain::memory::{SongHeard, SongRemark};
 use nudgeling_desktop::{DesktopAdapter, DesktopError, Playing};
 
 use crate::senses::{one_line, title_to_keep};
@@ -14,6 +16,67 @@ use crate::senses::{one_line, title_to_keep};
 const PATIENCE: Duration = Duration::from_secs(1);
 /// Longest name of a song.
 const NAME_CHARS: usize = 80;
+
+/// A song counts once it played for so long; who skips it does not want it.
+const COUNTS_AFTER_MS: i64 = 45_000;
+/// After a shorter break it is still the same time.
+const SAME_WITHIN_MS: i64 = 10 * 60_000;
+/// Between two looks there is no more than this.
+const LOOKS_WITHIN_MS: i64 = 30_000;
+/// So often in a day is often.
+const OFTEN: u32 = 3;
+/// Then it does not say so again for this many days.
+const OFTEN_REST_DAYS: i64 = 7;
+/// A favourite was played so often, on so many days.
+const FAVOURITE: (u32, u32) = (6, 3);
+
+/// Counts how often a song is played.
+#[derive(Debug, Default)]
+pub struct Plays {
+    /// What plays, for how long already, and when it was heard last (ms).
+    heard: Option<(String, i64, i64)>,
+    /// The last one that counted, and when it was heard last (ms).
+    counted: Option<(String, i64)>,
+}
+
+impl Plays {
+    /// That song plays now. `true` once for every time it is played.
+    pub fn hears(&mut self, now_ms: i64, name: Option<&str>) -> bool {
+        let Some(name) = name else {
+            return false;
+        };
+        let ms = match &self.heard {
+            Some((same, ms, last)) if same == name && now_ms - last < SAME_WITHIN_MS => {
+                ms + (now_ms - last).clamp(0, LOOKS_WITHIN_MS)
+            }
+            _ => 0,
+        };
+        self.heard = Some((name.to_owned(), ms, now_ms));
+        if let Some((counted, last)) = &mut self.counted
+            && counted == name
+            && now_ms - *last < SAME_WITHIN_MS
+        {
+            *last = now_ms;
+            return false;
+        }
+        if ms < COUNTS_AFTER_MS {
+            return false;
+        }
+        self.counted = Some((name.to_owned(), now_ms));
+        true
+    }
+}
+
+/// What there is to say about a song that was just played on `day`.
+#[must_use]
+pub fn remark(heard: &SongHeard, day: i64) -> Option<SongRemark> {
+    if heard.plays >= FAVOURITE.0 && heard.days >= FAVOURITE.1 && heard.asked.is_none() {
+        return Some(SongRemark::Favourite);
+    }
+    let rests = heard.remarked.is_some_and(|at| day - at < OFTEN_REST_DAYS);
+    let asked_today = heard.asked == Some(day);
+    (heard.today >= OFTEN && !rests && !asked_today).then_some(SongRemark::Often)
+}
 
 /// These play nothing but music, parts of their names.
 #[rustfmt::skip]
@@ -192,6 +255,58 @@ mod tests {
         let mut playing = video("Regen", "Ada");
         playing.app_id = "Spotify.exe".into();
         assert!(is_song(&playing, false));
+    }
+
+    #[test]
+    fn counts_every_time_a_song_is_played() {
+        let mut plays = Plays::default();
+        let mut now = 0;
+        let mut plays_for = |name: Option<&str>, seconds: i64| {
+            let mut counted = 0;
+            for _ in 0..seconds / 10 {
+                now += 10_000;
+                counted += u32::from(plays.hears(now, name));
+            }
+            counted
+        };
+        assert_eq!(plays_for(Some("Regen"), 30), 0, "skipped");
+        assert_eq!(plays_for(Some("Wind"), 200), 1);
+        assert_eq!(plays_for(None, 120), 0);
+        assert_eq!(plays_for(Some("Wind"), 200), 0, "paused");
+        assert_eq!(plays_for(Some("Regen"), 200), 1);
+        assert_eq!(plays_for(Some("Wind"), 200), 1, "once more");
+        plays_for(None, 900);
+        assert_eq!(plays_for(Some("Wind"), 30), 0);
+        assert_eq!(plays_for(Some("Wind"), 60), 1, "later again");
+    }
+
+    #[test]
+    fn says_seldom_that_a_song_comes_often() {
+        let heard = |today, plays, days| SongHeard {
+            name: "Regen".into(),
+            today,
+            plays,
+            days,
+            remarked: None,
+            asked: None,
+        };
+        assert_eq!(remark(&heard(2, 2, 1), 40), None);
+        let often = heard(3, 3, 1);
+        assert_eq!(remark(&often, 40), Some(SongRemark::Often));
+        let said = |day| SongHeard {
+            remarked: Some(day),
+            ..often.clone()
+        };
+        assert_eq!(remark(&said(34), 40), None);
+        assert_eq!(remark(&said(33), 40), Some(SongRemark::Often));
+        let much = heard(1, 6, 3);
+        assert_eq!(remark(&much, 40), Some(SongRemark::Favourite));
+        let asked = SongHeard {
+            asked: Some(40),
+            ..heard(4, 9, 4)
+        };
+        assert_eq!(remark(&asked, 40), None);
+        assert_eq!(remark(&heard(1, 9, 2), 40), None, "a passing fancy");
     }
 
     #[test]

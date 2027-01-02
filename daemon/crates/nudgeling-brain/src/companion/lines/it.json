@@ -197,6 +197,8 @@
     "see_video": ["Oh, cosa guardiamo?", "Fammi posto, voglio vedere anch'io!"],
     "see_music": ["Bella musica?", "Alza un pochino!"],
     "see_song": ["Oh, {what}! Bella canzone.", "Ascolti {what}? Ottima scelta!"],
+    "song_often": ["Ancora {what}? Oggi la sento spesso.", "Eccola di nuovo: {what}. Tra poco canto anch'io."],
+    "song_favourite": ["Ascolti {what} molto spesso. È la tua canzone preferita?", "{what} c'è sempre. Ti piace così tanto?"],
     "see_code": ["Programmi? Incrocio le dita che compili.", "Un errore alla riga 42? Tiro a indovinare."],
     "see_game": ["Oh, un gioco! Vinciamo?", "A sinistra! No, l'altra sinistra!"],
     "see_writing": ["Scrivi? Faccio piano."],

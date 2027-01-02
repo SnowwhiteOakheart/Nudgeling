@@ -117,6 +117,8 @@ settings!(
     notices_typing: bool,
     /// Window titles are stored and given to the language model.
     remembers_titles: bool,
+    /// Songs are counted, stored and given to the language model.
+    remembers_songs: bool,
     /// Days whole conversations are kept, 0: not at all.
     kept_talk_days: u16,
     /// Dances when the computer plays music.
@@ -192,6 +194,7 @@ impl Default for Settings {
             reads_titles: false,
             notices_typing: false,
             remembers_titles: false,
+            remembers_songs: false,
             kept_talk_days: 0,
             dances_along: false,
             comic_effects: true,
@@ -993,6 +996,7 @@ mod tests {
             reads_titles: true,
             notices_typing: false,
             remembers_titles: true,
+            remembers_songs: true,
             kept_talk_days: 30,
             dances_along: true,
             comic_effects: false,

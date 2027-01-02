@@ -197,6 +197,8 @@
     "see_video": ["Oh, on regarde quoi ?", "Pousse-toi, je veux voir aussi !"],
     "see_music": ["Jolie musique ?", "Monte un peu le son !"],
     "see_song": ["Oh, {what} ! Jolie chanson.", "Tu écoutes {what} ? Bon choix !"],
+    "song_often": ["Encore {what} ? Ça passe souvent aujourd'hui.", "La revoilà : {what}. Je vais bientôt chanter avec."],
+    "song_favourite": ["Tu écoutes souvent {what}. C'est ta chanson préférée ?", "{what} passe tout le temps. Tu l'aimes tant que ça ?"],
     "see_code": ["Tu programmes ? Pourvu que ça compile.", "Une erreur ligne 42 ? Je dis ça au hasard."],
     "see_game": ["Oh, un jeu ! On gagne ?", "À gauche ! Non, l'autre gauche !"],
     "see_writing": ["Tu écris ? Je ne fais pas de bruit."],

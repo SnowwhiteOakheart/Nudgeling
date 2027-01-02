@@ -940,7 +940,9 @@ fn long_explanations_unfold_but_consents_are_always_whole() {
     h.get_by_label_contains("ohne zu fragen");
     h.get_by_label_contains("Dateien und Programme rührt sie nie an");
     click(&mut h, "Privatsphäre");
-    h.get_by_label_contains("Beim Ausschalten wird alles gelöscht");
+    for consent in ["Dauer deiner Fenster", "welche Lieder du wie oft hörst"] {
+        h.get_by_label_contains(consent);
+    }
     h.get_by_label_contains("gehen nur die Suchwörter");
 }
 

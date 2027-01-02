@@ -117,6 +117,17 @@ const MIGRATIONS: &[&str] = &[
         VALUES ('delete', old.id, old.user, old.buddy);
     END;
     ",
+    // v6: how often songs were played, only if the user agreed.
+    r"
+    CREATE TABLE songs_heard (
+        day      INTEGER NOT NULL,
+        name     TEXT    NOT NULL,
+        plays    INTEGER NOT NULL,
+        remarked INTEGER NOT NULL DEFAULT 0,
+        asked    INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, name)
+    );
+    ",
 ];
 
 /// Highest schema version known to this build.

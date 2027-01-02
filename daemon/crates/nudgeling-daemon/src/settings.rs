@@ -87,6 +87,9 @@ pub struct Settings {
     /// The user agreed that window titles are stored and given to the language
     /// model. Off until then.
     pub remembers_titles: bool,
+    /// The user agreed that the songs they play are counted, stored and given
+    /// to the language model. Off until then.
+    pub remembers_songs: bool,
     /// For how many days whole conversations are kept (`talks.rs`), 0: not at
     /// all. Off unless the user wants it.
     pub kept_talk_days: u16,
@@ -245,6 +248,7 @@ impl Default for Settings {
             reads_titles: true,
             notices_typing: true,
             remembers_titles: false,
+            remembers_songs: false,
             kept_talk_days: 0,
             dances_along: true,
             comic_effects: true,
@@ -291,6 +295,12 @@ impl Settings {
     #[must_use]
     pub const fn keeps_titles(&self) -> bool {
         self.has_full_access() || (self.reads_titles && self.remembers_titles)
+    }
+
+    /// The user agreed that their songs are counted and given to the model.
+    #[must_use]
+    pub const fn keeps_songs(&self) -> bool {
+        self.has_full_access() || (self.reads_titles && self.remembers_songs)
     }
 
     /// It may see everything, and nothing of it can leave this machine.
@@ -515,6 +525,7 @@ impl Settings {
             reads_titles: self.reads_titles,
             notices_typing: self.notices_typing,
             remembers_titles: self.remembers_titles,
+            remembers_songs: self.remembers_songs,
             kept_talk_days: self.kept_talk_days,
             dances_along: self.dances_along,
             comic_effects: self.comic_effects,
@@ -562,7 +573,9 @@ mod tests {
             full_access: true,
             ..Settings::from_config(&config)
         };
-        assert!(on.looks_freely() && on.keeps_titles() && on.talks_about_games());
+        assert!(
+            on.looks_freely() && on.keeps_titles() && on.keeps_songs() && on.talks_about_games()
+        );
         let public = Settings {
             in_public: true,
             ..on
@@ -607,7 +620,10 @@ mod tests {
         assert_eq!(defaults.ui_language, UiLanguage::De);
         let load = || Settings::load(Some(&memory), defaults);
         assert_eq!(load(), defaults);
-        let unasked = defaults.strict_needs || defaults.remembers_titles || defaults.full_access;
+        let unasked = defaults.strict_needs
+            || defaults.remembers_titles
+            || defaults.remembers_songs
+            || defaults.full_access;
         assert!(!unasked, "only if the user wants it");
         let on = Settings {
             ragdoll_falls: true,
@@ -637,6 +653,7 @@ mod tests {
             reads_titles: false,
             notices_typing: false,
             remembers_titles: true,
+            remembers_songs: true,
             kept_talk_days: 90,
             dances_along: false,
             comic_effects: false,

@@ -26,9 +26,10 @@ const COLORS: [BlossomColor; 4] = [
 ];
 
 /// What the user agrees to by switching it on: all of it is always there.
-const ALWAYS_WHOLE: [T; 5] = [
+const ALWAYS_WHOLE: [T; 6] = [
     T::FullAccessHelp,
     T::RememberTitlesHelp,
+    T::RememberSongsHelp,
     T::CommentGamesHelp,
     T::LooksUpHelp,
     T::MischiefHelp,
@@ -820,6 +821,11 @@ impl Menu {
         let can_keep = reads && !is_full;
         if self.switch(ui, view, titles, (keeps && reads) || is_full, can_keep) {
             self.set(events, |c| c.remembers_titles = Some(!keeps));
+        }
+        let counts = settings.remembers_songs;
+        let songs = (T::RememberSongs, T::RememberSongsHelp);
+        if self.switch(ui, view, songs, (counts && reads) || is_full, can_keep) {
+            self.set(events, |c| c.remembers_songs = Some(!counts));
         }
         let talks = (T::RememberTalks, T::RememberTalksHelp);
         self.toggle(ui, view, events, talks, settings.remembers_talks, |c| {

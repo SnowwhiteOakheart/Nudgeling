@@ -189,7 +189,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", with `from_corner` asked with a very large head from a corner until it is answered; answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `shoved_in_front`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `finds`, `makes_room`, `looks_up`, `raw_microphone` (only where the system can do it), `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `shoved_in_front`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `remembers_songs`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `finds`, `makes_room`, `looks_up`, `raw_microphone` (only where the system can do it), `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_posture` | how it holds itself from now on: sulky, confident, proud, tender or shy; after connecting and on change |
 | `set_attention` | its part in a talk while it says nothing: `free`, `listens`, `pauses` (the user may go on) or `thinks` |
@@ -874,7 +874,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * Tables: `memories` (kind fact/preference/episode/reflection, importance, tags, access stats,
   `embedding BLOB`), `memories_fts` (FTS5, trigger-synced), `facts` (key/value: settings, companion state),
   `mood_log`, `sessions`, the audit log of the tools, `appointments` (written as a whole on every change; deleting one deletes the backups too), `windows_used` (window titles, only with consent, §9) and
-  `talks` with `talks_fts` (whole conversations, only if the user wants them kept).
+  `talks` with `talks_fts` (whole conversations, only if the user wants them kept). `songs_heard` (songs per day, only with consent, §9) is left out of the backups like the titles.
 * What is deleted or overwritten is wiped from the file as well (`secure_delete` of SQLite and of its search index), not only marked as free.
 * Settings are read one by one if they cannot be read as a whole, so a value of another version costs only itself.
 * Backups: §1, "Everyday running".
@@ -1087,6 +1087,10 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   the video page counts as music and the remark or the dance names the song. It is asked only while such a window is in use,
   when a dance begins or when the user asks ("Welches Lied läuft gerade?", tool `now_playing`), and waited for at most 1 s.
   The switch for window titles covers it; what private windows play is left out.
+  With a consent of its own (`remembers_songs`, off at first) `Plays` counts a song once it played for 45 s, a break of less than ten
+  minutes being no new time; the system does not tell when a player repeats one, so that counts once. `songs::remark`: three times in a day
+  is often, six times on three days may be the favourite, and it asks. At most one such remark an hour, only while the song plays, each
+  seldom for the same song. The model hears of it, so the user can answer, and gets the five songs played most.
 * **Weather** (`weather.rs`): Open-Meteo, for a town the user typed or for the location Windows tells (`location.rs` in
   `nudgeling-desktop`). Kept for half an hour. Asked for when the user wants to know, and once a day before 6 p.m. by itself while the user
   is there, for a remark if the day brings rain, snow, a thunderstorm, 30 °C or no degree above zero. `Day::stirs` is the one place that says
@@ -1355,7 +1359,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    What went wrong stands in `logs/update.log`. A copy that was not installed, and Linux, only offer to open the page of the release.
    Typing (`windows/key_presses.rs`): raw input wakes the daemon and it **only counts**; which key it was is never fetched from
    the system, so there is nothing that could be stored. Windows only, a switch in the menu. Window titles used for remarks,
-   and names of songs, are neither stored nor logged nor given to a model, and there is a switch as well. Only if the user talks about
+   and names of songs, are by themselves neither stored nor logged nor given to a model, and there is a switch as well. Only if the user talks about
    the music the model may ask for the name of what plays (`now_playing`), as it may for the titles of the windows. A second switch, **off by default**, is the
    user's consent to more: title, program and time per day go to SQLite for 30 days (`windows_used`) and the longest used ones into
    the context of every turn, also to an online provider if one is configured. They are cut to one line of 120 characters without

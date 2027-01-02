@@ -197,6 +197,8 @@
     "see_video": ["Oh, was schauen wir?", "Kino! Ich guck mit.", "Rutsch mal, ich will auch was sehen!", "Haben wir Popcorn?", "Nicht spoilern, ja?"],
     "see_music": ["Schöne Musik?", "Da könnte ich glatt mittanzen.", "Dreh ruhig ein bisschen lauter!", "Das geht ins Ohr.", "Gute Wahl!"],
     "see_song": ["Oh, {what}! Schönes Lied.", "{what}? Das geht ins Ohr.", "Du hörst {what}? Gute Wahl!", "Dreh ruhig ein bisschen lauter, ich mag {what}."],
+    "song_often": ["Schon wieder {what}? Das läuft heute echt oft.", "{what}, zum wievielten Mal heute? Ich sing bald mit.", "Da ist es ja wieder: {what}. Das hat es dir heute angetan."],
+    "song_favourite": ["Du hörst {what} ziemlich oft. Ist das dein Lieblingslied?", "{what} läuft bei dir ständig. Magst du das so gern?", "Sag mal, {what} … ist das dein Lieblingslied?"],
     "see_code": ["Du programmierst? Ich drück die Daumen, dass es kompiliert.", "So viele Klammern …", "Fehler in Zeile 42? Nur geraten.", "Vergiss das Speichern nicht!", "Ich versteh kein Wort, aber es sieht schlau aus."],
     "see_game": ["Oh, ein Spiel! Gewinnen wir?", "Viel Glück! Ich feuer dich an.", "Links! Nein, das andere Links!", "Darf ich auch mal?", "Du schaffst das!"],
     "see_writing": ["Du schreibst was? Ich bin ganz leise.", "Oh, wird das ein Roman?", "Schöne Wörter hast du da."],

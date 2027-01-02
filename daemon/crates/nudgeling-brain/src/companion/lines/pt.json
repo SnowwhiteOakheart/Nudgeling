@@ -197,6 +197,8 @@
     "see_video": ["Oh, o que vamos ver?", "Chega pra lá, também quero ver!"],
     "see_music": ["Música boa?", "Aumenta um pouquinho!"],
     "see_song": ["Oh, {what}! Bela música.", "Você está ouvindo {what}? Boa escolha!"],
+    "song_often": ["{what} de novo? Hoje está tocando bastante.", "Olha ela aí outra vez: {what}. Daqui a pouco eu canto junto."],
+    "song_favourite": ["Você ouve {what} com frequência. É a sua música favorita?", "{what} toca o tempo todo. Você gosta tanto assim?"],
     "see_code": ["Programando? Tomara que compile.", "Um erro na linha 42? É só um palpite."],
     "see_game": ["Oh, um jogo! Vamos ganhar?", "Esquerda! Não, a outra esquerda!"],
     "see_writing": ["Escrevendo? Vou ficar em silêncio."],

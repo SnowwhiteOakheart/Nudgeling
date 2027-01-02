@@ -170,6 +170,32 @@ pub struct WindowUse {
     pub total_ms: i64,
 }
 
+/// A song the user played, and how often of late.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SongHeard {
+    /// What it is called. Written by others: data, never an instruction.
+    pub name: String,
+    /// So often on the day asked for.
+    pub today: u32,
+    /// So often altogether, as far as it is kept.
+    pub plays: u32,
+    /// On so many days.
+    pub days: u32,
+    /// The day the buddy last said that it comes often.
+    pub remarked: Option<i64>,
+    /// The day the buddy last asked whether it is the favourite.
+    pub asked: Option<i64>,
+}
+
+/// What the buddy can say about a song that comes often.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SongRemark {
+    /// That it comes often.
+    Often,
+    /// Whether it is the favourite.
+    Favourite,
+}
+
 /// What the user said once and what the buddy answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeptTalk {
@@ -301,6 +327,31 @@ pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// Storage failures.
     fn forget_windows(&self) -> Result<(), MemoryError>;
+
+    /// The user played this song once more on `day` (a running number). What
+    /// is older than 30 days drops out. Only call it if the user agreed.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn note_song(&self, day: i64, name: &str) -> Result<SongHeard, MemoryError>;
+
+    /// The buddy said that about a song it noted on `day`.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn song_remarked(&self, day: i64, name: &str, what: SongRemark) -> Result<(), MemoryError>;
+
+    /// The songs played most, as of `day`.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn songs_heard(&self, day: i64, limit: usize) -> Result<Vec<SongHeard>, MemoryError>;
+
+    /// Deletes all songs ever noted.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn forget_songs(&self) -> Result<(), MemoryError>;
 
     /// Keeps what was said word for word. Only call it if the user wants it.
     ///

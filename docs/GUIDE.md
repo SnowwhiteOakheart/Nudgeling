@@ -230,6 +230,8 @@ not read. Some programs do not tell what they show. Switching off window titles 
 "What song is playing?" gets the name of the song, whether it plays in a music program or on a page like YouTube. It takes the
 name from the media display of the system, so nothing is recorded. If it says nothing about a song, the title did
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
+With "Remember songs" under Settings → Privacy (off at first) it counts which songs you play. If one comes often it says so, or asks whether
+it is your favourite. A song counts after 45 seconds. One that a player repeats without a break counts once.
 
 "What does my packing list say?" lets it look for that file in your folders and read it, after you agreed; "What is in my downloads?" lists a
 folder. It reads texts, PDF, Word and OpenDocument files and looks at pictures, but changes nothing. This needs a language model on your computer.

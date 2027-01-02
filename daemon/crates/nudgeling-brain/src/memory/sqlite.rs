@@ -10,7 +10,7 @@ use crate::companion::appointments::Appointment;
 
 use super::{
     AuditEntry, KeptTalk, Likeness, Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery,
-    MemoryStore, NewMemory, TalkQuery, WindowUse, migrations, now_ms,
+    MemoryStore, NewMemory, SongHeard, SongRemark, TalkQuery, WindowUse, migrations, now_ms,
 };
 
 const DEFAULT_LIMIT: usize = 8;
@@ -251,6 +251,26 @@ fn row_to_window(row: &rusqlite::Row<'_>) -> rusqlite::Result<WindowUse> {
     })
 }
 
+/// Songs are kept for this many days.
+const SONG_DAYS: i64 = 30;
+
+/// One line for each song, as of the day `?1`.
+const SONGS: &str =
+    "SELECT name, SUM(CASE WHEN day = ?1 THEN plays ELSE 0 END), SUM(plays), COUNT(*),
+        MAX(CASE WHEN remarked THEN day END), MAX(CASE WHEN asked THEN day END)
+     FROM songs_heard";
+
+fn row_to_song(row: &rusqlite::Row<'_>) -> rusqlite::Result<SongHeard> {
+    Ok(SongHeard {
+        name: row.get(0)?,
+        today: row.get(1)?,
+        plays: row.get(2)?,
+        days: row.get(3)?,
+        remarked: row.get(4)?,
+        asked: row.get(5)?,
+    })
+}
+
 impl MemoryStore for SqliteMemoryStore {
     fn back_up(&self, to: &Path) -> Result<(), MemoryError> {
         // Under another name until it is complete.
@@ -271,6 +291,7 @@ impl MemoryStore for SqliteMemoryStore {
             }
             let copy = Connection::open(&unfinished)?;
             copy.execute("DELETE FROM windows_used", [])?;
+            copy.execute("DELETE FROM songs_heard", [])?;
             copy.execute("DELETE FROM talks", [])?;
             copy.execute(
                 "DELETE FROM appointments WHERE ends_ms < ?1",
@@ -530,6 +551,48 @@ impl MemoryStore for SqliteMemoryStore {
         Ok(())
     }
 
+    fn note_song(&self, day: i64, name: &str) -> Result<SongHeard, MemoryError> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO songs_heard (day, name, plays) VALUES (?1, ?2, 1)
+             ON CONFLICT(day, name) DO UPDATE SET plays = plays + 1",
+            params![day, name],
+        )?;
+        conn.execute(
+            "DELETE FROM songs_heard WHERE day <= ?1",
+            params![day - SONG_DAYS],
+        )?;
+        let one = format!("{SONGS} WHERE name = ?2 GROUP BY name");
+        Ok(conn.query_row(&one, params![day, name], row_to_song)?)
+    }
+
+    fn song_remarked(&self, day: i64, name: &str, what: SongRemark) -> Result<(), MemoryError> {
+        let sql = match what {
+            SongRemark::Often => "UPDATE songs_heard SET remarked = 1 WHERE day = ?1 AND name = ?2",
+            SongRemark::Favourite => {
+                "UPDATE songs_heard SET asked = 1 WHERE day = ?1 AND name = ?2"
+            }
+        };
+        self.lock().execute(sql, params![day, name])?;
+        Ok(())
+    }
+
+    fn songs_heard(&self, day: i64, limit: usize) -> Result<Vec<SongHeard>, MemoryError> {
+        let conn = self.lock();
+        let most = format!(
+            "{SONGS} WHERE day > ?2 GROUP BY name ORDER BY SUM(plays) DESC, MAX(day) DESC, name LIMIT ?3"
+        );
+        let mut stmt = conn.prepare(&most)?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = stmt.query_map(params![day, day - SONG_DAYS, limit], row_to_song)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn forget_songs(&self) -> Result<(), MemoryError> {
+        self.lock().execute("DELETE FROM songs_heard", [])?;
+        Ok(())
+    }
+
     fn note_talk(&self, user: &str, buddy: &str) -> Result<(), MemoryError> {
         self.lock().execute(
             "INSERT INTO talks (at_ms, user, buddy) VALUES (?1, ?2, ?3)",
@@ -706,6 +769,32 @@ mod tests {
         assert_eq!(s.window_in_use(60_000).expect("window"), None);
     }
 
+    #[test]
+    fn songs_are_counted_grow_old_and_are_forgotten() {
+        let s = store();
+        for (day, name) in [(1, "Regen"), (30, "Regen"), (31, "Wind"), (31, "Regen")] {
+            s.note_song(day, name).expect("note");
+        }
+        let heard = s.note_song(31, "Regen").expect("note");
+        assert_eq!(
+            (heard.today, heard.plays, heard.days),
+            (2, 3, 2),
+            "one is too old"
+        );
+        assert_eq!((heard.remarked, heard.asked), (None, None));
+        s.song_remarked(31, "Regen", SongRemark::Often)
+            .expect("said");
+        let all = s.songs_heard(32, 5).expect("songs");
+        let names: Vec<_> = all.iter().map(|h| (h.name.as_str(), h.today)).collect();
+        assert_eq!(names, [("Regen", 0), ("Wind", 0)]);
+        assert_eq!((all[0].remarked, all[0].asked), (Some(31), None));
+        s.song_remarked(31, "Wind", SongRemark::Favourite)
+            .expect("said");
+        assert_eq!(s.note_song(33, "Wind").expect("note").asked, Some(31));
+        s.forget_songs().expect("forget");
+        assert!(s.songs_heard(33, 5).expect("songs").is_empty());
+    }
+
     fn appointment(id: u32, starts_ms: i64, title: &str) -> Appointment {
         Appointment {
             id,
@@ -738,6 +827,7 @@ mod tests {
                 .expect("remember");
             s.set_fact("key", "value").expect("fact");
             s.note_window(1, "Geheimer Titel", "app", 5).expect("note");
+            s.note_song(1, "Geheimer Titel").expect("song");
             s.note_talk("Geheimer Titel", "Oh!").expect("talk");
             let past = appointment(1, 5, "Geheimer Titel");
             let ahead = appointment(2, now_ms() + 3_600_000, "Kino");

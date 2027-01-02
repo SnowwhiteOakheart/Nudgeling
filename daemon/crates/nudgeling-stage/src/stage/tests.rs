@@ -98,6 +98,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         reads_titles: true,
         notices_typing: true,
         remembers_titles: false,
+        remembers_songs: false,
         kept_talk_days: 0,
         dances_along: true,
         comic_effects: true,

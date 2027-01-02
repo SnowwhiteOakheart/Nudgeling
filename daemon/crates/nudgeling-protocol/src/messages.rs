@@ -436,6 +436,10 @@ pub enum DaemonToStage {
         /// language model.
         #[serde(default)]
         remembers_titles: bool,
+        /// The user agreed that the songs they play are counted, stored and
+        /// given to the language model.
+        #[serde(default)]
+        remembers_songs: bool,
         /// For how many days whole conversations are kept, 0: not at all.
         #[serde(default)]
         kept_talk_days: u16,
@@ -2543,6 +2547,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         remembers_titles: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remembers_songs: Option<bool>,
         /// See [`DaemonToStage::StageSettings`]. Fewer days delete at once
         /// what is older.
         #[serde(default, skip_serializing_if = "Option::is_none")]

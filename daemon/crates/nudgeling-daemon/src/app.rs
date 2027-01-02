@@ -1169,7 +1169,9 @@ impl Ctx {
             conversation.set_volume(settings.volume);
             conversation.set_pace(settings.pace);
             let stops_keeping = before.kept_talk_days > 0 && settings.kept_talk_days == 0;
-            if stops_keeping || (before.keeps_titles() && !settings.keeps_titles()) {
+            let forgets = (before.keeps_titles() && !settings.keeps_titles())
+                || (before.keeps_songs() && !settings.keeps_songs());
+            if stops_keeping || forgets {
                 conversation.forget_history();
             }
         }
@@ -3445,6 +3447,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 reads_titles,
                 notices_typing,
                 remembers_titles,
+                remembers_songs,
                 kept_talk_days,
                 dances_along,
                 comic_effects,
@@ -3499,6 +3502,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.reads_titles = reads_titles.unwrap_or(s.reads_titles);
                     s.notices_typing = notices_typing.unwrap_or(s.notices_typing);
                     s.remembers_titles = remembers_titles.unwrap_or(s.remembers_titles);
+                    s.remembers_songs = remembers_songs.unwrap_or(s.remembers_songs);
                     s.kept_talk_days = kept_talk_days.unwrap_or(s.kept_talk_days);
                     s.dances_along = dances_along.unwrap_or(s.dances_along);
                     s.comic_effects = comic_effects.unwrap_or(s.comic_effects);
@@ -4089,12 +4093,12 @@ async fn watch_pointer(
     let mut last = None;
     let mut knock = Knock::default();
     let mut was_down = false;
+    // Ctrl was held when the button went down.
+    let mut calls = false;
     loop {
         tokio::select! {
             () = shutdown.cancelled() => return,
             _ = interval.tick() => {}
-    // Ctrl was held when the button went down.
-    let mut calls = false;
         }
         if hub.connected_stages() == 0 {
             // A new stage has to hear it even if the mouse rests.
@@ -4120,11 +4124,11 @@ async fn watch_pointer(
         };
         let is_new = is_down && !was_down;
         if is_new {
+            calls = desktop.control_key().unwrap_or(false);
             let life = life.clone();
             tokio::spawn(async move { life.grabbed(position).await });
         }
         was_down = is_down;
-            calls = desktop.control_key().unwrap_or(false);
         // Only where a short click was, and only for this moment.
         if let Some(at) = knock.hears(tokio::time::Instant::now(), is_down, position) {
             let life = life.clone();

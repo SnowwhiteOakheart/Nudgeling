@@ -237,6 +237,10 @@ topics! {
     SeeMusic,
     /// The user listens to the song `{what}`.
     SeeSong,
+    /// The song `{what}` came often today.
+    SongOften,
+    /// The song `{what}` comes often of late: is it the favourite?
+    SongFavourite,
     /// The user writes a program.
     SeeCode,
     /// The user plays a game.

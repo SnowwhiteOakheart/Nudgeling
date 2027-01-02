@@ -35,7 +35,7 @@ use nudgeling_brain::companion::{
     Companion, CompanionState, Now, Opinion, Reaction, Slumber, book, lines,
 };
 use nudgeling_brain::initiative::{AWAY, Gate, Initiative, Situation, is_quiet};
-use nudgeling_brain::memory::MemoryStore;
+use nudgeling_brain::memory::{MemoryStore, SongRemark};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{
     DesktopAdapter, DesktopIcon, Picture, Playing, WindowInfo, graphics_memory,
@@ -757,6 +757,12 @@ struct Senses {
     feels_at: Option<i64>,
     /// It said so already; not again before this.
     next_song: Option<Instant>,
+    /// How often songs are played, if the user agreed.
+    song_usage: Usage,
+    plays: songs::Plays,
+    /// What it wants to say about the song that plays, and not before this.
+    often: Option<(SongRemark, String)>,
+    next_often: Option<Instant>,
     /// What plays, and when to ask again.
     playing: Option<(Instant, Option<Playing>)>,
 }
@@ -1236,6 +1242,84 @@ impl Life {
                 self.lock_senses().usage.not_forgotten();
             }
         }
+    }
+
+    /// Counts which songs are played, if the user agreed; deletes all of it as
+    /// soon as they do not.
+    async fn keep_songs(&self, now: Now, agreed: bool) {
+        let Some(memory) = self.memory.clone() else {
+            return;
+        };
+        let keep = self.lock_senses().song_usage.next(now.ms, agreed);
+        match keep {
+            Keep::Wait => {}
+            Keep::Forget => {
+                {
+                    let mut senses = self.lock_senses();
+                    senses.plays = songs::Plays::default();
+                    senses.often = None;
+                }
+                let done = tokio::task::spawn_blocking(move || memory.forget_songs()).await;
+                if !matches!(done, Ok(Ok(()))) {
+                    tracing::warn!("songs not deleted");
+                    self.lock_senses().song_usage.not_forgotten();
+                }
+            }
+            Keep::Note(_) => {
+                let playing = self.what_plays().await;
+                let song = {
+                    let mut senses = self.lock_senses();
+                    let has_beat = senses.music.has_beat();
+                    let song = playing.filter(|p| songs::is_song(p, has_beat));
+                    let song = song.as_ref().and_then(songs::name);
+                    // It is over: too late to say something.
+                    if senses.often.as_ref().map(|(_, name)| name) != song.as_ref() {
+                        senses.often = None;
+                    }
+                    let counts = senses.plays.hears(now.ms, song.as_deref());
+                    song.filter(|_| counts)
+                };
+                let Some(song) = song else { return };
+                let (day, name) = (today(), song.clone());
+                let noted = tokio::task::spawn_blocking(move || memory.note_song(day, &name)).await;
+                let Ok(Ok(heard)) = noted else {
+                    tracing::warn!("song not counted");
+                    return;
+                };
+                let remark = songs::remark(&heard, day);
+                self.lock_senses().often = remark.map(|remark| (remark, song));
+            }
+        }
+    }
+
+    /// The song that plays comes often: what it says about that, seldom.
+    async fn mention_song(&self, may_talk: bool) -> Option<Reaction> {
+        /// Not about the next one right away.
+        const EVERY: Duration = Duration::from_secs(60 * 60);
+        let (remark, song) = {
+            let mut senses = self.lock_senses();
+            let rests = senses.next_often.is_some_and(|next| Instant::now() < next);
+            if !may_talk || rests {
+                return None;
+            }
+            let often = senses.often.take()?;
+            senses.next_often = Some(Instant::now() + EVERY);
+            often
+        };
+        if let Some(memory) = self.memory.clone() {
+            let (day, name) = (today(), song.clone());
+            let noted =
+                tokio::task::spawn_blocking(move || memory.song_remarked(day, &name, remark)).await;
+            if !matches!(noted, Ok(Ok(()))) {
+                tracing::warn!("it may say that about the song again");
+            }
+        }
+        tracing::info!(?remark, "a song comes often");
+        let topic = match remark {
+            SongRemark::Often => Topic::SongOften,
+            SongRemark::Favourite => Topic::SongFavourite,
+        };
+        Some(lock(&self.companion).remarks_on(topic, &song))
     }
 
     fn glance_at_new_ones(&self, windows: &[WindowInfo], may_look: bool) {
@@ -3066,6 +3150,9 @@ impl Life {
         if !is_hidden || !settings.keeps_titles() {
             self.keep_titles(now, settings.keeps_titles(), idle).await;
         }
+        if !is_hidden || !settings.keeps_songs() {
+            self.keep_songs(now, settings.keeps_songs()).await;
+        }
         if self.hub.connected_stages() > 0 {
             self.update_menu(now);
         }
@@ -3349,8 +3436,13 @@ impl Life {
             self.takes_break(rests, false);
             return;
         }
+        let may_mention = reaction.is_none() && lively && !typing && held.may_tell_private();
         if let Some(reaction) = reaction {
             self.react(reaction);
+        } else if let Some(reaction) = self.mention_song(may_mention).await {
+            // The user agreed that the model knows: they may answer it.
+            self.react(reaction);
+            return;
         } else if let Some(topic) = self
             .look_at_computer(now, settings.notices_computer)
             .or_else(|| self.remark(now, scene, lively && !typing))
@@ -4323,6 +4415,50 @@ mod tests {
         assert_eq!(kept()[0].total_ms, Usage::EVERY_MS, "nobody was there");
         life.keep_titles(now, false, None).await;
         assert!(kept().is_empty());
+    }
+
+    #[tokio::test]
+    async fn asks_about_a_song_only_while_the_user_agrees() {
+        let desktop = Arc::new(MockDesktop::new());
+        let memory = memory();
+        let life = life(Arc::clone(&desktop), Arc::clone(&memory));
+        let plays = |title: &str| {
+            desktop.set_playing(Some(Playing {
+                title: title.into(),
+                album: "Wetter".into(),
+                ..Playing::default()
+            }));
+            life.lock_senses().playing = None;
+        };
+        let mut now = Now::at(&ZonedDateTime::now());
+        let day = today();
+        let heard = || memory.songs_heard(day, 9).expect("songs");
+        plays("Regen");
+        life.keep_songs(now, false).await;
+        assert!(heard().is_empty(), "not allowed");
+        for _ in 0..2 {
+            memory.note_song(day, "Regen").expect("note");
+        }
+        for _ in 0..7 {
+            now.ms += 10_000;
+            life.keep_songs(now, true).await;
+        }
+        assert_eq!(heard()[0].today, 3);
+        assert!(life.mention_song(false).await.is_none());
+        let line = life.mention_song(true).await.and_then(|r| r.line);
+        assert!(line.expect("a line").contains("Regen"));
+        assert_eq!(heard()[0].remarked, Some(day));
+        assert!(life.mention_song(true).await.is_none(), "once");
+
+        life.lock_senses().next_often = None;
+        life.lock_senses().often = Some((SongRemark::Often, "Regen".into()));
+        plays("Wind");
+        now.ms += 10_000;
+        life.keep_songs(now, true).await;
+        assert!(life.mention_song(true).await.is_none(), "it is over");
+        now.ms += 10_000;
+        life.keep_songs(now, false).await;
+        assert!(heard().is_empty());
     }
 
     #[tokio::test]
