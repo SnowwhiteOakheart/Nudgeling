@@ -200,7 +200,7 @@ impl Costume {
 
     /// Bring knees together and rest empty hands on top of the fabric.
     /// Let IK control hands holding a book, laptop or other prop.
-    pub(crate) fn sit(&self, s: &mut Skeleton, share: f32, free: bool) {
+    pub(crate) fn sit(&self, s: &mut Skeleton, share: f32, free: f32) {
         if share <= 0.0 {
             return;
         }
@@ -208,10 +208,8 @@ impl Costume {
         for (id, yaw) in self.thighs.into_iter().zip([-0.21, 0.21]) {
             s.rotate(id, Quat::from_rotation_y(yaw * weight));
         }
-        if free {
-            for arm in [B::LeftLowerArm, B::RightLowerArm] {
-                s.rotate_bone(arm, Vec3::X, -0.27 * weight);
-            }
+        for arm in [B::LeftLowerArm, B::RightLowerArm] {
+            s.rotate_bone(arm, Vec3::X, -0.27 * weight * free);
         }
     }
 

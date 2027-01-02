@@ -24,6 +24,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - „Mehr Inhalte“ unter Einstellungen → Figur zeigt die Ordner mit Sprüchen, Tänzen und Sachen zum Anziehen, die andere gemacht haben, und wer sie gemacht hat. Du schaltest jeden einzeln ein und aus, und ein neuer gilt sofort, ohne Neustart.
 - Steht deine Figur ganz nah vor dir, kann sie dort jetzt Tee trinken, in einem Buch lesen oder mit dir Karten spielen. Ein Buch hält sie auch, wenn sie dir etwas vorliest. Ein Kartenspiel geht weiter, wenn sie näher kommt oder zurückgeht.
 - Zieh sie um, während sie ganz nah steht: Sie nimmt einen Spiegel, betrachtet sich und fragt, ob ihr das steht. Oder sag „Zeig mir, was du anhast“, egal wo sie steht.
+- Sitzt deine Figur auf einem Fenster, kannst du sie an Hand oder Fuß nehmen und sanft bewegen, ohne sie herunterzuheben.
 
 ### Changed
 

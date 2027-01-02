@@ -331,7 +331,9 @@ impl Arm {
         c.rig_mut().set_pull(Some(Pull {
             limb: self.limb,
             at: self.at,
+            to_eye: Vec3::Z,
             weight: self.weight,
+            is_seated: false,
         }));
         c.rig_mut().set_crouch(self.crouch);
     }

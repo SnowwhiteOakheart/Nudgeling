@@ -77,7 +77,8 @@ fn cinema(path: &Path, scenes: &mut [&mut Scene]) -> Result<(), Box<dyn std::err
 /// After so long all cards are shuffled and dealt (s).
 const CARDS_DEALT: f32 = 7.0;
 
-/// "pull_<hand|foot|led>": the mouse takes its left hand or foot after 0.1 s,
+/// "pull_<hand|foot|led>", or "pull_seated_<hand|foot>" on the edge of a window:
+/// the mouse takes its left hand or foot after 0.1 s,
 /// goes around with it, and lets go after 4 s.
 fn pull(s: &mut Scene, limb: &str, time: f32) {
     use nudgeling_figure::Joint;
@@ -136,7 +137,14 @@ fn strip(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::er
     }
     match what {
         "idle" | "music" => {}
-        pulled if pulled.starts_with("pull_") => {}
+        pulled if pulled.starts_with("pull_") => {
+            if pulled.starts_with("pull_seated_") {
+                s.tell(
+                    json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}),
+                )?;
+                s.play(8.0);
+            }
+        }
         treat if treat.starts_with("treat_") => {
             // Beside its feet and above them, in body heights.
             let mut parts = treat["treat_".len()..].split('_');
@@ -168,6 +176,7 @@ fn strip(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::er
                 told = time;
             }
             if let Some(limb) = what.strip_prefix("pull_") {
+                let limb = limb.trim_start_matches("seated_");
                 pull(s, limb, time);
             }
             let next = (until - time).min(1.0 / 60.0);

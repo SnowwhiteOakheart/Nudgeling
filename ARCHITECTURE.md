@@ -961,7 +961,9 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   `reset_character` takes both back.
 * **Pulled by the hand** (`controller/pull.rs` in the stage, `pulled.rs` in the figure crate): dragging a hand or foot of a figure that stands moves
   only that. The upper body leans after an arm and the free arm goes out; with a foot up the hips go over the other leg and the knee comes
-  up, whatever the figure wears. Pulled aside beyond its reach it walks along (`step_along`), pulled up or tugged hard it is carried as usual.
+  up, whatever the figure wears. Sitting on the edge of a window it
+  keeps its hips there and swings the shin (`swing_foot`, after the costume has closed the legs), unless it sits cross-legged. What comes
+  towards the viewer moves along the line to their eye (`to_eye`), so it stays under the pointer. Pulled aside beyond its reach it walks along (`step_along`), pulled up or tugged hard it is carried as usual.
 * **Bearing** (`grudge.rs`, `set_posture`): sulky, confident, proud, tender or shy, out of its mood and traits, a grudge or on request
   (`act_…` of `use_body`, ten minutes). The figure crate poses it (`mood.rs`), the stage adds gaze, pace and the face that stays below all
   others. A grudge ends with the second petting, a favourite snack, an apology or by itself after 3 to 12 minutes.

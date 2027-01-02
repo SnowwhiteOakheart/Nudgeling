@@ -40,7 +40,7 @@ stumbles or, after a hard jerk, falls over. Drag a window past it, and now and t
 together with it in between, and it gets squashed until there is room again.
 With **Settings → Behavior → Windows push it aside** (off at first) a window you drag into it pushes it along, also while it stands in front
 of your windows. Behind them it always works like that, as long as **Join in when you drag windows** is on.
-**Take it by the hand** or by a foot and pull gently: it stays on its feet and gives way, stands on one leg, or walks along with you.
+**Take it by the hand** or by a foot and pull gently: it stays on its feet and gives way, stands on one leg, or walks along with you. Sitting on a window it gives you its hand or foot too, and stays seated.
 Pull harder or upwards, and you lift it.
 **Carry it** by dragging it anywhere else: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. In its bed, on its sofa or in its armchair it stays where it is comfortable:

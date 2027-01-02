@@ -25,6 +25,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - “More content” under Settings → Figure lists the folders with lines, dances and things to wear that others made, with who made them. You can switch each one on and off, and a new one counts at once, without a restart.
 - When your companion stands very close to you, it can now drink tea, read in a book or play cards with you there. It also holds a book when it reads something to you. A game of cards goes on when it comes closer or steps back.
 - Change its clothes while it stands very close, and it takes a mirror, looks at itself and asks whether it suits it. Or say “Show me your outfit”, wherever it stands.
+- While your companion sits on a window, you can take it by the hand or foot and move it gently, without lifting it off.
 
 ### Changed
 

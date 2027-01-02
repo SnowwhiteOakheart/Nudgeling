@@ -23,6 +23,9 @@ const FOOT_HIGHEST: f32 = 0.62;
 /// in front of it there (body heights).
 const BODY: (f32, f32) = (0.1, 0.17);
 
+/// Half as wide its lap is, and how high above the hips a hand stays there.
+const LAP: (f32, f32) = (0.1, 0.07);
+
 /// What is pulled where.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Pull {
@@ -30,8 +33,12 @@ pub struct Pull {
     pub limb: Joint,
     /// Wrist or ankle, world space.
     pub at: Vec3,
+    /// From there to the eye of the viewer, world space.
+    pub to_eye: Vec3,
     /// How much of it, `0.0..=1.0`.
     pub weight: f32,
+    /// It sits with its legs hanging: hips and the other leg stay.
+    pub is_seated: bool,
 }
 
 impl Pull {
@@ -46,11 +53,20 @@ impl Pull {
         })
     }
 
+    /// What moves along this stays where it is on the screen.
+    fn eyeward(&self, to_model: &Affine3A) -> Vec3 {
+        to_model
+            .transform_vector3(self.to_eye)
+            .normalize_or(Vec3::Z)
+    }
+
     /// Hips, legs and back, before the arms move.
     pub(crate) fn body(&self, skeleton: &mut Skeleton, to_model: &Affine3A, height: f32) {
         let at = to_model.transform_point3(self.at);
         match self.what() {
             Some((true, is_left)) => self.lean(skeleton, is_left, at, height),
+            // Its turn comes later.
+            Some((false, _)) if self.is_seated => {}
             Some((false, is_left)) => self.lift_foot(skeleton, is_left, at, height),
             None => {}
         }
@@ -68,6 +84,9 @@ impl Pull {
         let Some((is_hand, is_left)) = self.what() else {
             return;
         };
+        if !is_hand && self.is_seated {
+            return;
+        }
         if !is_hand {
             let up = self.lifted(skeleton, is_left, height);
             for arm in [true, false] {
@@ -90,8 +109,18 @@ impl Pull {
             .bone(B::Hips)
             .map_or(0.0, |hips| skeleton.at(hips).x);
         let before = smoothstep(BODY.0 * 2.0, BODY.0, (to.x - middle).abs() / height);
-        to.z =
-            to.z.max(from.z + BODY.1 * height * before - (1.0 - before) * height);
+        let front = from.z + BODY.1 * height * before - (1.0 - before) * height;
+        let to_eye = self.eyeward(to_model);
+        to += to_eye * ((front - to.z).max(0.0) / to_eye.z.max(0.5));
+        if self.is_seated {
+            // Nor through its thighs.
+            let lap = skeleton
+                .bone(B::Hips)
+                .map_or(f32::MIN, |hips| skeleton.at(hips).y);
+            let above = smoothstep(LAP.0 * 1.6, LAP.0, (to.x - middle).abs() / height);
+            to.y =
+                to.y.max(lap + LAP.1 * height * above - (1.0 - above) * height);
+        }
         // Folded up the elbow still has room.
         let way = to - from;
         to = from + way.normalize_or(Vec3::NEG_Y) * way.length().max(length * 0.35);
@@ -129,8 +158,10 @@ impl Pull {
         });
         let from = skeleton.at(hips);
         let shift = Vec3::new(way.x * 0.03, -0.006, way.z * 0.015) * height * far;
-        skeleton.move_to(hips, from + shift);
-        for (is_left, foot, at, turn) in feet.into_iter().flatten() {
+        if !self.is_seated {
+            skeleton.move_to(hips, from + shift);
+        }
+        for (is_left, foot, at, turn) in feet.into_iter().flatten().filter(|_| !self.is_seated) {
             bend_leg(skeleton, is_left, at);
             skeleton.set_turn(foot, turn);
         }
@@ -155,6 +186,47 @@ impl Pull {
         };
         let up = skeleton.at(foot).y - skeleton.at(other).y;
         smoothstep(0.0, 0.14, up / height) * self.weight
+    }
+
+    /// The foot of somebody who sits, once the costume has closed the legs.
+    pub(crate) fn seated_foot(&self, skeleton: &mut Skeleton, to_model: &Affine3A) {
+        if let Some((false, is_left)) = self.what().filter(|_| self.is_seated) {
+            let at = to_model.transform_point3(self.at);
+            self.swing_foot(skeleton, is_left, at, self.eyeward(to_model));
+        }
+    }
+
+    /// How much of the arms is its own.
+    pub(crate) fn leaves_arms(&self) -> f32 {
+        match self.what() {
+            Some((true, _)) => 1.0 - self.weight,
+            _ => 1.0,
+        }
+    }
+
+    /// Sitting, the lower leg goes along from the knee, and the thigh only as
+    /// far as it has to.
+    fn swing_foot(&self, skeleton: &mut Skeleton, is_left: bool, at: Vec3, to_eye: Vec3) {
+        let bones = LEGS[usize::from(is_left)];
+        let [Some(_), Some(knee), Some(foot)] = bones.map(|b| skeleton.bone(b)) else {
+            return;
+        };
+        let (rest, knee) = (skeleton.at(foot), skeleton.at(knee));
+        let shin = knee.distance(rest);
+        let mut to = rest.lerp(at, self.weight);
+        // Up it comes towards the viewer, as the lower leg turns around the
+        // knee: there it is on the way from the pointer to their eye.
+        let way = knee - to;
+        let nearest = way.dot(to_eye);
+        let beside = way.length_squared() - nearest.powi(2);
+        let ahead = nearest + (shin.powi(2) - beside).max(0.0).sqrt();
+        let up = smoothstep(0.0, 0.25, (to.y - rest.y) / shin);
+        to += to_eye * ahead.max(0.0) * up;
+        // Not through the other leg.
+        let out = side(is_left);
+        to.x = rest.x + ((to.x - rest.x) * out).max(-0.15 * shin) * out;
+        to.y = to.y.min(knee.y - 0.05 * shin);
+        solve_limb(skeleton, bones, to, 1.0, Vec3::new(0.1 * out, 0.5, 1.0));
     }
 
     /// It stands on the other leg.

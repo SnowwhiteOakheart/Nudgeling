@@ -58,7 +58,7 @@ const NEAR_SHARE: f32 = 0.09;
 enum Hold {
     /// Nothing yet; it may become a tap.
     Rests,
-    /// Holds its hand or foot while it stands there; whether it was told.
+    /// Holds its hand or foot while it stays there; whether it was told.
     Pulls(TouchZone, bool, bool),
     /// Carries it; the feet relative to the pointer.
     Carries(Vec2),
@@ -107,6 +107,8 @@ impl Default for Touch {
 pub enum Seat {
     /// Nothing, it can be picked up.
     Free,
+    /// Nothing either, but it has something in its hands while it sits.
+    HandsFull,
     /// It sits or lies on something that moves with it to the side.
     Furniture,
     /// It stands face to face with the user: the stage lifts it, as it changes
@@ -321,9 +323,12 @@ impl Touch {
         let Some(press) = &mut self.press else { return };
         let begins =
             matches!(press.hold, Hold::Rests) && pointer.distance(press.at) >= DRAG_START_PX;
-        if begins && seat != Seat::Free {
+        let limb = (begins && seat == Seat::Free)
+            .then(|| limb_at(c, press.at))
+            .flatten();
+        if begins && matches!(seat, Seat::Furniture | Seat::FaceToFace) {
             press.hold = Hold::Slides(0.0);
-        } else if begins && let Some((limb, zone, is_left)) = limb_at(c, press.at) {
+        } else if let Some((limb, zone, is_left)) = limb {
             press.hold = Hold::Pulls(zone, is_left, false);
             i.on_clicked(c, out);
             c.take_by(limb, press.at);
@@ -399,9 +404,9 @@ fn lift(
     Hold::Carries(grip)
 }
 
-/// The hand or foot that can be pulled there, while it stands.
+/// The hand or foot that can be pulled there, while it stands or sits on an edge.
 fn limb_at(c: &Controller, at: Vec2) -> Option<(Joint, TouchZone, bool)> {
-    if !c.can_be_pulled() || c.rig().places().is_empty() || is_private(c, at) {
+    if c.rig().places().is_empty() || is_private(c, at) {
         return None;
     }
     let (zone, is_left) = place_of(c, at);
@@ -412,7 +417,7 @@ fn limb_at(c: &Controller, at: Vec2) -> Option<(Joint, TouchZone, bool)> {
         (TouchZone::Foot, false) => Joint::RFoot,
         _ => return None,
     };
-    Some((limb, zone, is_left))
+    c.can_be_pulled(limb).then_some((limb, zone, is_left))
 }
 
 fn zone_of(c: &Controller, at: Vec2) -> TouchZone {

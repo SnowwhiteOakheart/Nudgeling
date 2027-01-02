@@ -1,10 +1,12 @@
 //! The user takes it by the hand or by a foot: that goes with the pointer, and
-//! it stays on its feet. Led by the hand it comes along.
+//! it stays on its feet, or on the edge where it sits. Led by the hand it comes
+//! along.
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::pulled::Pull;
 use nudgeling_figure::rig::BodyState;
 use nudgeling_figure::{Gesture, Joint};
+use nudgeling_protocol::WindowId;
 
 use super::Controller;
 use crate::body::carry_physics::SIDE_MARGIN;
@@ -60,15 +62,27 @@ pub(super) struct Pulled {
 }
 
 impl Controller {
-    /// It stands, and could be taken by the hand.
+    /// It stands or sits on an edge, and could be taken by this hand or foot.
     #[must_use]
-    pub fn can_be_pulled(&self) -> bool {
+    pub fn can_be_pulled(&self, limb: Joint) -> bool {
+        if self.sits_at_ease() {
+            let is_hand = matches!(limb, Joint::LHand | Joint::RHand);
+            return self.is_pulled().is_none() && (is_hand || !self.perch.crossed);
+        }
         self.is_free() && !self.walk.is_moving && !self.rig.lies()
+    }
+
+    /// It sits upright on the edge of a window.
+    fn sits_at_ease(&self) -> bool {
+        self.is_at_rest()
+            && self.carry.doll.is_none()
+            && !self.perch.lies
+            && self.perch.window != WindowId::FLOOR
     }
 
     /// The user takes it by this hand or foot, with the pointer there.
     pub fn take_by(&mut self, limb: Joint, pointer: Vec2) {
-        let Some(joint) = self.rig.joint(limb).filter(|_| self.can_be_pulled()) else {
+        let Some(joint) = self.rig.joint(limb).filter(|_| self.can_be_pulled(limb)) else {
             return;
         };
         self.stop_gesture();
@@ -132,6 +146,14 @@ impl Controller {
         };
         let height = self.height_px();
         let way = (self.pulled.pointer + held.grip - self.root_of(held.limb)) / height;
+        if self.sits_at_ease() {
+            // There it does not come along, and its feet are below its hips.
+            return if held.is_hand() {
+                way.length() > ARM + LIFTS
+            } else {
+                way.length() > LEG + LIFTS || -way.y > LIFTS
+            };
+        }
         if held.is_hand() {
             -way.y > ARM + LIFTS || way.length() > ARM + TUG
         } else {
@@ -155,8 +177,10 @@ impl Controller {
             return;
         };
         let is_hand = held.is_hand();
+        let sits = self.sits_at_ease();
         let of = |pair: (f32, f32)| if is_hand { pair.0 } else { pair.1 };
-        if self.is_carried() || self.busy || self.is_seat_bound() || self.walk.is_moving {
+        if self.is_carried() || self.busy || self.walk.is_moving || (self.is_seat_bound() && !sits)
+        {
             // It has something else to do.
             held.is_held = false;
         }
@@ -166,7 +190,7 @@ impl Controller {
             let share = 1.0 - (-delta * of(FOLLOWS)).exp();
             let to = self.pulled.pointer + held.grip;
             held.at = held.at.lerp(to, share);
-            if is_hand {
+            if is_hand && !sits {
                 self.follow_hand(&mut held, delta);
             }
         } else {
@@ -178,10 +202,14 @@ impl Controller {
             self.rig.set_pull(None);
             return;
         }
+        let at = self.space.screen_to_world(held.at, held.depth);
+        let nearer = self.space.screen_to_world(held.at, held.depth + 0.1);
         self.rig.set_pull(Some(Pull {
             limb: held.limb,
-            at: self.space.screen_to_world(held.at, held.depth),
+            at,
+            to_eye: nearer - at,
             weight: smoothstep(0.0, 1.0, held.weight),
+            is_seated: self.is_seat_bound(),
         }));
         self.pulled.held = Some(held);
     }
@@ -298,6 +326,51 @@ mod tests {
         assert_eq!(c.anchor.y, before.anchor.y);
         assert!(holds(Joint::RHand, vec2(0.0, -1.0), 0.0).is_lifted_by_it());
         assert!(holds(Joint::RFoot, vec2(0.0, -0.8), 0.0).is_lifted_by_it());
+    }
+
+    fn holds_seated(limb: Joint, by: Vec2) -> (Controller, Controller) {
+        let sits = || {
+            let mut c = snowwhite(BodyState::Sit);
+            c.perch.state = super::super::perch::Perch::Seated;
+            c.perch.window = WindowId(7);
+            c.perch.seat = c.anchor - c.seat_drop();
+            run(&mut c, 0.5);
+            c
+        };
+        let (before, mut c) = (sits(), sits());
+        let from = c.joint_px(limb);
+        c.take_by(limb, from);
+        c.pull_to(from + by * c.height_px());
+        for _ in 0..60 {
+            c.update(DT);
+            c.rig_mut().update(DT);
+        }
+        (before, c)
+    }
+
+    #[test]
+    fn gives_its_hand_and_foot_while_it_sits() {
+        for (limb, by, within) in [
+            (Joint::LHand, vec2(0.1, -0.15), 0.02),
+            (Joint::RHand, vec2(-0.1, -0.15), 0.02),
+            (Joint::LFoot, vec2(0.05, -0.08), 0.02),
+            (Joint::RFoot, vec2(-0.05, -0.08), 0.02),
+        ] {
+            let (before, c) = holds_seated(limb, by);
+            let height = c.height_px();
+            let to = before.joint_px(limb) + by * height;
+            let off = c.joint_px(limb).distance(to) / height;
+            assert!(off < within, "{limb:?} is {off} beside the pointer");
+            let hips = c
+                .joint_px(Joint::Hips)
+                .distance(before.joint_px(Joint::Hips));
+            assert!(hips / height < 0.01, "{limb:?} moved the hips by {hips}");
+            assert!(c.is_at_rest() && !c.is_lifted_by_it());
+        }
+        for limb in [Joint::LHand, Joint::LFoot] {
+            let (_, c) = holds_seated(limb, vec2(0.1, -0.95));
+            assert!(c.is_lifted_by_it(), "{limb:?}");
+        }
     }
 
     #[test]

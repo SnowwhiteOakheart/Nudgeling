@@ -1097,9 +1097,14 @@ impl Rig for Avatar {
             let still = self.ik.gesture.is_none() && self.ik.dance.is_none();
             let idle = self.state == BodyState::Idle && !self.talking && still;
             let free = self.ik.hands.weight <= 0.001 && still;
+            let held = self.ik.pull.as_ref().map_or(1.0, Pull::leaves_arms);
+            let free = if free { held } else { 0.0 };
             costume.sit(&mut self.skeleton, seated, free);
             costume.spread(&mut self.skeleton, delta, wish, idle);
             costume.raise_wings(&mut self.skeleton, self.ik.lounge.on_belly());
+        }
+        if let Some(pull) = &self.ik.pull {
+            pull.seated_foot(&mut self.skeleton, &root.inverse());
         }
         self.constraints.apply(&mut self.skeleton);
         if let Some(hoop) = &self.hoop {

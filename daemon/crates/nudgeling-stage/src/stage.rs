@@ -803,13 +803,19 @@ impl Stage {
             Seat::FaceToFace
         } else if self.bedtime.can_slide() || self.pastime.can_slide() {
             Seat::Furniture
+        } else if self.controller.is_at_rest() && self.pastime.is_busy() {
+            Seat::HandsFull
         } else {
             Seat::Free
         };
         let c = &mut self.controller;
         self.touch
             .drag(c, &mut self.interaction, at, seat, &mut self.outgoing);
-        let Some(by) = self.touch.slides_by(at).filter(|_| seat != Seat::Free) else {
+        let Some(by) = self
+            .touch
+            .slides_by(at)
+            .filter(|_| matches!(seat, Seat::Furniture | Seat::FaceToFace))
+        else {
             return;
         };
         if is_close {

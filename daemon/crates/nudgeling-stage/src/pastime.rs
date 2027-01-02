@@ -233,6 +233,12 @@ impl Pastime {
         self.is_sitting && self.doing.is_some() && self.old_seat.is_none()
     }
 
+    /// It does something, mostly with its hands.
+    #[must_use]
+    pub const fn is_busy(&self) -> bool {
+        self.doing.is_some()
+    }
+
     /// A friend sits at the same table or on the same sofa.
     #[must_use]
     pub const fn is_shared(&self) -> bool {
