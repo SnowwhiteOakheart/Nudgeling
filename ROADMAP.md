@@ -9,11 +9,9 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 **The figure on the real desktop**
 - dragged windows: whether it runs after them at the right moments, and how being squeezed, stumbling and landing on the next window feel
-- the ladder at high windows: whether places are found often enough
 - behind the windows: whether it finds free places quickly enough without running to and fro
 - windows side by side with programs that do not get small; whether the way a window gives way under it is smooth
 - a program that flashes in the taskbar: whether Windows tells of every one (it works with a test program), and whether the figure comes at good moments
-- the ladder without flicker: the cause is gone in the tests, but only a real screen shows a single wrong frame
 - a ball from window to window with a visitor: whether two fitting windows are found often enough, and how it looks when one is moved
 - the way to the clock for alarms: whether that is fun or in the way
 - behind the windows: how it feels to be shoved aside by a dragged window, up to the edge of the screen

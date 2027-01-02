@@ -32,8 +32,8 @@ know each other without an account, a subscription or a model download.
 
 **At a glance**
 
-* **Lives on your windows:** sits, climbs, abseils, fishes from them and, if you allow it, pushes them around
-* **Keeps you company:** games, snacks, dances, visits from friends, moods, wishes and a growing friendship
+* **Lives on your windows:** sits, climbs, abseils, fishes from them, looks over their edge and, if you allow it, pushes them around
+* **Keeps you company:** games, snacks, dances, visits from friends, moods, faces, a diary and a growing friendship
 * **Talks:** by text or voice in ten languages, with a local language model if you like
 * **Helps:** timers, reminders, pomodoro, to-do list, breaks together, recipes step by step, weather, starting programs, a notepad you both write on, files you drop onto it
 * **Changes:** five figures included, more than 90 to load, your own VRM or GLB files, wardrobe and accessories

@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-02
+
 ### Added
 
 - Steht deine Figur ganz nah vor dir, steht sie nicht mehr nur da: Ab und zu streicht sie sich die Haare hinters Ohr, stützt das Kinn auf die Hand, gähnt oder legt den Kopf schief.

@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-02
+
 ### Added
 
 - When your companion stands very close to you, it no longer just stands there: now and then it tucks its hair behind its ear, rests its chin on its hand, yawns or tilts its head.

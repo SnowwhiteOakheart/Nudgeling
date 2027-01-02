@@ -2958,7 +2958,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-brain"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "async-trait",
  "futures-core",
@@ -2976,7 +2976,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-daemon"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3012,7 +3012,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-desktop"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "arboard",
  "image",
@@ -3031,7 +3031,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-figure"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "glam",
  "gltf",
@@ -3045,14 +3045,14 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-games"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "nudgeling-protocol",
 ]
 
 [[package]]
 name = "nudgeling-link"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "getrandom 0.4.4",
  "nudgeling-protocol",
@@ -3067,7 +3067,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-mobile"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "egui",
@@ -3096,7 +3096,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-protocol"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3105,7 +3105,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-render"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -3119,7 +3119,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-setup"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3149,7 +3149,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-stage"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "egui",
@@ -3175,7 +3175,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-stage-ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -3186,7 +3186,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-studio"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "egui",
@@ -3207,7 +3207,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-voice"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "bytes",
  "cpal",
