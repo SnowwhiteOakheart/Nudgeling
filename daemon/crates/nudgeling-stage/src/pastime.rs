@@ -59,7 +59,8 @@ enum OldSeat {
 #[derive(Debug, Default)]
 pub struct Pastime {
     doing: Option<Activity>,
-    /// A visiting stage draws its place setting, never a second shared table.
+    /// A visiting stage draws its place setting and its half of a shared table,
+    /// but never the pot.
     pub(crate) is_guest: bool,
     /// One design per activity, including when a gesture interrupts it.
     design: usize,
@@ -423,6 +424,9 @@ impl Pastime {
             self.is_raised = self.chair > 0.0;
             c.offset(Vec3::Y * share * FEET_HANG * c.rig().height());
             self.props.extend(armchair(self.place, share, c));
+        }
+        if active == Some(Activity::Tea) {
+            service::Seat::new(c, self.watched, self.is_guest).table(share, &mut self.props);
         }
         // A gesture needs the hands.
         let holds = active.is_some() && !c.is_gesturing();
@@ -1829,6 +1833,43 @@ mod tests {
         c.leave_seat();
         play(&mut p, &mut c, 8.0);
         assert!(p.props().len() > armchair(Vec3::ZERO, 1., &c).len());
+    }
+
+    #[test]
+    fn each_friend_draws_its_half_of_the_table() {
+        for is_guest in [false, true] {
+            for side in [-1.0, 1.0] {
+                let (mut c, _) = controller_and_rig();
+                let mut p = Pastime {
+                    is_guest,
+                    ..Pastime::default()
+                };
+                let h = c.height_px();
+                let middle = c.anchor + vec2(side * h * 0.25, -h * 0.45);
+                p.start(Activity::Tea, Some(middle), &mut c);
+                play(&mut p, &mut c, 2.0);
+                let middle = c.space.screen_to_world(middle, 0.0).x;
+                let boards = |p: &Pastime| {
+                    let all = p
+                        .props()
+                        .iter()
+                        .filter(|p| matches!(p.shape, PropShape::Cube));
+                    // Wide and flat.
+                    all.filter(|p| {
+                        let size = p.transform.matrix3.col(0).length();
+                        size > 5.0 * p.transform.matrix3.col(1).length()
+                    })
+                    .map(|p| (p.transform.translation.x - middle) * side)
+                    .collect::<Vec<_>>()
+                };
+                let table = boards(&p);
+                assert!(table.len() >= 4, "{table:?}");
+                assert!(table.iter().all(|x| *x < 0.0), "on its side: {table:?}");
+                c.play(nudgeling_figure::Gesture::Wave);
+                play(&mut p, &mut c, 0.8);
+                assert_eq!(boards(&p).len(), table.len(), "stays during a gesture");
+            }
+        }
     }
 
     #[test]

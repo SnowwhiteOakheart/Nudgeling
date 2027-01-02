@@ -784,6 +784,8 @@ struct State {
     all: Vec<ScreenRect>,
     screens: Vec<ScreenRect>,
     sitting: Option<Sitting>,
+    /// The window the stage said it is on. It only tells when that changes.
+    reported: Option<WindowId>,
     /// Where it stood last.
     stand: Option<Stand>,
     /// All windows are before it.
@@ -858,6 +860,7 @@ impl Percher {
     /// What the stage says it sits on. Returns the window it has just landed on.
     pub fn stage_seated(&self, seated_on: Option<WindowId>) -> Option<WindowId> {
         let mut state = self.lock();
+        state.reported = seated_on;
         let sitting = state.sitting.as_mut()?;
         let mut lands = None;
         if seated_on == Some(sitting.window) {
@@ -1002,6 +1005,25 @@ impl Percher {
         let state = self.lock();
         active_first(&windows)
             .find(|id| find_seat(&windows, &state.screens, Some(*id), 0.5).is_some())
+    }
+
+    /// The window to climb onto when the user asks for it, the active one first
+    /// but not the one it is on, and whether there is room for a ladder.
+    pub(crate) fn window_to_climb(&self) -> Option<(WindowId, bool)> {
+        let height = self.lookout().height();
+        let windows = self.desktop.get_visible_windows().ok()?;
+        let state = self.lock();
+        let here = state.sitting.map(|s| s.window);
+        active_first(&windows)
+            .filter(|id| Some(*id) != here)
+            .find_map(|id| {
+                let ladder = find_ladder(&windows, &state.screens, Some(id), height, (0.0, 0.5));
+                if ladder.is_some() {
+                    return Some((id, true));
+                }
+                let seat = find_seat(&windows, &state.screens, Some(id), 0.5);
+                seat.map(|_| (id, false))
+            })
     }
 
     /// Like [`Self::sit`] on any window, with its legs hanging down. If it sits
@@ -1586,7 +1608,14 @@ impl Percher {
             return Keep::Stay;
         }
         if !sitting.arrived && now >= sitting.arrive_by {
-            return Keep::Leave("did not get there");
+            let mut state = self.lock();
+            // It was there all the time, so the stage had nothing to tell.
+            let is_there = state.reported == Some(sitting.window);
+            let current = state.sitting.as_mut().filter(|s| s.turn == turn);
+            let Some(current) = current.filter(|_| is_there) else {
+                return Keep::Leave("did not get there");
+            };
+            current.arrived = true;
         }
         if matches!(sitting.how, How::OnFloor(_)) {
             return Keep::Stay;
@@ -2301,6 +2330,13 @@ mod tests {
         assert_eq!(climbs(Onto::Active), Some(WindowId(2)));
         assert_eq!(percher.window_to_sit_on(), Some(WindowId(2)));
         assert_eq!(climbs(Onto::Only(other)), Some(other));
+        assert_eq!(percher.window_to_climb(), Some((WindowId(2), true)));
+        // Too low for a ladder: still that one.
+        desktop.insert_window(active(ScreenRect::new(1250, 800, 400, 200)));
+        assert_eq!(percher.window_to_climb(), Some((WindowId(2), false)));
+        percher.sit(Some(WindowId(2)), 0.5, far).expect("free edge");
+        assert_eq!(percher.window_to_climb().map(|(id, _)| id), Some(other));
+        percher.leave();
         // No room above it.
         desktop.insert_window(active(ScreenRect::new(1250, 10, 400, 450)));
         assert_eq!(climbs(Onto::Active), Some(other));

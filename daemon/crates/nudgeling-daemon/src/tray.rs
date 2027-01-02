@@ -158,7 +158,14 @@ impl View {
             devices.push(choice(MOVE_TO + at, go, device.has_figure, can_go));
             devices.push(choice(SEPARATE + at, separate, false, true));
         }
-        vec![
+        // The app for it is a trial, which nobody can load yet: without a phone
+        // that is paired (`send pair` shows the first code) it is not offered.
+        let is_phone_shown = !self.devices.is_empty() || self.pairing.is_some();
+        let phone = is_phone_shown.then(|| TrayEntry::More {
+            text: t("Handy", "Phone", "手机"),
+            entries: devices,
+        });
+        let mut entries = vec![
             choice(HIDE, hide, false, true),
             choice(
                 BEHIND,
@@ -180,10 +187,9 @@ impl View {
                 false,
                 self.meeting,
             ),
-            TrayEntry::More {
-                text: t("Handy", "Phone", "手机"),
-                entries: devices,
-            },
+        ];
+        entries.extend(phone);
+        entries.extend([
             TrayEntry::Line,
             choice(
                 BACK_UP,
@@ -216,7 +222,8 @@ impl View {
             ),
             TrayEntry::Line,
             choice(QUIT, t("Beenden", "Quit", "退出"), false, true),
-        ]
+        ]);
+        entries
     }
 
     /// What the entry `id` means.
@@ -324,5 +331,9 @@ mod tests {
         let all = choices(&entries);
         assert_eq!(all[0].1, "Call home");
         assert!(all.contains(&(PAIR, "Code: ABCD")));
+        (view.devices, view.pairing) = (Vec::new(), None);
+        let entries = view.entries();
+        let is_offered = choices(&entries).iter().any(|(id, _)| *id == PAIR);
+        assert!(!is_offered, "there is no app to be had yet");
     }
 }

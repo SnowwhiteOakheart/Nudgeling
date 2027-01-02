@@ -61,6 +61,7 @@ The packaged program (after `package.ps1`), without anything on the desktop:
 .\test-msix.ps1           # checks it, and runs it invisibly inside a package that is registered for a moment (needs the developer mode)
 ```
 ```powershell
+cargo run -p nudgeling-setup --example blink               # a real window that flashes in the taskbar, for a test by hand
 cargo run -p nudgeling-setup --example pages -- <folder>   # every page of the assistant as a picture (from daemon/)
 cargo run -p nudgeling-stage-ui --example pages -- <folder>  # the settings pages, whole and in both languages; both sets are the pictures of the website (docs/site/guide, as WebP)
 ```

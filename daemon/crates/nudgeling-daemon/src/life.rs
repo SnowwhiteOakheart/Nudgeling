@@ -2730,7 +2730,7 @@ impl Life {
     /// While it counts it may find a window to hide behind; else it takes an
     /// edge of the desktop.
     fn hides_behind_window(&self) {
-        const OFTEN: f32 = 0.65;
+        const OFTEN: f32 = 0.85;
         /// Longer than the game.
         const HIDES_FOR: Duration = Duration::from_secs(70);
         let (may, place) = {
@@ -3479,7 +3479,8 @@ impl Life {
         let doing = self.pastimes.doing();
         // Behind the windows nobody would see where it points.
         let may_go = has_stage && !settings.is_behind && held.may_wander();
-        if may_go && is_there && !typing && doing.is_none() && self.points_at_flashing().await {
+        let can_wait = self.pastimes.can_wait();
+        if may_go && is_there && !typing && can_wait && self.points_at_flashing().await {
             return;
         }
         let mut every = settings.rests_every();
@@ -5159,7 +5160,12 @@ mod tests {
         life.hear_flashing(true);
         assert!(!life.points_at_flashing().await, "they may look themself");
         wait().await;
+        life.hub.has_stage_for_test();
+        let long = Duration::from_secs(600);
+        life.pastimes.start(Activity::Work, long).expect("a seat");
         assert!(life.points_at_flashing().await);
+        assert_eq!(life.pastimes.doing(), None, "puts that aside");
+        tokio::time::sleep(Duration::from_secs(2)).await;
         let x = walks_to().expect("goes there");
         assert!((1000..1200).contains(&x), "right beside it: {x}");
 

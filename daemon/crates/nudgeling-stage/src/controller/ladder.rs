@@ -5,7 +5,7 @@ use glam::{Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::{BodyState, Grip, Prop};
 use nudgeling_protocol::{Locomotion, Loss, WindowId};
 
-use super::perch::Perch;
+use super::perch::{NextSeat, Perch};
 use super::{Controller, Event};
 use crate::body::carry_physics::SIDE_MARGIN;
 use crate::geom::{Rect, sign, smoothstep};
@@ -80,6 +80,14 @@ impl Controller {
     ) {
         if self.lies_on_window() && self.perch.window == WindowId::FLOOR {
             self.leave_seat();
+        }
+        if self.goes_later(NextSeat {
+            window,
+            seat,
+            lies,
+            ladder: Some((corner, depth)),
+        }) {
+            return;
         }
         if !self.has_room_for_ladder(seat, corner) {
             self.sit_on(window, seat, lies);

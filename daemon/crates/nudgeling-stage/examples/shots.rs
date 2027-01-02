@@ -1097,6 +1097,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "play_ball", "skill": 1.0}))?;
                 s.play(if name == "ball" { 0.0 } else { 0.9 });
             }
+            // "friends_tea@s", "friends_tea_left@s": both at one table, once with
+            // each of them in front.
+            tea if tea.starts_with("friends_tea") => {
+                let at = tea.split_once('@').map_or("8", |(_, at)| at).parse()?;
+                let mut guest_options = options.clone();
+                guest_options.guest = true;
+                let mut guest = Scene::new(&guest_options, monitor, wgpu::PowerPreference::LowPower)?;
+                let height = f32::midpoint(s.stage.height_px(), guest.stage.height_px());
+                let quarter = (height * 0.25).round() as i32;
+                let side = if tea.contains("_left") { -1 } else { 1 };
+                let table = json!({"x": 1000, "y": 1040 - (height * 0.45) as i32});
+                for (actor, x) in [(&mut s, 1000 - side * quarter), (&mut guest, 1000 + side * quarter)] {
+                    actor.tell(json!({"type": "move_avatar", "action_id": 0, "speed_px_per_s": 720.0,
+                        "target": {"x": x, "y": 1040}, "locomotion": "walk"}))?;
+                    actor.play(5.0);
+                    actor.tell(json!({"type": "start_activity", "activity": "tea", "at": table}))?;
+                    actor.play(at);
+                }
+                cinema(&folder.join(format!("{name}_guest_in_front.png")), &mut [&mut s, &mut guest])?;
+                cinema(&folder.join(format!("{name}_host_in_front.png")), &mut [&mut guest, &mut s])?;
+                continue;
+            }
             "tea_host" | "tea_guest" | "tea_pour" | "tea_ready" => {
                 let shared = matches!(scene, "tea_host" | "tea_guest");
                 if scene == "tea_guest" {

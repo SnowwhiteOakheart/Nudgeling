@@ -14,11 +14,18 @@ use crate::layout::{Layout, Side};
 const PATIENCE_S: f32 = 6.0;
 const COUNT_S: f32 = 3.5;
 const VANISH_S: f32 = 1.2;
-/// Gives itself away this often, and comes out after this long.
-const GIGGLE_S: f32 = 14.0;
+/// Peeks out for the first time after this long, then this often ...
+const FIRST_PEEK_S: f32 = 6.0;
+const PEEK_S: f32 = 11.0;
+/// ... for so long, and slips out and back this fast.
+const PEEKS_FOR_S: f32 = 3.2;
+const SLIPS_S: f32 = 0.45;
+/// Comes out by itself after this long.
 const HIDE_S: f32 = 45.0;
-/// How much of its half width stays outside of the monitor.
-const OUTSIDE: f32 = 0.4;
+/// Hidden it is outside of the monitor with all of it, wings too, and a little
+/// further. While it peeks out, so much of its half width is outside.
+const FURTHER: f32 = 1.05;
+const PEEKS: f32 = 0.4;
 const COME_OUT_PX: f32 = 160.0;
 const COME_OUT_SPEED: f32 = 260.0;
 
@@ -48,7 +55,9 @@ pub struct HideAndSeek {
     time: f32,
     /// Waits this much longer until the figure is free to play.
     patience: f32,
-    next_giggle: f32,
+    next_peek: f32,
+    /// So far (px) its middle is outside when it is hidden, and when it peeks.
+    outside: (f32, f32),
     place: Option<Place>,
     cover: Option<Cover>,
     rng: Rng,
@@ -161,10 +170,7 @@ impl HideAndSeek {
                     state: HideState::NotFound,
                 });
             }
-            Phase::Hidden if self.time >= self.next_giggle && !c.is_hiding() => {
-                self.next_giggle += GIGGLE_S;
-                c.play(Gesture::Nuzzle);
-            }
+            Phase::Hidden if !c.is_hiding() => self.peeks_out(c),
             _ => {}
         }
     }
@@ -187,15 +193,50 @@ impl HideAndSeek {
             free.retain(|place| Some(*place) != self.place);
         }
         let place = free[self.rng.pick(free.len())];
+        self.slips_to(place, c);
+    }
+
+    /// Is at the side of the desktop at once, all of it outside.
+    fn slips_to(&mut self, place: Place, c: &mut Controller) {
         self.place = Some(place);
-        c.teleport(spot(
-            &c.space.layout,
-            place,
-            c.screen_bounds().width as f32 * 0.5,
-        ));
+        let bounds = c.screen_bounds();
+        // It is not the same to the left and to the right.
+        let inwards = match place.1 {
+            Side::Left => bounds.right() as f32 - c.anchor.x,
+            Side::Right => c.anchor.x - bounds.x as f32,
+        };
+        self.outside = (inwards * FURTHER, bounds.width as f32 * 0.5 * PEEKS);
+        c.teleport(spot(&c.space.layout, place, self.outside.0));
+        // Following it slowly, the camera would show its side for a moment.
+        c.space.aim(c.anchor, None);
         c.visible = true;
-        self.next_giggle = GIGGLE_S;
+        self.next_peek = FIRST_PEEK_S;
         self.enter(Phase::Hidden);
+    }
+
+    /// At the side of the desktop it peeks out now and then and giggles.
+    fn peeks_out(&mut self, c: &mut Controller) {
+        let Some(place) = self.place else {
+            return;
+        };
+        let since = self.time - self.next_peek;
+        if since < 0.0 {
+            return;
+        }
+        if c.gesture().is_none() && since < SLIPS_S {
+            c.play(Gesture::Nuzzle);
+        }
+        let is_back = since >= PEEKS_FOR_S;
+        let out = (since / SLIPS_S)
+            .min((PEEKS_FOR_S - since) / SLIPS_S)
+            .clamp(0.0, 1.0);
+        let out = out * out * (3.0 - 2.0 * out);
+        let (hidden, peeks) = self.outside;
+        let outside = hidden + (peeks - hidden) * out;
+        c.teleport(spot(&c.space.layout, place, outside));
+        if is_back {
+            self.next_peek += PEEK_S;
+        }
     }
 
     fn come_out(&mut self, c: &mut Controller) {
@@ -229,17 +270,14 @@ fn places(layout: &Layout, own: Option<usize>) -> Vec<Place> {
     if near.is_empty() { all } else { near }
 }
 
-/// Feet of a figure with `half_width` that peeks out at `place`.
-fn spot(layout: &Layout, (index, side): Place, half_width: f32) -> Vec2 {
+/// Feet of a figure that stands `outside` pixels beyond `place`.
+fn spot(layout: &Layout, (index, side): Place, outside: f32) -> Vec2 {
     let screen = layout.screens()[index];
     let edge = match side {
         Side::Left => screen.rect.x,
         Side::Right => screen.rect.right(),
     };
-    vec2(
-        edge as f32 + side.sign() * half_width * OUTSIDE,
-        screen.floor,
-    )
+    vec2(edge as f32 + side.sign() * outside, screen.floor)
 }
 
 #[cfg(test)]
@@ -262,8 +300,8 @@ mod tests {
         let layout = two_screens();
         assert_eq!(places(&layout, None), [(0, Side::Right), (1, Side::Left)]);
         assert_eq!(places(&layout, Some(1)), [(1, Side::Left)], "stays there");
-        assert_eq!(spot(&layout, (0, Side::Right), 50.0), vec2(2580.0, 1540.0));
-        assert_eq!(spot(&layout, (1, Side::Left), 50.0), vec2(-2420.0, 1290.0));
+        assert_eq!(spot(&layout, (0, Side::Right), 20.0), vec2(2580.0, 1540.0));
+        assert_eq!(spot(&layout, (1, Side::Left), 20.0), vec2(-2420.0, 1290.0));
     }
 
     #[test]
@@ -323,9 +361,6 @@ mod tests {
         assert!(!c.visible);
         game.update(VANISH_S, &mut c, &mut out);
         assert!(c.visible && game.phase == Phase::Hidden);
-        let bounds = Rect::from(c.screen_bounds());
-        let seen = bounds.intersection(&desktop).size().x / bounds.size().x;
-        assert!(seen > 0.15 && seen < 0.45, "only a slice shows: {seen}");
         game.find(&mut c, &mut out);
         run(&mut c, 4.0);
         assert_eq!(told(&out), [HideState::Counting, HideState::Found]);
@@ -348,5 +383,32 @@ mod tests {
         }
         assert_eq!(told(&out), [HideState::NotFound]);
         assert!(!game.is_playing(), "comes out by itself");
+    }
+
+    /// How much of its width is to be seen, once the camera is there.
+    fn seen(c: &mut Controller) -> f32 {
+        run(c, 0.05);
+        let bounds = Rect::from(c.screen_bounds());
+        let desktop = Rect::from(c.space.layout.bounds());
+        bounds.intersection(&desktop).size().x.max(0.0) / bounds.size().x
+    }
+
+    #[test]
+    fn is_out_of_sight_on_both_sides() {
+        let mut c = controller();
+        for place in places(&c.space.layout, None) {
+            c.teleport(vec2(1200.0, 1540.0));
+            run(&mut c, 0.05);
+            let mut game = HideAndSeek::default();
+            game.slips_to(place, &mut c);
+            assert!(seen(&mut c) < 0.05, "nothing gives it away: {place:?}");
+            let mut update = |c: &mut Controller, delta| game.update(delta, c, &mut Vec::new());
+            update(&mut c, FIRST_PEEK_S);
+            update(&mut c, 1.0);
+            let peeks = seen(&mut c);
+            assert!((0.15..0.45).contains(&peeks), "{place:?}: {peeks}");
+            update(&mut c, PEEKS_FOR_S);
+            assert!(seen(&mut c) < 0.05, "hides again: {place:?}");
+        }
     }
 }

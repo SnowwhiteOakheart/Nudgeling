@@ -29,13 +29,14 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - While your companion sits on a window, you can take it by the hand or foot and move it gently, without lifting it off.
 - Your companion pulls itself up behind a window: first you see its hands at the upper edge, then its eyes, and at last it leans on its folded arms and looks at you. It does so by itself, or when you say “Look over the window”.
 - Say “Put the windows side by side” or “Tidy up my windows”, and your companion pushes up to four windows into place so that none covers another. You can also name them: “Put Word and Firefox side by side”.
-- In hide and seek your companion now also hides behind your windows. Look for hands and eyes at an upper edge.
+- In hide and seek your companion now also hides behind your windows. Look for hands and eyes at an upper edge. At the edge of the screen it is out of sight now, wings and all, and only peeks out now and then.
 - Pull the window your companion sits on up quickly and stop: it flies into the air and lands on its seat again. Sometimes it misses it, catches the edge with both hands, dangles there and pulls itself up.
+- Say “Climb onto a window”, and your companion takes its ladder if the window is high enough and has room beside it. Before, it always jumped.
 - When you ask your companion to climb or sit on a window, it now takes the one you are working in, if there is room. Otherwise it looks for another one.
 - If your companion may move windows, a window gives way a little when it lands on it, and springs back.
 - When an alarm rings, an appointment is near or the battery is low, your companion goes to the clock of the taskbar and points at it. So far only on Windows.
 - When your companion watches a progress bar for you, it goes to it and cheers it on.
-- If a program flashes in the taskbar and you do not look, your companion goes to its button, points at it and knocks. Switch this on under Settings → Daily life → Point at flashing programs; it is off at first. So far only on Windows.
+- If a program flashes in the taskbar and you do not look, your companion goes to its button, points at it and knocks. Switch this on under Settings → Daily life → Point at flashing programs; it is off at first. So far only on Windows. It puts its tea or its book aside for that.
 - When a friend visits, the two now also sit down on two windows and throw a ball to each other from there.
 - Under Settings → Voice you choose which speech recognition listens. “Exact” is the one you know. “Light” runs on the processor, needs no graphics memory and is not fooled by noises, but understands long sentences a little worse. “Automatic” takes the light one when graphics memory runs short and while you play: then your companion hears its name even during a game. The light one is loaded once, about 40 MB for your language.
 
@@ -60,6 +61,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- When your companion drinks tea with a visitor, the table no longer loses a half or hides a cup, no matter who spoke last, and it stays there during a gesture.
+- Your companion no longer forgets to jump onto a window or climb its ladder when you ask for it just as it lands.
 - Your companion no longer talks gibberish in the middle of a story. It could happen after you had interrupted it a few times.
 - Your companion no longer flickers or jumps aside for a moment while it climbs onto a window with its ladder.
 - Close to you, your companion said it had found something but did not show it. Now it holds it out to you there too.

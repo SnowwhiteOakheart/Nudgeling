@@ -28,13 +28,14 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Sitzt deine Figur auf einem Fenster, kannst du sie an Hand oder Fuß nehmen und sanft bewegen, ohne sie herunterzuheben.
 - Deine Figur zieht sich hinter einem Fenster hoch: Erst siehst du ihre Hände am oberen Rand, dann ihre Augen, und zuletzt stützt sie sich auf die verschränkten Arme und schaut dich an. Das macht sie von selbst, oder wenn du sagst „Schau mal über das Fenster“.
 - Sag „Stell die Fenster nebeneinander“ oder „Räum meine Fenster auf“, und deine Figur schiebt bis zu vier Fenster so zurecht, dass keines ein anderes verdeckt. Du kannst sie auch nennen: „Stell Word und Firefox nebeneinander“.
-- Beim Versteckspiel versteckt sich deine Figur jetzt auch hinter deinen Fenstern. Achte auf Hände und Augen an einem oberen Rand.
+- Beim Versteckspiel versteckt sich deine Figur jetzt auch hinter deinen Fenstern. Achte auf Hände und Augen an einem oberen Rand. Am Bildschirmrand ist sie ganz verschwunden, auch mit Flügeln, und lugt nur ab und zu hervor.
 - Zieh das Fenster, auf dem deine Figur sitzt, schnell nach oben und halt an: Sie fliegt in die Luft und landet wieder auf ihrem Platz. Manchmal verfehlt sie ihn, fängt sich mit beiden Händen am Rand, baumelt dort und zieht sich wieder hoch.
+- Sag „Kletter auf ein Fenster“, und deine Figur nimmt die Leiter, wenn das Fenster hoch genug ist und daneben Platz hat. Bisher ist sie immer gesprungen.
 - Bittest du deine Figur, auf ein Fenster zu klettern oder sich darauf zu setzen, nimmt sie jetzt das, in dem du gerade arbeitest, wenn dort Platz ist. Sonst sucht sie sich ein anderes.
 - Darf deine Figur Fenster bewegen, gibt ein Fenster ein wenig nach, wenn sie darauf landet, und federt zurück.
 - Klingelt ein Wecker, steht ein Termin an oder ist der Akku fast leer, geht deine Figur zur Uhr in der Taskleiste und zeigt darauf. Bisher nur unter Windows.
 - Passt deine Figur für dich auf einen Fortschrittsbalken auf, geht sie zu ihm und feuert ihn an.
-- Blinkt ein Programm in der Taskleiste und du schaust nicht hin, geht deine Figur zu seinem Knopf, zeigt darauf und klopft an. Einschalten kannst du das unter Einstellungen → Tagesablauf → Auf blinkende Programme zeigen; am Anfang ist es aus. Bisher nur unter Windows.
+- Blinkt ein Programm in der Taskleiste und du schaust nicht hin, geht deine Figur zu seinem Knopf, zeigt darauf und klopft an. Einschalten kannst du das unter Einstellungen → Tagesablauf → Auf blinkende Programme zeigen; am Anfang ist es aus. Bisher nur unter Windows. Ihren Tee oder ihr Buch legt sie dafür weg.
 - Kommt ein Freund zu Besuch, setzen sich die beiden jetzt auch auf zwei Fenster und werfen sich von dort einen Ball zu.
 - Unter Einstellungen → Stimme wählst du, welche Spracherkennung zuhört. „Genau“ ist die bisherige. „Leicht“ läuft auf dem Prozessor, braucht keinen Grafikspeicher und fällt nicht auf Geräusche herein, versteht lange Sätze aber etwas schlechter. „Automatisch“ nimmt die leichte, wenn der Grafikspeicher knapp wird und während du spielst: Dann hört deine Figur auch im Spiel auf ihren Namen. Die leichte wird einmal geladen, rund 40 MB für deine Sprache.
 
@@ -59,6 +60,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Trinkt deine Figur mit Besuch Tee, fehlt dem Tisch keine Hälfte mehr und er verdeckt keine Tasse, egal wer zuletzt gesprochen hat. Auch bei einer Geste bleibt er stehen.
+- Deine Figur vergisst nicht mehr, auf ein Fenster zu springen oder die Leiter zu nehmen, wenn du sie gerade beim Landen darum bittest.
 - Deine Figur redet nicht mehr mitten in einer Geschichte Kauderwelsch. Das konnte passieren, nachdem du sie ein paarmal unterbrochen hattest.
 - Deine Figur flackert nicht mehr und springt nicht mehr kurz zur Seite, wenn sie mit der Leiter auf ein Fenster klettert.
 - Ganz nah bei dir sagte deine Figur, dass sie etwas gefunden hat, zeigte es aber nicht. Jetzt hält sie es dir auch dort hin.

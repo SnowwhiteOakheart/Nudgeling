@@ -91,6 +91,18 @@ pub(super) struct Perching {
     /// The jump ends hanging from the edge.
     pub climbs: bool,
     pub hands_on_edge: bool,
+    /// Where it goes once it has landed.
+    pub next: Option<NextSeat>,
+}
+
+/// A seat it was sent to while it could not go yet.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct NextSeat {
+    pub window: WindowId,
+    pub seat: Vec2,
+    pub lies: bool,
+    /// With a ladder: corner and height of the window.
+    pub ladder: Option<(Vec2, f32)>,
 }
 
 impl Default for Perching {
@@ -110,6 +122,7 @@ impl Default for Perching {
             leaps: false,
             climbs: false,
             hands_on_edge: false,
+            next: None,
         }
     }
 }
@@ -122,7 +135,15 @@ impl Controller {
             self.drop_onto(window, seat);
             return;
         }
-        if self.busy || self.is_carried() || self.ladder.is_tipping() {
+        if self.goes_later(NextSeat {
+            window,
+            seat,
+            lies,
+            ladder: None,
+        }) || self.busy
+            || self.is_carried()
+            || self.ladder.is_tipping()
+        {
             return;
         }
         self.stop_gesture();
@@ -149,6 +170,28 @@ impl Controller {
         self.perch.state = Perch::Approach;
         let speed = TO_SEAT_SPEED.max((seat.x - self.anchor.x).abs() / TO_SEAT_TIME);
         self.start_moving(seat, Locomotion::Walk, speed);
+    }
+
+    /// It is just landing: it goes to `seat` when it stands again.
+    pub(super) fn goes_later(&mut self, seat: NextSeat) -> bool {
+        let lands = self.carry.state == Carry::Landing;
+        self.perch.next = lands.then_some(seat);
+        lands
+    }
+
+    fn goes_on(&mut self) {
+        if self.is_carried() {
+            return;
+        }
+        let Some(next) = self.perch.next.take() else {
+            return;
+        };
+        match next.ladder {
+            Some((corner, depth)) => {
+                self.climb_onto(next.window, next.seat, next.lies, corner, depth);
+            }
+            None => self.sit_on(next.window, next.seat, next.lies),
+        }
     }
 
     /// Lies down on the floor near `at` or does yoga there, from a window as
@@ -228,6 +271,13 @@ impl Controller {
 
     /// The user moved the window.
     pub fn move_seat(&mut self, window: WindowId, seat: Vec2) {
+        if let Some(next) = self.perch.next.as_mut().filter(|n| n.window == window) {
+            let way = seat - next.seat;
+            next.seat = seat;
+            if let Some((corner, _)) = &mut next.ladder {
+                *corner += way;
+            }
+        }
         if self.perch.state == Perch::None || window != self.perch.window {
             return;
         }
@@ -251,6 +301,7 @@ impl Controller {
 
     /// Gets up and hops down.
     pub fn leave_seat(&mut self) {
+        self.perch.next = None;
         let was = std::mem::replace(&mut self.perch.state, Perch::None);
         if was == Perch::None {
             return;
@@ -326,6 +377,7 @@ impl Controller {
     }
 
     pub(super) fn update_perch(&mut self, delta: f32) {
+        self.goes_on();
         self.update_ladder(delta);
         self.update_trip(delta);
         self.update_peek(delta);

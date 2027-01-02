@@ -9,14 +9,13 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 **The figure on the real desktop**
 - dragged windows: whether it runs after them at the right moments, and how being squeezed, stumbling and landing on the next window feel
-- looking over windows, hiding behind them in hide and seek, and the ladder at high windows: whether places are found often enough
+- the ladder at high windows: whether places are found often enough
 - behind the windows: whether it finds free places quickly enough without running to and fro
-- windows side by side with real programs, above all those that do not get small; whether the way a window gives way under it is smooth
-- a program that flashes in the taskbar: whether Windows tells of every one, whether the right button is found (tried with four programs), and
-  whether the figure comes at good moments
+- windows side by side with programs that do not get small; whether the way a window gives way under it is smooth
+- a program that flashes in the taskbar: whether Windows tells of every one (it works with a test program), and whether the figure comes at good moments
 - the ladder without flicker: the cause is gone in the tests, but only a real screen shows a single wrong frame
 - a ball from window to window with a visitor: whether two fitting windows are found often enough, and how it looks when one is moved
-- the way to the clock for alarms, being thrown into the air and hanging from the edge: whether that is fun or in the way
+- the way to the clock for alarms: whether that is fun or in the way
 - behind the windows: how it feels to be shoved aside by a dragged window, up to the edge of the screen
 - a menu that is moved, also over to another monitor with another scale
 - a friend and the figure talking close together: whether the bubble that matters is always in front
@@ -131,13 +130,13 @@ remote control while the figure is in the pod, which has neither touch nor menu.
    finger; and the small life without a daemon: needs, mood, bond, sleep, pastimes and fixed lines, by the rules of the desktop, kept
    on the phone. In the Android app it is fed, petted, carried, sent to bed and danced with. Tried in the emulator only. Still to do:
    - a real phone, as in step 1, and TalkBack; iOS has the functions for Swift, but no app yet
-3. Connection, built: the phone is paired with a code (icon beside the clock → Phone), encrypted, at home only, on a door of its own with
+3. Connection, built: the phone is paired with a code (`nudgeling-daemon send pair`), encrypted, at home only, on a door of its own with
    fewer rights than the stage. The figure walks through its door from one device to the other, its file goes along, bond and needs are
    one, and it can be written to from the phone wherever it is. Without the computer it still comes over, and both sides are brought
    together later. Tried with a second program on the same computer and in the emulator. Still to do:
    - a real phone in a real Wi-Fi, above all finding the computer without an address, and the question of the Windows firewall
    - content folders, clothes from them and photos do not go along yet
-   - before the next release of the desktop program: hide the menu entry, or announce it together with the app (changelog, privacy page)
+   - in the desktop program the menu entry is hidden until a phone is paired; show it again and announce it together with the app (changelog, privacy page)
 4. Voice, built: the computer makes it with its emotions, the device plays it and reports the start for the lip-sync; the microphone of the
    phone is opened with a button, and the figure can be interrupted if the phone cancels its own echo. Tried with the real models: a
    question asked aloud by a second program, and the app in the emulator, without its sound. Still to do:

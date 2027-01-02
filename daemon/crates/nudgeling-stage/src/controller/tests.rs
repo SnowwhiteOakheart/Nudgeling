@@ -1646,3 +1646,39 @@ fn needs_no_ladder_for_a_low_window() {
     run(&mut c, 5.0);
     assert!(c.is_free() && c.ladder_props().is_empty());
 }
+
+/// Whatever it is at, a new seat is reached, and so is a climb with a ladder.
+#[test]
+fn reaches_a_new_seat_at_any_moment() {
+    const OTHER: WindowId = WindowId(8);
+    let mut lost = Vec::new();
+    for (name, ladder, leaves) in [
+        ("leap", false, false),
+        ("leap after leaving", false, true),
+        ("ladder after leaving", true, true),
+    ] {
+        for step in 0_u8..40 {
+            let wait = f32::from(step) * 0.1;
+            let mut c = controller();
+            let floor = c.space.layout.floor_at(vec2(1500.0, 900.0));
+            let edge = floor - 2.6 * c.height_px();
+            c.sit_on(OTHER, vec2(900.0, floor - 1.8 * c.height_px()), false);
+            if leaves {
+                run(&mut c, 12.0);
+                assert_eq!(c.seated_on(), Some(OTHER));
+                c.leave_seat();
+            }
+            run(&mut c, if leaves { wait } else { wait * 2.0 });
+            if ladder {
+                c.climb_onto(WINDOW, vec2(1500.0, edge), false, vec2(1800.0, edge), 600.0);
+            } else {
+                c.sit_on(WINDOW, vec2(1500.0, edge), false);
+            }
+            run(&mut c, if ladder { 40.0 } else { 14.0 });
+            if c.seated_on() != Some(WINDOW) {
+                lost.push((name, wait));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{lost:?}");
+}

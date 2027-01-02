@@ -85,6 +85,7 @@ impl Controller {
     pub fn pick_up(&mut self, pointer: Vec2) {
         self.walk.is_moving = false;
         self.perch.state = Perch::None;
+        self.perch.next = None;
         self.stop_gesture();
         self.rig.set_facing(0.0);
         self.rig.set_body_state(BodyState::Held);

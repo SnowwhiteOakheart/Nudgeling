@@ -227,6 +227,16 @@ impl Pastimes {
         self.lock().map(|c| c.activity)
     }
 
+    /// It does nothing, or something it can put aside when the user should hear
+    /// of something: not while it sleeps, plays with them or watches their game.
+    #[must_use]
+    pub(crate) fn can_wait(&self) -> bool {
+        !matches!(
+            self.doing(),
+            Some(Activity::Sleep | Activity::Cards | Activity::Watch)
+        )
+    }
+
     /// Starts `activity` for `length`; what it did before ends. Must be called
     /// inside the tokio runtime.
     ///

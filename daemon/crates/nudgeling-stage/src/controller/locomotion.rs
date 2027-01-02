@@ -62,6 +62,7 @@ impl Controller {
 
     /// `speed` in pixels per second, 0 = as usual.
     pub fn move_to(&mut self, to: Vec2, locomotion: Locomotion, speed: f32) {
+        self.perch.next = None;
         let was = std::mem::replace(&mut self.perch.state, Perch::None);
         if was > Perch::Approach && locomotion == Locomotion::Walk {
             self.carry.walk_after = Some(to.x);

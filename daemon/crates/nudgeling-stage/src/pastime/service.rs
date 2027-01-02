@@ -1,5 +1,7 @@
-//! Both stages see the same tabletop point in desktop pixels. Only the
-//! host builds the table. Each stage takes its own cup up to its mouth.
+//! Both stages see the same tabletop point in desktop pixels. Each builds its
+//! own half of the table: whoever spoke last lies in front with its window, and
+//! would cover the cup or the table of the other. Each stage takes its own cup
+//! up to its mouth, the host pours for both.
 use super::{AHEAD, BRASS, Body, CUP, PALM, Pose, TEA, blend, part, placed_cup, sips, tea};
 use crate::{controller::Controller, geom::smoothstep};
 use glam::{Affine3A, Quat, Vec2, Vec3, vec3};
@@ -9,6 +11,9 @@ use std::f32::consts::PI;
 pub(super) const SECOND_POUR: f32 = 2.35;
 const SPOUT: Vec3 = vec3(0.113, 0.049, 0.);
 const HANDLE: Vec3 = vec3(-0.084, 0.013, 0.);
+/// How far its half of a shared table goes beyond the middle, where the
+/// armchair of the other one may end. The saucers begin behind it.
+const OVERLAPS: f32 = 0.03;
 const PORCELAIN: [f32; 4] = [0.19, 0.18, 0.37, 1.];
 
 pub(super) struct Seat {
@@ -89,7 +94,6 @@ impl Seat {
         pose.grips[0] = Some(grip);
         let fill = smoothstep(1.46, 2.66, pour);
         if !self.guest {
-            self.table(out, props);
             let (pot, weight) = pot_at(time, delay, own, self.side, out);
             let spout = pot.transform_point3(SPOUT);
             // Around the handle from outside, with the wrist behind it.
@@ -152,7 +156,9 @@ impl Seat {
         pose
     }
 
-    fn table(&self, out: f32, props: &mut Vec<Prop>) {
+    /// The table, of a shared one only the half on its own side. `out`: how
+    /// large it is.
+    pub(super) fn table(&self, out: f32, props: &mut Vec<Prop>) {
         let w = if self.shared { 0.744 } else { 0.49 };
         let wood = [0.43, 0.215, 0.16, 1.];
         let edge = [0.25, 0.12, 0.13, 1.];
@@ -163,20 +169,40 @@ impl Seat {
                     .prop(shape, frame * part(size, Quat::IDENTITY, at), color),
             )
         };
+        // Of the guest the side is its own, of the host that of the guest.
+        let own = if self.guest { self.side } else { -self.side };
+        // Its width and its middle.
+        let board = |w: f32| {
+            if self.shared {
+                (w * 0.5 + OVERLAPS, (w * 0.25 - OVERLAPS * 0.5) * own)
+            } else {
+                (w, 0.)
+            }
+        };
+        let (wide, middle) = board(w);
         for (y, d, tint) in [
             (-0.016, 0.029, wood),
             (-0.034, 0.007, BRASS),
             (-0.044, 0.014, edge),
         ] {
-            add(PropShape::Cube, vec3(w, d, 0.238), Vec3::Y * y, tint);
+            add(
+                PropShape::Cube,
+                vec3(wide, d, 0.238),
+                vec3(middle, y, 0.),
+                tint,
+            );
         }
+        let (wide, middle) = board(w * 0.45);
         add(
             PropShape::Cube,
-            vec3(w * 0.45, 0.004, 0.244),
-            Vec3::ZERO,
+            vec3(wide, 0.004, 0.244),
+            Vec3::X * middle,
             PORCELAIN,
         );
         for s in [-1., 1.] {
+            if self.shared && s != own {
+                continue;
+            }
             add(
                 PropShape::Cube,
                 vec3(0.007, 0.005, 0.245),

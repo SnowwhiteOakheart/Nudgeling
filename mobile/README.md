@@ -20,7 +20,7 @@ adb logcat -s nudgeling                                             # a line wit
   or waking up. Above are the bond, its needs, how it feels and what it wishes.
 * **By itself** it strolls, reads, drinks tea, watches television, lies on the floor, says something now and then and sleeps from 22 to
   8 o'clock. Its state is in `files/companion.json` of the app and is written every five seconds and on leaving.
-* **The computer:** the laptop button pairs. On the computer: icon beside the clock → Phone → Pair a phone; type the code. Both have to be on the
+* **The computer:** the laptop button pairs. On the computer: `nudgeling-daemon send pair` shows the first code (the menu of the icon beside the clock has the entry Phone only once one is paired); type the code. Both have to be on the
   same Wi-Fi; an address is only needed if the computer is not found. Windows asks once whether Nudgeling may use the private network.
   Then *Come over* and *Go home* move the figure, and the speech bubble opens the talk. What is known of the computer is in
   `files/link.json`, its figure in `files/figures/`.

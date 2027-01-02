@@ -106,6 +106,8 @@ pub enum Move {
     Sit,
     /// The same, up a ladder.
     Ladder,
+    /// Climbs onto a window: a high one with a ladder.
+    ClimbWindow,
     /// Pulls itself up behind a window and looks over it.
     LookOver,
     /// Lies down on a window or leans against one.
@@ -294,7 +296,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 159] = [
+pub const ABILITIES: [Ability; 160] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -402,6 +404,7 @@ pub const ABILITIES: [Ability; 159] = [
     going("meditate", Move::Lounge(Lounge::Meditation), "setzt dich im Schneidersitz auf eine Matte und meditierst mit geschlossenen Augen", "sit cross-legged on a mat and meditate with your eyes closed"),
     going("do_yoga", Move::Lounge(Lounge::Yoga), "machst auf einer Matte Yoga, eine Haltung nach der anderen", "do yoga on a mat, one pose after the other"),
     going("climb_ladder", Move::Ladder, "stellst eine Leiter an ein Fenster, kletterst hinauf und setzt dich auf die Kante", "lean a ladder against a window, climb up and sit down on the edge"),
+    going("climb_onto_window", Move::ClimbWindow, "kletterst auf ein Fenster, auf ein hohes mit der Leiter", "climb onto a window, a high one with a ladder"),
     going("look_over_window", Move::LookOver, "gehst hinter ein Fenster, ziehst dich an seinem oberen Rand hoch und schaust darüber zum Nutzer", "go behind a window, pull yourself up at its upper edge and look over it at the user"),
     going("lean_on_window", Move::Lounge(Lounge::Beside), "lehnst dich im Stehen lässig an die Seite eines Fensters", "lean casually against the side of a window"),
     going("sit_on_floor", Move::Lounge(Lounge::Floor), "setzt dich auf den Boden und lehnst den Rücken an ein Fenster", "sit on the floor with your back against a window"),
@@ -664,6 +667,7 @@ impl Body {
     #[must_use]
     pub fn asked_in_menu(&self, ability: &'static Ability) -> Answer {
         if let Err(why) = self.can(ability.what) {
+            tracing::info!(ability = ability.name, why, "cannot do that");
             return Answer::Cannot(why);
         }
         let now = Now::at(&ZonedDateTime::now());
@@ -719,7 +723,7 @@ impl Body {
                 self.pastimes.was_asked_for(ability);
                 if matches!(
                     ability.what,
-                    Move::Gesture(Gesture::Dance) | Move::NextWindow
+                    Move::Gesture(Gesture::Dance) | Move::NextWindow | Move::ClimbWindow
                 ) {
                     life::lock(&self.companion).played(now);
                 }
@@ -852,6 +856,7 @@ impl Body {
                     tracing::debug!(%err, "no place for a ladder");
                     "there is no window that is high enough and has room beside it for a ladder"
                 }),
+            Move::ClimbWindow => self.climb_window(),
             Move::LookOver if self.percher.is_sitting() => {
                 self.on_the_floor(|body| {
                     if let Err(err) = body.look_over() {
@@ -1301,12 +1306,15 @@ impl Body {
         }
     }
 
-    /// Goes right beside a button of the taskbar, points at it and knocks;
+    /// Goes right beside a button of the taskbar, points at it and knocks. Its
+    /// tea or its book it puts aside for that;
     /// `false` if it cannot.
     pub(crate) fn points_at_button(&self, button: ScreenRect) -> bool {
         /// The buttons stand close together.
         const RIGHT_BESIDE_PX: i32 = 130;
-        let goes = self.has_time() && !self.view().close;
+        let may = self.life.as_ref().is_some_and(|life| life.may_wander());
+        let view = self.view();
+        let goes = may && !view.is_busy() && !view.close && self.pastimes.can_wait();
         if goes {
             self.goes_beside(button, RIGHT_BESIDE_PX, Some(Gesture::KnockGlass));
         }
@@ -1442,6 +1450,32 @@ impl Body {
     fn look_over(&self) -> Result<(), PerchError> {
         let roll = life::lock(&self.companion).roll();
         self.percher.peek(roll, STAY).map(|_| ())
+    }
+
+    /// Climbs onto the window the user works in, or the next one: with a ladder
+    /// if it is high enough and there is room for one, otherwise it jumps.
+    fn climb_window(&self) -> Result<(), &'static str> {
+        let (window, by_ladder) = (self.percher.window_to_climb())
+            .ok_or("there is no other window with a free upper edge and room above it")?;
+        let goes = move |body: &Self| {
+            if by_ladder && body.climb_ladder(Onto::Only(window), STAY).is_ok() {
+                return Ok(());
+            }
+            let roll = life::lock(&body.companion).roll();
+            body.percher.sit(Some(window), roll, STAY).map(|_| ())
+        };
+        if by_ladder && self.percher.is_sitting() {
+            self.on_the_floor(move |body| {
+                if let Err(err) = goes(body) {
+                    tracing::info!(%err, "cannot climb onto the window");
+                }
+            });
+            return Ok(());
+        }
+        goes(self).map_err(|err| {
+            tracing::info!(%err, "cannot climb onto the window");
+            "you cannot get onto a window right now"
+        })
     }
 
     /// Climbs onto a window with a ladder and sits there for `stay`. Returns
@@ -1580,6 +1614,8 @@ const fn phrase(
 }
 
 const JUMP_DE: &[&str] = &["spring", "springe", "hüpf", "hüpfe", "kletter", "klettere"];
+const CLIMB_DE: &[&str] = &["kletter", "klettere", "steig", "steige"];
+const CLIMBING_DE: &[&str] = &["klettern", "hochklettern", "steigen"];
 const LADDER_DE: &[&str] = &[
     "kletter", "klettere", "steig", "steige", "nimm", "hol", "hole", "stell", "stelle", "lehn",
     "lehne", "benutz", "benutze",
@@ -1890,6 +1926,7 @@ const GERMAN: &[Phrase] = &[
     phrase("get_down", JUMP_DE, JUMPING_DE, &[DOWN_DE]),
     phrase("get_down", &["komm", "komme", "geh", "gehe"], &["runterkommen", "herunterkommen"], &[DOWN_DE]),
     phrase("get_down", &[], &["runterkommen", "herunterkommen", "runterspringen", "runterklettern"], &[]),
+    phrase("climb_onto_window", CLIMB_DE, CLIMBING_DE, &[&["fenster"]]),
     phrase("jump_to_next_window", JUMP_DE, JUMPING_DE, &[&["fenster"]]),
     phrase("jump", &["spring", "springe", "hüpf", "hüpfe"], &["springen", "hüpfen"], &[]),
     phrase("point_left", &["zeig", "zeige", "deute"], &["zeigen", "deuten"], &[&["links"]]),
@@ -2072,6 +2109,7 @@ const ENGLISH: &[Phrase] = &[
     phrase("raise_arms", ARMS_EN, &[], &[UP_EN]),
     phrase("raise_right_arm", LIFT_EN, LIFT_EN, &[ARM_EN]),
     phrase("get_down", &["jump", "hop", "climb", "get", "come"], &["jump", "hop", "climb", "get", "come"], &[&["down"]]),
+    phrase("climb_onto_window", &["climb"], &["climb"], &[&["window"]]),
     phrase("jump_to_next_window", JUMP_EN, JUMP_EN, &[&["window"]]),
     phrase("jump", &["jump", "hop"], &["jump", "hop"], &[]),
     phrase("point_left", &["point"], &["point"], &[&["left"]]),
@@ -2439,6 +2477,9 @@ mod tests {
                 "Kannst du auf ein anderes Fenster springen?",
                 "jump_to_next_window",
             ),
+            ("Kletter auf ein Fenster", "climb_onto_window"),
+            ("Kannst du auf das Fenster klettern?", "climb_onto_window"),
+            ("Kletter vom Fenster runter", "get_down"),
             ("Spring runter vom Fenster", "get_down"),
             ("Komm runter", "get_down"),
             ("Komm her", "come_here"),
@@ -2664,6 +2705,7 @@ mod tests {
             ("Put your hands up", "raise_arms"),
             ("Hands up!", "raise_arms"),
             ("Jump to the next window", "jump_to_next_window"),
+            ("Climb onto a window", "climb_onto_window"),
             ("Jump!", "jump"),
             ("Get down from there", "get_down"),
             ("Come here", "come_here"),
