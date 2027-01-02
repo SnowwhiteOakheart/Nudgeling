@@ -10,7 +10,7 @@ use std::time::Duration;
 use jiff::ZonedDateTime;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::play::{Prank, Tease};
-use nudgeling_desktop::{DesktopIcon, Hit, WindowInfo};
+use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Hit, WindowInfo};
 use nudgeling_protocol::{
     ChaseState, DaemonToStage, Gesture, Locomotion, LookTarget, Loss, ScreenPoint, ScreenRect,
     Shake, WindowId,
@@ -106,6 +106,34 @@ fn is_title(windows: &[WindowInfo], id: WindowId, at: ScreenPoint) -> bool {
             && (0..TITLE_PX).contains(&(at.y - w.rect.y))
             && at.x < w.rect.right() - BUTTONS_PX
     })
+}
+
+/// Where the user clicked, if that is meant for it. People click title bars all
+/// day, to move or enlarge a window: there it only counts if it `calls`.
+fn spot_at(desktop: &dyn DesktopAdapter, at: ScreenPoint, calls: bool) -> Option<Spot> {
+    let hit = desktop.hit_at(at).ok()?;
+    if hit == Hit::Desktop {
+        let icons = desktop.desktop_icons().unwrap_or_default();
+        let is_icon = icons.iter().any(|icon| {
+            let r = icon.rect;
+            let grown = ScreenRect::new(
+                r.x - NAME_PX / 2,
+                r.y,
+                r.width + NAME_PX,
+                r.height + NAME_PX,
+            );
+            is_in(&grown, at)
+        });
+        return (!is_icon).then_some(Spot::Desktop);
+    }
+    if !calls {
+        return None;
+    }
+    let windows = desktop.get_visible_windows().ok()?;
+    match hit {
+        Hit::Window(id) if is_title(&windows, id, at) => Some(Spot::Title(id)),
+        _ => None,
+    }
 }
 
 /// Two icons in sight that change places; `None` if there are no two.
@@ -272,9 +300,10 @@ impl Life {
         self.react(reaction);
     }
 
-    /// The user clicked somewhere beside it. On a free spot of the desktop or
-    /// the title bar of a window it comes to look.
-    pub(crate) async fn knocked(&self, at: ScreenPoint) {
+    /// The user clicked somewhere beside it. On a free spot of the desktop it
+    /// comes to look, on the title bar of a window only if the click `calls`
+    /// it: with Ctrl held.
+    pub(crate) async fn knocked(&self, at: ScreenPoint, calls: bool) {
         let now = Now::at(&ZonedDateTime::now());
         let stage = *self.lock_stage();
         if self.hub.connected_stages() == 0
@@ -294,28 +323,7 @@ impl Life {
             return;
         }
         let desktop = Arc::clone(&self.desktop);
-        let spot = tokio::task::spawn_blocking(move || {
-            let hit = desktop.hit_at(at).ok()?;
-            if hit == Hit::Desktop {
-                let icons = desktop.desktop_icons().unwrap_or_default();
-                let is_icon = icons.iter().any(|icon| {
-                    let r = icon.rect;
-                    let grown = ScreenRect::new(
-                        r.x - NAME_PX / 2,
-                        r.y,
-                        r.width + NAME_PX,
-                        r.height + NAME_PX,
-                    );
-                    is_in(&grown, at)
-                });
-                return (!is_icon).then_some(Spot::Desktop);
-            }
-            let windows = desktop.get_visible_windows().ok()?;
-            match hit {
-                Hit::Window(id) if is_title(&windows, id, at) => Some(Spot::Title(id)),
-                _ => None,
-            }
-        });
+        let spot = tokio::task::spawn_blocking(move || spot_at(desktop.as_ref(), at, calls));
         let Some(spot) = spot.await.ok().flatten() else {
             return;
         };
@@ -658,6 +666,28 @@ mod tests {
         };
         assert!(!is_title(&[filling], WindowId(1), ScreenPoint::new(9, 101)));
         assert!(!is_title(&[window], WindowId(2), ScreenPoint::new(9, 101)));
+    }
+
+    #[test]
+    fn comes_onto_a_window_only_when_called() {
+        let desktop = nudgeling_desktop::MockDesktop::new();
+        desktop.insert_window(WindowInfo {
+            id: WindowId(1),
+            title: String::new(),
+            app_id: String::new(),
+            process_id: 1,
+            rect: ScreenRect::new(0, 100, 400, 300),
+            is_maximized: false,
+            is_foreground: true,
+        });
+        let title = ScreenPoint::new(9, 110);
+        assert_eq!(spot_at(&desktop, title, false), None, "the user works");
+        let called = spot_at(&desktop, title, true);
+        assert_eq!(called, Some(Spot::Title(WindowId(1))));
+        let inside = ScreenPoint::new(9, 300);
+        assert_eq!(spot_at(&desktop, inside, true), None);
+        let free = ScreenPoint::new(900, 900);
+        assert_eq!(spot_at(&desktop, free, false), Some(Spot::Desktop));
     }
 
     #[test]

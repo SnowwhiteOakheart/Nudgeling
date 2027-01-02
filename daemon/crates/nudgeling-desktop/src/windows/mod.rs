@@ -56,7 +56,7 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON,
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_LBUTTON,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetCursorPos,
@@ -575,6 +575,11 @@ impl DesktopAdapter for Win32Desktop {
         // SAFETY: takes a number, touches no memory. The sign says "down", the
         // lowest bit "pressed since the last call".
         Ok(unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } != 0)
+    }
+
+    fn control_key(&self) -> Result<bool> {
+        // SAFETY: takes a number, touches no memory. Only the sign: "down".
+        Ok(unsafe { GetAsyncKeyState(i32::from(VK_CONTROL.0)) } < 0)
     }
 
     fn hit_at(&self, point: ScreenPoint) -> Result<Hit> {

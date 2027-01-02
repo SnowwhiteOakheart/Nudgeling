@@ -484,8 +484,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   itself. Only the prank uses it (`life/mischief.rs`): the way back is stored (fact `moved_icons`) before anything moves, and what
   really moved afterwards. They go back after 20 minutes, on request, when pranks are switched off, at the end and at the next start,
   except those the user moved since.
-* `primary_button` and `hit_at` notice a short click on the free desktop or the title bar of a window, its buttons left out (`Knock`), polled with the
-  pointer. Nothing is hooked, kept or logged but the kind of spot.
+* `primary_button` and `hit_at` notice a short click on the free desktop or, with Ctrl held, the title bar of a window, its buttons left out (`Knock`), polled with the
+  pointer. Without Ctrl people only move or enlarge the window, and the figure would sit in front of their work. Nothing is hooked, kept or logged but the kind of spot.
 
 ---
 
@@ -1359,7 +1359,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    the music the model may ask for the name of what plays (`now_playing`), as it may for the titles of the windows. A second switch, **off by default**, is the
    user's consent to more: title, program and time per day go to SQLite for 30 days (`windows_used`) and the longest used ones into
    the context of every turn, also to an online provider if one is configured. They are cut to one line of 120 characters without
-   brackets and quotes and marked as data. Withdrawing the consent deletes all of them and the running talk.
+   brackets and quotes and marked as data. Withdrawing the consent deletes all of them and the running talk. The same goes for the songs (`remembers_songs`, `songs_heard`): name and number of
+   times per day, 30 days, the five most played in the context. Of other keys only Ctrl is looked at, in the moment of a click (`control_key`).
 8. **Audit log** ✅: every tool invocation (args, tier, decision, result) in SQLite, console `audit`; the last
    5000. Of memories and window titles it only notes that the tool ran, so forgetting really forgets.
 9. **Initiative gates**: see §6 — fullscreen protection, typing protection, quiet hours.

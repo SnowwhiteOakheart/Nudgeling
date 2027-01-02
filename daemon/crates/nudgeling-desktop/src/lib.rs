@@ -478,6 +478,18 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
         })
     }
 
+    /// Whether the Ctrl key is down right now.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default).
+    fn control_key(&self) -> Result<bool> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "control_key",
+            hint: "the buddy cannot be called onto a window with a click",
+        })
+    }
+
     /// What a click at `point` hits.
     ///
     /// # Errors

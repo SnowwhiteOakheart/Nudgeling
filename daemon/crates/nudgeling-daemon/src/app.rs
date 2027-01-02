@@ -4093,6 +4093,8 @@ async fn watch_pointer(
         tokio::select! {
             () = shutdown.cancelled() => return,
             _ = interval.tick() => {}
+    // Ctrl was held when the button went down.
+    let mut calls = false;
         }
         if hub.connected_stages() == 0 {
             // A new stage has to hear it even if the mouse rests.
@@ -4122,10 +4124,11 @@ async fn watch_pointer(
             tokio::spawn(async move { life.grabbed(position).await });
         }
         was_down = is_down;
+            calls = desktop.control_key().unwrap_or(false);
         // Only where a short click was, and only for this moment.
         if let Some(at) = knock.hears(tokio::time::Instant::now(), is_down, position) {
             let life = life.clone();
-            tokio::spawn(async move { life.knocked(at).await });
+            tokio::spawn(async move { life.knocked(at, calls).await });
         }
         if streams && last != Some(position) {
             last = Some(position);

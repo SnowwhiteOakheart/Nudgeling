@@ -18,7 +18,7 @@ Your companion treats windows as furniture. It knows where they are, which one i
 | ![Snowwhite leans against a window and pushes it across the desktop.](videos/push.webp) | **Nudges windows.** It walks up to a window and really pushes it aside. This is off at first: switch it on under Settings → Behavior → Nudge windows. |
 | ![Snowwhite walks backwards in front of a window that is dragged into her.](videos/shoved.webp) | **Gives way.** Drag a window into it, and it braces itself and walks along. Behind your windows it always does that; in front of them once you switch on Settings → Behavior → Windows push it aside. |
 | ![Snowwhite sits on the title bar of a window.](videos/sit.webp) | **Sits on title bars.** Drag it above a window and let go, or say "Sit down". |
-| ![Snowwhite jumps onto the title bar that was clicked.](videos/title.webp) | **Comes to you.** Click the title bar of a window and it hops up there. |
+| ![Snowwhite jumps onto the title bar that was clicked.](videos/title.webp) | **Comes to you.** Hold Ctrl, click the title bar of a window, and it hops up there. |
 | ![A window is dragged while Snowwhite sits on it.](videos/ride.webp) | **Rides along** when you drag the window it sits on. |
 | ![Finn runs after a dragged window, hops on and rides along.](videos/follow.gif) | **Runs after a window** you drag past it, now and then, and hops on. |
 | ![The window Nia sits on is closed, and she lands on the one below.](videos/land.gif) | **Lands on the next window** when you close the one it sits on. |

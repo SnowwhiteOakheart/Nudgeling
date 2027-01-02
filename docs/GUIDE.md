@@ -34,7 +34,7 @@ A tap on the shoulder makes it turn to you, a poke in the side tickles, slow str
 It feels where you touch it, with a click or with strokes, and has its own answer for nose, cheeks, ears, neck, shoulders, arms, hands,
 belly, back, legs, knees and feet. Its feet are the most ticklish: it giggles and pulls the foot away. Go on and on, and it has had enough.
 **Play with it** without any menu: shake the window it sits on, wave the pointer in front of its nose, or click a free spot of the
-desktop, and it comes to look. A click on the title bar of a window brings it up there.
+desktop, and it comes to look. Click the title bar of a window with Ctrl held, and it hops up there.
 It sits, lies and leans on your windows by itself, or when you ask. Pull the one away it leans on, and it
 stumbles or, after a hard jerk, falls over. Drag a window past it, and now and then it runs after it and hops on. Push two windows
 together with it in between, and it gets squashed until there is room again.

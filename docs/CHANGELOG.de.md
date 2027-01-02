@@ -31,6 +31,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Das Fenster mit deinen Karten lässt sich verschieben: Fass es oben an und zieh es dorthin, wo es nichts Wichtiges verdeckt, auch wenn deine Figur ganz nah vor dir steht. Dort bleibt es, bis das Spiel zu Ende ist.
 - Du kannst deine Figur wieder aus Sessel, Sofa oder Bett heben: Zieh sie mit der Maus deutlich nach oben, zum Beispiel beim Lesen. Das geht auch, wenn sie ganz nah vor dir steht. Nach links und rechts schiebst du sie weiterhin samt Möbeln.
 - Ein kurzes „Ja“ oder „Stimmt“ bringt deine Figur nicht mehr mitten im Satz zum Schweigen. Sie redet zu Ende und antwortet dir dann. Sprichst du weiter oder sagst „Stopp“, „Warte“ oder ihren Namen, ist sie sofort still.
+- Deine Figur hüpft nicht mehr auf ein Fenster, nur weil du seine Titelleiste anklickst oder doppelklickst. Halt Strg und klick auf die Titelleiste, um sie dorthin zu rufen.
 
 ### Fixed
 
