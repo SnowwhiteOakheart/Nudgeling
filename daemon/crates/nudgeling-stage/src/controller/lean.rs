@@ -147,7 +147,7 @@ impl Controller {
         if self.is_stumbling() {
             return;
         }
-        if let Some(tilt) = self.ladder.tilt() {
+        if let Some(tilt) = self.ladder.tilt().or_else(|| self.dangling_tilt()) {
             self.lean.tilt = tilt;
             self.rig.set_tilt(tilt);
             return;

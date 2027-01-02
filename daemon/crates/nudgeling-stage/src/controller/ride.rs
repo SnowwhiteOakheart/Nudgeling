@@ -1,7 +1,7 @@
 //! The user shakes the window it sits on: it clings to the edge, waves its arms
 //! to keep its balance or enjoys the ride, and falls off if that goes too far.
 //! A window that is pulled up and stops at once throws it into the air, and it
-//! lands on its seat again.
+//! lands on its seat again, or misses it (`slip.rs`).
 
 use std::collections::VecDeque;
 
@@ -41,7 +41,7 @@ const STOPPED: f32 = 0.5;
 const GIVES: f32 = 0.6;
 const MOST_THROWN: f32 = 2.9;
 /// Gravity, in body heights per second squared.
-const GRAVITY: f32 = 6.0;
+pub(super) const GRAVITY: f32 = 6.0;
 
 /// In the air above its seat.
 #[derive(Debug, Clone, Copy, Default)]
@@ -148,13 +148,15 @@ impl Riding {
         }
     }
 
-    /// Flies on; `None` once it sits again.
-    fn flies(&mut self, delta: f32) {
+    /// Flies on. Returns how fast it comes down once it is at its seat again.
+    fn flies(&mut self, delta: f32) -> Option<f32> {
+        let was = self.toss?;
         self.toss = self.toss.and_then(|toss| {
             let speed = toss.speed - GRAVITY * delta;
             let up = toss.up + 0.5 * (toss.speed + speed) * delta;
             (up > 0.0).then_some(Toss { up, speed })
         });
+        self.toss.is_none().then_some(-was.speed)
     }
 
     /// How it is shaken right now.
@@ -211,10 +213,18 @@ impl Controller {
         let was_up = ride.toss.is_some();
         if can_fly {
             ride.is_thrown(now, height);
-            ride.flies(delta);
+            if let Some(speed) = ride.flies(delta) {
+                self.may_slip(speed.max(0.0) * height);
+                if self.has_slipped() {
+                    // Its arms are needed elsewhere.
+                    (self.riding.weight, self.riding.left) = (0.0, 0.0);
+                    return;
+                }
+            }
         } else {
             (ride.heights, ride.fastest, ride.toss) = (VecDeque::new(), 0.0, None);
         }
+        let ride = &mut self.riding;
         let is_up = ride.toss.is_some();
         let shaken = shaken.or_else(|| (is_up && !was_up).then_some(Shake::Rocks));
         if is_up {

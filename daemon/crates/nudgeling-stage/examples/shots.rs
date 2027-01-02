@@ -792,8 +792,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.play(if name == "ladder_gone" { 1.15 } else { 3.0 });
                 }
             }
-            // The window she sits on is pulled up fast and stops: "toss@0.3" (so long after that).
-            _ if name.starts_with("toss") => {
+            // The window she sits on is pulled up fast and stops: "toss@0.3" (so long after that), "catch@1.2": she
+            // misses her seat and catches the edge.
+            _ if name.starts_with("toss@") || name.starts_with("catch@") => {
+                s.stage.set_misses(if name.starts_with("catch") { 1.0 } else { 0.0 });
                 let seconds = name.split_once('@').map_or("0.3", |(_, seconds)| seconds);
                 let seat = |y: f32| json!({"x": 1000, "y": y as i32});
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": seat(700.0)}))?;

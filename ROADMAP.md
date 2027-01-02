@@ -12,7 +12,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - looking over windows, hiding behind them in hide and seek, and the ladder at high windows: whether places are found often enough
 - behind the windows: whether it finds free places quickly enough without running to and fro
 - windows side by side with real programs, above all those that do not get small; whether the way a window gives way under it is smooth
-- the way to the clock for alarms, and being thrown into the air: whether that is fun or in the way
+- the way to the clock for alarms, being thrown into the air and hanging from the edge: whether that is fun or in the way
 - behind the windows: how it feels to be shoved aside by a dragged window, up to the edge of the screen
 - a menu that is moved, also over to another monitor with another scale
 - a friend and the figure talking close together: whether the bubble that matters is always in front
@@ -146,11 +146,9 @@ Not planned at first: use away from home and push messages, which need a server 
 **More interaction with windows and the taskbar**
 
 Built from this list on 2 January 2027: looking over and hiding behind windows, windows side by side on request, a window that gives way
-when the figure lands on it, being thrown into the air by it, the way to the clock, and cheering on a progress bar.
+when the figure lands on it, being thrown into the air by it, catching its edge, the way to the clock, and cheering on a progress bar.
 
 Worth building, roughly in this order. Whatever moves real windows stays behind `nudges_windows` or a request, and pranks behind `mischief`.
-- *Hanging on*: thrown off its window, it sometimes catches the edge with both hands, dangles and pulls itself up again. The jump to a high
-  window has these poses already.
 - *Messenger*: a program flashes in the taskbar, and it goes to that button and knocks. Windows tells which window flashes
   (`HSHELL_FLASH`), UI Automation where its button is. Needs a switch of its own, since it notices who wants something from the user.
 - *Ball from window to window* with a visitor; the ball already goes by the daemon.

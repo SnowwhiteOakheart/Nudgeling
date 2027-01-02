@@ -37,7 +37,7 @@ use crate::ipc::StageHub;
 use crate::life::{self, Life, SharedCompanion, StageView, Stunt, TAKES_LADDER};
 use crate::noises::Noise;
 use crate::pastimes::{self, Pastimes};
-use crate::perch::{PerchError, Percher};
+use crate::perch::{Onto, PerchError, Percher};
 use crate::reflexes::{GAME_BUBBLE_MS, Games};
 
 /// Name of the tool for the language model.
@@ -837,16 +837,19 @@ impl Body {
         match what {
             Move::Ladder if self.percher.is_sitting() => {
                 self.on_the_floor(|body| {
-                    if let Err(err) = body.climb_ladder(STAY) {
+                    if let Err(err) = body.climb_ladder(Onto::Active, STAY) {
                         tracing::debug!(%err, "no place for a ladder");
                     }
                 });
                 Ok(())
             }
-            Move::Ladder => self.climb_ladder(STAY).map(|_| ()).map_err(|err| {
-                tracing::debug!(%err, "no place for a ladder");
-                "there is no window that is high enough and has room beside it for a ladder"
-            }),
+            Move::Ladder => self
+                .climb_ladder(Onto::Active, STAY)
+                .map(|_| ())
+                .map_err(|err| {
+                    tracing::debug!(%err, "no place for a ladder");
+                    "there is no window that is high enough and has room beside it for a ladder"
+                }),
             Move::LookOver if self.percher.is_sitting() => {
                 self.on_the_floor(|body| {
                     if let Err(err) = body.look_over() {
@@ -861,10 +864,14 @@ impl Body {
             }),
             Move::Sit => {
                 let (roll, takes) = life::lock(&self.companion).rolls();
-                if takes < TAKES_LADDER && self.climb_ladder(STAY).is_ok() {
+                let wanted = self.percher.window_to_sit_on();
+                if takes < TAKES_LADDER
+                    && let Some(window) = wanted
+                    && self.climb_ladder(Onto::Only(window), STAY).is_ok()
+                {
                     return Ok(());
                 }
-                self.percher.sit(None, roll, STAY).map_err(|err| {
+                self.percher.sit(wanted, roll, STAY).map_err(|err| {
                     tracing::debug!(%err, "nowhere to sit");
                     "there is no window with a free upper edge and room above it"
                 })?;
@@ -1420,10 +1427,10 @@ impl Body {
     ///
     /// # Errors
     /// See [`PerchError`].
-    pub(crate) fn climb_ladder(&self, stay: Duration) -> Result<String, PerchError> {
+    pub(crate) fn climb_ladder(&self, onto: Onto, stay: Duration) -> Result<String, PerchError> {
         let stand = self.view().stand().ok_or(PerchError::NoStage)?;
         let rolls = life::lock(&self.companion).rolls();
-        (self.percher.climb_ladder(stand, rolls, stay)).map(|window| window.title)
+        (self.percher.climb_ladder(onto, stand, rolls, stay)).map(|window| window.title)
     }
 
     /// Walks around on its window; how it gets down is up to its mood, or

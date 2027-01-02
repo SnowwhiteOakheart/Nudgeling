@@ -918,7 +918,7 @@ impl DesktopTools {
         }
         let target = args.get("target").and_then(Value::as_str).unwrap_or("any");
         let wanted = if target.trim().is_empty() || target.eq_ignore_ascii_case("any") {
-            None
+            percher.window_to_sit_on()
         } else {
             match self.find_window(target) {
                 Ok(window) => Some(window.id),

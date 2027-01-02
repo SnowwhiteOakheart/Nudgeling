@@ -29,7 +29,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur zieht sich hinter einem Fenster hoch: Erst siehst du ihre Hände am oberen Rand, dann ihre Augen, und zuletzt stützt sie sich auf die verschränkten Arme und schaut dich an. Das macht sie von selbst, oder wenn du sagst „Schau mal über das Fenster“.
 - Sag „Stell die Fenster nebeneinander“ oder „Räum meine Fenster auf“, und deine Figur schiebt bis zu vier Fenster so zurecht, dass keines ein anderes verdeckt. Du kannst sie auch nennen: „Stell Word und Firefox nebeneinander“.
 - Beim Versteckspiel versteckt sich deine Figur jetzt auch hinter deinen Fenstern. Achte auf Hände und Augen an einem oberen Rand.
-- Zieh das Fenster, auf dem deine Figur sitzt, schnell nach oben und halt an: Sie fliegt in die Luft und landet wieder auf ihrem Platz.
+- Zieh das Fenster, auf dem deine Figur sitzt, schnell nach oben und halt an: Sie fliegt in die Luft und landet wieder auf ihrem Platz. Manchmal verfehlt sie ihn, fängt sich mit beiden Händen am Rand, baumelt dort und zieht sich wieder hoch.
+- Bittest du deine Figur, auf ein Fenster zu klettern oder sich darauf zu setzen, nimmt sie jetzt das, in dem du gerade arbeitest, wenn dort Platz ist. Sonst sucht sie sich ein anderes.
 - Darf deine Figur Fenster bewegen, gibt ein Fenster ein wenig nach, wenn sie darauf landet, und federt zurück.
 - Klingelt ein Wecker, steht ein Termin an oder ist der Akku fast leer, geht deine Figur zur Uhr in der Taskleiste und zeigt darauf. Bisher nur unter Windows.
 - Passt deine Figur für dich auf einen Fortschrittsbalken auf, geht sie zu ihm und feuert ihn an.

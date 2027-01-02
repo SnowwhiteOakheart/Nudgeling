@@ -5,6 +5,7 @@ use nudgeling_figure::rig::BodyState;
 use nudgeling_protocol::{FloorPose, Locomotion, WindowId};
 
 use super::carry::Carry;
+use super::ride::GRAVITY;
 use super::{Controller, Event};
 use crate::body::carry_physics::SIDE_MARGIN;
 use crate::geom::{move_toward, smoothstep};
@@ -23,9 +24,9 @@ const PULL_UP_TIME: f32 = 0.9;
 /// Height of the edge above the feet while hanging, in body heights.
 pub(super) const REACH: f32 = 1.16;
 /// Distance of each hand from the middle, in body heights.
-const GRIP_WIDTH: f32 = 0.1;
+pub(super) const GRIP_WIDTH: f32 = 0.1;
 /// The hands are a little in front of the body (m).
-const GRIP_DEPTH: f32 = 0.06;
+pub(super) const GRIP_DEPTH: f32 = 0.06;
 /// Lying it is seen from the side.
 const LYING_FACING: f32 = 0.86;
 /// Meditating it closes its eyes within this time (s).
@@ -41,6 +42,8 @@ pub(super) enum Perch {
     /// On the way below the window.
     Approach,
     Jump,
+    /// Missed its seat and slides down past the edge (`slip.rs`).
+    Slip,
     Hang,
     PullUp,
     Seated,
@@ -82,7 +85,7 @@ pub(super) struct Perching {
     /// When the window it sits on last moved.
     pub moved_at: f64,
     pub jump_from: Vec2,
-    jump_time: f32,
+    pub jump_time: f32,
     /// The jump goes from one window to another.
     pub leaps: bool,
     /// The jump ends hanging from the edge.
@@ -197,6 +200,9 @@ impl Controller {
     /// Where its seat is right now, or would be.
     #[must_use]
     pub fn seat_px(&self) -> Vec2 {
+        if self.has_slipped() {
+            return self.perch.seat;
+        }
         self.anchor - self.seat_drop()
     }
 
@@ -259,11 +265,12 @@ impl Controller {
         }
     }
 
-    /// The window it sits on or walks around on.
+    /// The window it sits on, walks around on or dangles from.
     #[must_use]
     pub fn seated_on(&self) -> Option<WindowId> {
         (matches!(self.perch.state, Perch::Seated | Perch::Explore)
             || self.is_up_behind()
+            || self.has_slipped()
             || self.leans())
         .then_some(self.perch.window)
     }
@@ -292,7 +299,7 @@ impl Controller {
     }
 
     /// Root position while it hangs from the edge by its hands.
-    fn hang_anchor(&self) -> Vec2 {
+    pub(super) fn hang_anchor(&self) -> Vec2 {
         self.perch.seat + vec2(0.0, self.height_px() * REACH)
     }
 
@@ -306,6 +313,7 @@ impl Controller {
     }
 
     pub(super) fn jump(&mut self) {
+        self.climbs_up();
         self.walk.is_moving = false;
         self.perch.leaps = self.perch.state == Perch::Seated;
         self.perch.climbs = self.hang_anchor().y < self.anchor.y - 1.0;
@@ -339,12 +347,19 @@ impl Controller {
                 }
             }
             Perch::Jump => self.update_jump(delta),
+            Perch::Slip => self.update_slip(delta, GRAVITY),
             Perch::Hang => {
                 self.perch.jump_time += delta;
-                self.anchor = self.hang_anchor();
+                let is_over = if self.has_slipped() {
+                    self.anchor = self.dangling_anchor(self.perch.jump_time);
+                    self.has_dangled()
+                } else {
+                    self.anchor = self.hang_anchor();
+                    self.perch.jump_time >= HANG_TIME
+                };
                 self.sync_position();
                 self.hold_edge(GRIP_WIDTH, 1.0);
-                if self.perch.jump_time >= HANG_TIME {
+                if is_over {
                     self.perch.state = Perch::PullUp;
                     self.perch.jump_time = 0.0;
                 }
@@ -411,12 +426,17 @@ impl Controller {
             return;
         }
         if self.perch.climbs {
-            self.perch.state = Perch::Hang;
-            self.perch.jump_time = 0.0;
+            self.hang();
             self.rig.set_facing(0.0);
         } else {
             self.sit();
         }
+    }
+
+    /// Its hands have the edge.
+    pub(super) fn hang(&mut self) {
+        self.perch.state = Perch::Hang;
+        self.perch.jump_time = 0.0;
     }
 
     pub(super) fn sit(&mut self) {

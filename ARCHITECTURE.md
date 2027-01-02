@@ -397,7 +397,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   its legs hang up to 90 px below it already; otherwise it falls to the floor.
 * The daemon picks the seat: a free stretch of a window's upper edge with room for the body above and
   the legs below, not under other windows, away from the window buttons and preferably not on the
-  active window. The window itself is never moved.
+  active window, unless the user asks it to sit or climb somewhere: then the active one comes first (`active_first`). The window itself is never moved.
 * The stage walks below it, jumps up (it catches the edge of a high window with its hands, hangs and pulls itself
   up) and names the window in `avatar_state.seated_on`. While the user
   moves the window the daemon streams `seat_moved` (up to 60 Hz).
@@ -1007,7 +1007,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   Silent in quiet hours, in full screen, in a meeting, when muted, hidden or watched by others.
 * **Playing without a menu** (`play.rs`, `life/mischief.rs`): `set_ride` tells the stage how it takes a shaken seat (`ride.rs`: clings,
   balances, enjoys, falls off), `seat_shaken` comes back.
-  A window that stops at once on its way up throws it off its seat (`Toss`), onto which it falls back. A waved pointer (`pointer_waved`) starts `chase_pointer` (`chase.rs`).
+  A window that stops at once on its way up throws it off its seat (`Toss`), onto which it falls back. In 40 % of these falls it misses it (`slip.rs`), if it can hang
+  there without touching the floor: `Perch::Slip`, `Hang` and `PullUp`, while it swings out like a pendulum. For the daemon it stays `seated_on` that window. A waved pointer (`pointer_waved`) starts `chase_pointer` (`chase.rs`).
 * **Pranks** (setting `mischief`, off at first): pointer, front, icons; at least 14 minutes apart, never in quiet hours, full screen, a
   meeting or before others. What the user does within 90 s is the answer (`answers_prank`) and shapes its traits; a shy figure tidies up.
 * **Threads over days** (`threads.rs`): each figure may have one goal (`Goals` in its `Nature`: book, handstand, fish; the traits weigh

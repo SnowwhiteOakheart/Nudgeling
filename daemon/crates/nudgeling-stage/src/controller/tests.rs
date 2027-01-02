@@ -1015,6 +1015,7 @@ fn a_window_that_stops_on_its_way_up_throws_it() {
     // How far above its seat it gets when the window goes up by `speed` (px/s).
     let flies = |speed: f32| {
         let mut c = controller();
+        c.set_misses(0.0);
         let mut seat = vec2(1300.0, 1100.0);
         c.sit_on(WINDOW, seat, false);
         run(&mut c, 8.0);
@@ -1040,6 +1041,75 @@ fn a_window_that_stops_on_its_way_up_throws_it() {
     assert!(flies(1.5 * controller().height_px()).abs() < 0.01);
     let high = flies(5.0 * controller().height_px());
     assert!((0.3..0.8).contains(&high), "{high}");
+}
+
+/// Sits on a window that throws it into the air, and misses its seat.
+fn misses_its_seat(y: f32) -> (Controller, Vec2) {
+    let mut c = controller();
+    c.set_misses(1.0);
+    let mut seat = vec2(1300.0, y);
+    c.sit_on(WINDOW, seat, false);
+    run(&mut c, 8.0);
+    let speed = 5.0 * c.height_px();
+    for _ in 0..18 {
+        seat.y -= speed * DT;
+        c.move_seat(WINDOW, seat);
+        run(&mut c, DT);
+    }
+    for _ in 0..150 {
+        run(&mut c, DT);
+        if c.perch.state == Perch::Slip {
+            break;
+        }
+    }
+    (c, seat)
+}
+
+#[test]
+fn catches_the_edge_when_it_misses_its_seat() {
+    let (mut c, mut seat) = misses_its_seat(1100.0);
+    assert_eq!(c.perch.state, Perch::Slip);
+    let (mut lowest, mut aside, mut was) = (f32::MIN, 0.0_f32, c.anchor);
+    for _ in 0..240 {
+        run(&mut c, DT);
+        assert_eq!(c.seated_on(), Some(WINDOW), "for the daemon it never left");
+        assert!(c.anchor.distance(was) < 0.12 * c.height_px(), "no jumps");
+        was = c.anchor;
+        lowest = lowest.max((c.anchor.y - seat.y) / c.height_px());
+        aside = aside.max((c.anchor.x - seat.x).abs() / c.height_px());
+    }
+    assert!(
+        (lowest - REACH).abs() < 0.02,
+        "hangs at arm's length: {lowest}"
+    );
+    assert!((0.1..0.4).contains(&aside), "swings: {aside}");
+    run(&mut c, 1.0);
+    assert!(
+        c.is_at_rest() && near(c.seat_px(), seat),
+        "sits there again"
+    );
+
+    // It goes along with the window, and falls when that is closed.
+    (c, seat) = misses_its_seat(1100.0);
+    run(&mut c, 1.0);
+    assert_eq!(c.perch.state, Perch::Hang);
+    seat.x += 60.0;
+    c.move_seat(WINDOW, seat);
+    run(&mut c, DT);
+    assert!((c.anchor.x - seat.x).abs() < 0.4 * c.height_px());
+    c.leave_seat();
+    run(&mut c, 4.0);
+    assert!(c.is_free() && c.seated_on().is_none());
+    assert!(c.lean.tilt.abs() < 0.01, "stands upright");
+}
+
+#[test]
+fn lands_on_its_seat_where_it_cannot_hang() {
+    let c = controller();
+    let low = c.space.layout.floor_at(vec2(1300.0, 1100.0)) - 0.8 * c.height_px();
+    // The window ends up that low.
+    let (c, _) = misses_its_seat(low + 5.0 * c.height_px() * 18.0 * DT);
+    assert_ne!(c.perch.state, Perch::Slip);
 }
 
 #[test]

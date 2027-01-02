@@ -427,6 +427,12 @@ impl Stage {
         self.treat.is_held()
     }
 
+    /// How often it misses its seat when its window throws it into the air, from
+    /// 0 (never) to 1 (always).
+    pub const fn set_misses(&mut self, share: f32) {
+        self.controller.set_misses(share);
+    }
+
     /// The spot between its feet, desktop pixels.
     #[must_use]
     pub fn anchor(&self) -> Vec2 {

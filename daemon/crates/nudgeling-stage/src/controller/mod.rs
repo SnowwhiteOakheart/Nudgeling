@@ -12,6 +12,7 @@ mod peek;
 mod perch;
 mod pull;
 mod ride;
+mod slip;
 mod squeeze;
 mod stumble;
 mod talk;
@@ -105,6 +106,7 @@ pub struct Controller {
     trip: trip::Exploring,
     ladder: ladder::Laddering,
     riding: ride::Riding,
+    slip: slip::Slipping,
     lean: lean::Leaning,
     peek: peek::Peeking,
     stumbling: Option<stumble::Stumbling>,
@@ -159,6 +161,7 @@ impl Controller {
             trip: trip::Exploring::default(),
             ladder: ladder::Laddering::default(),
             riding: ride::Riding::default(),
+            slip: slip::Slipping::default(),
             lean: lean::Leaning::default(),
             peek: peek::Peeking::default(),
             stumbling: None,

@@ -71,7 +71,7 @@ use crate::near::{self, Near};
 use crate::noises::Noise;
 use crate::notes::Notes;
 use crate::pastimes::Pastimes;
-use crate::perch::{PerchError, Percher};
+use crate::perch::{Onto, PerchError, Percher};
 use crate::photos::{self, Photos};
 use crate::playtime::is_short;
 use crate::recess::Recess;
@@ -4195,7 +4195,7 @@ impl Life {
     /// # Errors
     /// See [`PerchError`].
     pub fn climb_ladder(&self, stay: Duration) -> Result<String, PerchError> {
-        self.body().climb_ladder(stay)
+        self.body().climb_ladder(Onto::Any, stay)
     }
 
     /// Pulls itself up behind a window and looks over it.

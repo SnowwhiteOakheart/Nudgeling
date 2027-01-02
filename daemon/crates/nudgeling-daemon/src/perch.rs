@@ -261,6 +261,24 @@ fn find_seat_with(
     Some((index, ledge.from + along as i32))
 }
 
+/// The windows as the user thinks of them: the active one, then from front to
+/// back. While they talk to the figure none is active, and the front one was.
+fn active_first(windows: &[WindowInfo]) -> impl Iterator<Item = WindowId> {
+    let is_active = |w: &&WindowInfo| w.is_foreground;
+    let active = windows.iter().filter(is_active);
+    let others = windows.iter().filter(|w| !w.is_foreground);
+    active.chain(others).map(|w| w.id)
+}
+
+/// The windows it may climb onto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Onto {
+    Any,
+    /// The active one if there is room, otherwise the next one.
+    Active,
+    Only(WindowId),
+}
+
 /// Somebody who wants to look over a window.
 #[derive(Debug, Clone, Copy)]
 struct Lookout {
@@ -452,6 +470,7 @@ fn seat_by_ladder(
 fn find_ladder(
     windows: &[WindowInfo],
     screens: &[ScreenRect],
+    wanted: Option<WindowId>,
     height: i32,
     rolls: (f32, f32),
 ) -> Option<(usize, i32, ScreenPoint)> {
@@ -470,6 +489,9 @@ fn find_ladder(
     };
     let mut places = Vec::new();
     for (index, window) in windows.iter().enumerate() {
+        if wanted.is_some_and(|id| id != window.id) {
+            continue;
+        }
         let before = places.len();
         for ledge in ledges(windows, index, screens, HEADROOM_PX) {
             let along = (ledge.to - ledge.from) as f32 * rolls.1.clamp(0.0, 1.0);
@@ -926,6 +948,15 @@ impl Percher {
         })
     }
 
+    /// Where the user means when they ask it to sit on a window: the active one,
+    /// or the next one with room for it.
+    pub(crate) fn window_to_sit_on(&self) -> Option<WindowId> {
+        let windows = self.desktop.get_visible_windows().ok()?;
+        let state = self.lock();
+        active_first(&windows)
+            .find(|id| find_seat(&windows, &state.screens, Some(*id), 0.5).is_some())
+    }
+
     /// Like [`Self::sit`] on any window, with its legs hanging down. If it sits
     /// that way already, it stays there.
     ///
@@ -1096,6 +1127,7 @@ impl Percher {
     /// See [`PerchError`].
     pub(crate) fn climb_ladder(
         &self,
+        onto: Onto,
         stand: Stand,
         rolls: (f32, f32),
         stay: Duration,
@@ -1108,8 +1140,13 @@ impl Percher {
         }
         let mut windows = self.desktop.get_visible_windows()?;
         let mut state = self.lock();
-        let (index, x, edge) = find_ladder(&windows, &state.screens, stand.height, rolls)
-            .ok_or(PerchError::NoCorner)?;
+        let find = |wanted| find_ladder(&windows, &state.screens, wanted, stand.height, rolls);
+        let place = match onto {
+            Onto::Any => find(None),
+            Onto::Active => active_first(&windows).find_map(|id| find(Some(id))),
+            Onto::Only(id) => find(Some(id)),
+        };
+        let (index, x, edge) = place.ok_or(PerchError::NoCorner)?;
         let window = windows.swap_remove(index);
         let ladder = LadderPlace {
             edge,
@@ -2104,7 +2141,7 @@ mod tests {
             at: ScreenPoint::new(100, 1040),
             height,
         };
-        let climb = |height| percher.climb_ladder(stand(height), (0.9, 0.5), far);
+        let climb = |height| percher.climb_ladder(Onto::Any, stand(height), (0.9, 0.5), far);
         assert!(climb(700).is_err(), "it is nearly as high as the window");
         climb(300).expect("room on the right");
         let Ok(DaemonToStage::SitOnWindow {
@@ -2139,6 +2176,37 @@ mod tests {
         percher.leave();
         desktop.insert_window(window(1, ScreenRect::new(500, 60, 1300, 700)));
         assert!(climb(300).is_err(), "not even for that");
+    }
+
+    #[tokio::test]
+    async fn climbs_onto_the_active_window_when_asked() {
+        let (percher, desktop) = percher();
+        percher.hub.has_stage_for_test();
+        let far = Duration::from_secs(60);
+        let stand = Stand {
+            at: ScreenPoint::new(100, 1040),
+            height: 300,
+        };
+        let climbs = |onto| {
+            let climbed = percher.climb_ladder(onto, stand, (0.0, 0.5), far);
+            percher.leave();
+            climbed.ok().map(|window| window.id)
+        };
+        // The percher's own window is not active.
+        let other = desktop.get_visible_windows().expect("windows")[0].id;
+        let active = |rect| WindowInfo {
+            is_foreground: true,
+            ..window(2, rect)
+        };
+        desktop.insert_window(active(ScreenRect::new(1250, 450, 400, 450)));
+        assert_eq!(climbs(Onto::Active), Some(WindowId(2)));
+        assert_eq!(percher.window_to_sit_on(), Some(WindowId(2)));
+        assert_eq!(climbs(Onto::Only(other)), Some(other));
+        // No room above it.
+        desktop.insert_window(active(ScreenRect::new(1250, 10, 400, 450)));
+        assert_eq!(climbs(Onto::Active), Some(other));
+        assert_eq!(percher.window_to_sit_on(), Some(other));
+        assert_eq!(climbs(Onto::Only(WindowId(2))), None);
     }
 
     #[test]
