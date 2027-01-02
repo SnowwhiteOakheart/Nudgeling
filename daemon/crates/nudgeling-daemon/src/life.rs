@@ -65,6 +65,7 @@ use crate::conversation::{Conversation, GuestVoice};
 use crate::discretion::{self, Discretion};
 use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
+use crate::flashing::Flashing;
 use crate::foley::Foley;
 use crate::ipc::StageHub;
 use crate::near::{self, Near};
@@ -737,6 +738,7 @@ struct Senses {
     usage: Usage,
     /// Whether key presses are counted; `None` until it was asked for.
     counts_keys: Option<bool>,
+    flashing: Flashing,
     music: Music,
     computer: Computer,
     types_along: TypesAlong,
@@ -1988,6 +1990,60 @@ impl Life {
         }
     }
 
+    /// Hears which program flashes in the taskbar, if the user allows it.
+    fn hear_flashing(&self, wanted: bool) {
+        let mut senses = self.lock_senses();
+        if senses.flashing.listens != Some(wanted) {
+            senses.flashing.listens = Some(wanted);
+            senses.flashing.forget();
+            if let Err(err) = self.desktop.watch_flashing(wanted) {
+                tracing::debug!(%err, "flashing programs go unnoticed");
+            }
+        }
+        if wanted && let Ok(windows) = self.desktop.flashed() {
+            senses.flashing.heard(Instant::now(), windows);
+        }
+    }
+
+    /// Goes to the program that flashes in the taskbar and points at it. Which
+    /// one it is, it does not say. `false`: nothing to tell.
+    async fn points_at_flashing(&self) -> bool {
+        let Some(window) = self.lock_senses().flashing.due(Instant::now()) else {
+            return false;
+        };
+        let is_open = match self.desktop.window_info(window) {
+            Ok(info) if info.is_foreground => {
+                self.lock_senses().flashing.looked_at(window);
+                return false;
+            }
+            Ok(_) => true,
+            Err(_) => false,
+        };
+        let desktop = Arc::clone(&self.desktop);
+        let button = if is_open {
+            tokio::task::spawn_blocking(move || desktop.taskbar_button(window))
+                .await
+                .ok()
+                .and_then(|button| {
+                    button
+                        .inspect_err(|err| tracing::debug!(%err, "no button in the taskbar"))
+                        .ok()
+                })
+                .flatten()
+        } else {
+            None
+        };
+        let goes = button.is_some_and(|button| self.body().points_at_button(button));
+        self.lock_senses()
+            .flashing
+            .told(Instant::now(), window, goes);
+        if goes {
+            tracing::debug!("goes to a program that flashes");
+            self.remark_on(None, Topic::Flashing, Topic::Flashing);
+        }
+        goes
+    }
+
     /// Dances as long as the computer plays music. Only how loud it is counts;
     /// nothing of it is kept.
     async fn hear_music(&self, now: Now, may_dance: bool) {
@@ -3178,6 +3234,7 @@ impl Life {
         }
         self.puts_icons_back().await;
         self.feel_typing(Now::at(&ZonedDateTime::now()), false);
+        self.hear_flashing(false);
         let ears = self.lock_ears().take();
         drop(ears);
         // Shut down before the user was told: it rings after the restart.
@@ -3214,6 +3271,7 @@ impl Life {
         );
         let is_hidden = self.is_hidden();
         self.feel_typing(now, settings.sees_typing() && !is_hidden);
+        self.hear_flashing(settings.notices_flashing && !is_hidden);
         // Put away it does not watch. "Not agreed" would delete the titles.
         if !is_hidden || !settings.keeps_titles() {
             self.keep_titles(now, settings.keeps_titles(), idle).await;
@@ -3419,6 +3477,11 @@ impl Life {
         };
         let typing = self.lock_senses().typing.is_typing(now.ms);
         let doing = self.pastimes.doing();
+        // Behind the windows nobody would see where it points.
+        let may_go = has_stage && !settings.is_behind && held.may_wander();
+        if may_go && is_there && !typing && doing.is_none() && self.points_at_flashing().await {
+            return;
+        }
         let mut every = settings.rests_every();
         if !has_stage || !held.may_wander() {
             every.moves = 0;
@@ -5062,6 +5125,50 @@ mod tests {
         let life = behind(&desktop, true);
         *life.lock_stage() = StageView::at(screen, 400, false);
         assert_eq!(walks(&life), None, "a window may be there");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn points_at_a_program_that_flashes() {
+        let desktop = Arc::new(MockDesktop::new());
+        desktop.insert_window(window(1, 300, false));
+        desktop.insert_window(window(2, 300, true));
+        let life = behind(&desktop, false);
+        let screen = ScreenRect::new(0, 0, 1920, 1080);
+        *life.lock_stage() = StageView::at(screen, 400, false);
+        let button = ScreenRect::new(1200, 1032, 50, 48);
+        let wait = || tokio::time::advance(Duration::from_secs(10));
+        let mut sent = life.hub.subscribe_commands();
+        let mut walks_to = || {
+            std::iter::from_fn(|| sent.try_recv().ok()).find_map(|message| match message {
+                DaemonToStage::MoveAvatar { target, .. } => Some(target.x),
+                _ => None,
+            })
+        };
+        life.hear_flashing(false);
+        desktop.flash(WindowId(1), Some(button));
+        life.hear_flashing(true);
+        wait().await;
+        assert!(!life.points_at_flashing().await, "nobody listened then");
+
+        desktop.flash(WindowId(2), Some(button));
+        life.hear_flashing(true);
+        wait().await;
+        assert!(!life.points_at_flashing().await, "the user is there");
+
+        desktop.flash(WindowId(1), None);
+        life.hear_flashing(true);
+        assert!(!life.points_at_flashing().await, "they may look themself");
+        wait().await;
+        assert!(life.points_at_flashing().await);
+        let x = walks_to().expect("goes there");
+        assert!((1000..1200).contains(&x), "right beside it: {x}");
+
+        desktop.flash(WindowId(1), None);
+        life.hear_flashing(true);
+        wait().await;
+        assert!(!life.points_at_flashing().await, "told already");
+        life.hear_flashing(false);
+        assert!(desktop.flashed().is_err(), "nobody listens any more");
     }
 
     #[tokio::test(start_paused = true)]

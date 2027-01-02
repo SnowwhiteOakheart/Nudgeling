@@ -1200,6 +1200,29 @@ impl Stay<'_> {
             tracing::debug!(%err, "the friends do not sit down");
             return None;
         }
+        self.both_sit().await
+    }
+
+    /// Each on a window of its own, opposite of each other.
+    async fn sit_across(&self, stay: Duration) -> Done {
+        let host = self.visits.life.percher();
+        if host.is_sitting() || self.percher.is_sitting() {
+            self.gets_down().await;
+        }
+        let (at, guest) = self.visits.life.stand().zip(*self.place.borrow())?;
+        let is_left = at.at.x <= guest.at.x;
+        let height = at.height.max(guest.height);
+        let stay = stay + SEATED_WITHIN + GETS_DOWN;
+        if let Err(err) = host.sit_across(self.percher, is_left, height, stay) {
+            tracing::debug!(%err, "no two windows to throw a ball");
+            return None;
+        }
+        self.both_sit().await
+    }
+
+    /// Waits until both sit; if one cannot, both get down again.
+    async fn both_sit(&self) -> Done {
+        let host = self.visits.life.percher();
         let seated = async {
             while !(host.has_arrived() && self.percher.has_arrived()) {
                 if !(host.is_sitting() && self.percher.is_sitting()) {

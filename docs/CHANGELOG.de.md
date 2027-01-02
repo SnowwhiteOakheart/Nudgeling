@@ -34,6 +34,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Darf deine Figur Fenster bewegen, gibt ein Fenster ein wenig nach, wenn sie darauf landet, und federt zurück.
 - Klingelt ein Wecker, steht ein Termin an oder ist der Akku fast leer, geht deine Figur zur Uhr in der Taskleiste und zeigt darauf. Bisher nur unter Windows.
 - Passt deine Figur für dich auf einen Fortschrittsbalken auf, geht sie zu ihm und feuert ihn an.
+- Blinkt ein Programm in der Taskleiste und du schaust nicht hin, geht deine Figur zu seinem Knopf, zeigt darauf und klopft an. Einschalten kannst du das unter Einstellungen → Tagesablauf → Auf blinkende Programme zeigen; am Anfang ist es aus. Bisher nur unter Windows.
+- Kommt ein Freund zu Besuch, setzen sich die beiden jetzt auch auf zwei Fenster und werfen sich von dort einen Ball zu.
 
 ### Changed
 
@@ -55,6 +57,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Deine Figur flackert nicht mehr und springt nicht mehr kurz zur Seite, wenn sie mit der Leiter auf ein Fenster klettert.
 - Ganz nah bei dir sagte deine Figur, dass sie etwas gefunden hat, zeigte es aber nicht. Jetzt hält sie es dir auch dort hin.
 
 ## [0.14.0] - 2026-12-31

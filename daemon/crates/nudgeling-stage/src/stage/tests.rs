@@ -109,6 +109,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         comments_games: false,
         full_access: None,
         notices_computer: true,
+        notices_flashing: false,
         starts_with_system: None,
         accessory: nudgeling_protocol::Accessory::None,
         accessories: Vec::new(),

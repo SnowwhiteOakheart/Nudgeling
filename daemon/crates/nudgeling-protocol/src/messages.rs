@@ -499,6 +499,9 @@ pub enum DaemonToStage {
         /// It notices the battery and how busy the computer is.
         #[serde(default)]
         notices_computer: bool,
+        /// It notices which program flashes in the taskbar and points at it.
+        #[serde(default)]
+        notices_flashing: bool,
         /// It starts with the user's session. Missing where that is impossible.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         starts_with_system: Option<bool>,
@@ -2672,6 +2675,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         notices_computer: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        notices_flashing: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         starts_with_system: Option<bool>,

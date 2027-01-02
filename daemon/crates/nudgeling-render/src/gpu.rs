@@ -214,6 +214,14 @@ impl Gpu {
         Ok(None)
     }
 
+    /// Waits until everything that was submitted is drawn.
+    pub fn finish(&self) {
+        let done = (self.card.device).poll(wgpu::PollType::wait_indefinitely());
+        if let Err(error) = done {
+            tracing::debug!(%error, "the picture is not finished");
+        }
+    }
+
     /// Shows the picture; its commands have to be submitted before.
     pub fn present(&self, target: Target) {
         drop(target.view);

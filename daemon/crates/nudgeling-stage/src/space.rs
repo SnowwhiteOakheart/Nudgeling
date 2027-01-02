@@ -67,6 +67,16 @@ struct Follower {
     more_room: Vec2,
 }
 
+impl Follower {
+    /// The window with the feet at `focus`.
+    fn around(&self, focus: Vec2) -> Rect {
+        Rect::at(
+            focus - self.feet - Vec2::new(0.0, self.more_room.x),
+            self.size + Vec2::new(0.0, self.more_room.x + self.more_room.y),
+        )
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Space {
     pub layout: Layout,
@@ -193,6 +203,13 @@ impl Space {
         self.also = Some(self.also.map_or(area, |also| also.union(&area)));
     }
 
+    /// What a window that follows the figure needs once its feet are at `focus`.
+    /// Shown in good time, it does not have to grow on the way there.
+    #[must_use]
+    pub fn needed_at(&self, focus: Vec2) -> Option<Rect> {
+        self.follower.map(|f| f.around(focus))
+    }
+
     /// Without a window that follows the figure: the picture shows this part of
     /// the area from the next [`Self::aim`] on. It may reach beyond the area.
     pub fn show_only(&mut self, part: Rect) {
@@ -230,18 +247,19 @@ impl Space {
             self.window = match self.pinned {
                 Some((area, _)) => area,
                 None => {
-                    let usual = Rect::at(
-                        focus - f.feet - Vec2::new(0.0, f.more_room.x),
-                        f.size + Vec2::new(0.0, f.more_room.x + f.more_room.y),
-                    );
+                    let usual = f.around(focus);
+                    let overlay = Rect::from(self.overlay);
                     let shown = self.also.map(|also| {
                         let both = usual.union(&also);
-                        let fits = self.window.encloses(&both)
-                            && self.window.size().x <= both.size().x + SPARE;
-                        if self.is_widened && fits {
+                        let is_fine = (self.window.size()).cmple(both.size() + Vec2::splat(SPARE));
+                        if !self.is_widened || !is_fine.all() {
+                            widened(both, &overlay)
+                        } else if self.window.encloses(&both) {
                             self.window
                         } else {
-                            widened(both)
+                            // It only grows: every other size costs a moment in
+                            // which the old picture is at the wrong place.
+                            widened(both.union(&self.window), &overlay)
                         }
                     });
                     self.is_widened = shown.is_some();
@@ -329,11 +347,14 @@ impl Space {
     }
 }
 
-/// As wide as whole steps on the desktop.
-fn widened(area: Rect) -> Rect {
+/// As large as whole steps on the desktop, but not higher than `overlay` if
+/// `area` is not.
+fn widened(area: Rect, overlay: &Rect) -> Rect {
+    let min = (area.min / WIDENS).floor() * WIDENS;
+    let max = (area.max / WIDENS).ceil() * WIDENS;
     Rect {
-        min: Vec2::new((area.min.x / WIDENS).floor() * WIDENS, area.min.y.floor()),
-        max: Vec2::new((area.max.x / WIDENS).ceil() * WIDENS, area.max.y.ceil()),
+        min: Vec2::new(min.x, min.y.max(overlay.min.y).min(area.min.y.floor())),
+        max: Vec2::new(max.x, max.y.min(overlay.max.y).max(area.max.y.ceil())),
     }
 }
 

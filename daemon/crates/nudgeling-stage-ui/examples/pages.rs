@@ -53,6 +53,7 @@ fn input(language: UiLanguage) -> UiInput {
             dances_along: true,
             watches_games: true,
             notices_computer: true,
+            notices_flashing: true,
             looks_up: true,
             raw_microphone: Some(false),
             looks_for_updates: true,

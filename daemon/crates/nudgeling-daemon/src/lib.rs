@@ -59,6 +59,7 @@ pub mod eyes;
 pub mod feeling;
 pub mod figure_voices;
 pub mod files;
+mod flashing;
 pub mod foley;
 pub mod games;
 pub mod gist;

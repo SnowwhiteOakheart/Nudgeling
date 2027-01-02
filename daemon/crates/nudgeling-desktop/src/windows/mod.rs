@@ -13,6 +13,7 @@ mod capture;
 mod child_job;
 pub(crate) mod computer;
 mod controls;
+mod flashing;
 pub(crate) mod graphics_priority;
 pub(crate) mod hot_key;
 mod icons;
@@ -95,6 +96,7 @@ const OVERLAY_CLASS: &str = "NudgelingStage";
 pub struct Win32Desktop {
     excluded_pids: Mutex<HashSet<u32>>,
     key_counter: Mutex<Option<key_presses::KeyCounter>>,
+    flashing: Mutex<Option<flashing::Flashing>>,
 }
 
 impl Default for Win32Desktop {
@@ -117,6 +119,7 @@ impl Win32Desktop {
         Self {
             excluded_pids: Mutex::new(HashSet::new()),
             key_counter: Mutex::default(),
+            flashing: Mutex::default(),
         }
     }
 
@@ -513,6 +516,32 @@ impl DesktopAdapter for Win32Desktop {
 
     fn taskbar_clock(&self) -> Result<Option<ScreenRect>> {
         Ok(taskbar::clock())
+    }
+
+    fn watch_flashing(&self, on: bool) -> Result<()> {
+        let mut flashing = self.flashing.lock().unwrap_or_else(PoisonError::into_inner);
+        if !on {
+            *flashing = None;
+        } else if flashing.is_none() {
+            *flashing = Some(flashing::Flashing::start()?);
+        }
+        Ok(())
+    }
+
+    fn flashed(&self) -> Result<Vec<WindowId>> {
+        let flashing = self.flashing.lock().unwrap_or_else(PoisonError::into_inner);
+        if flashing.is_none() {
+            return Err(DesktopError::Unsupported {
+                backend: self.backend(),
+                operation: "flashed",
+                hint: "nobody asked to listen",
+            });
+        }
+        Ok(flashing::Flashing::take())
+    }
+
+    fn taskbar_button(&self, id: WindowId) -> Result<Option<ScreenRect>> {
+        taskbar::button(id)
     }
 
     fn prefers_dark(&self) -> Result<bool> {

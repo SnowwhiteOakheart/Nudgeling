@@ -333,11 +333,23 @@ impl Running {
         {
             self.stage.pressed_anywhere(at);
         }
-        self.place();
+        // Another size comes together with its picture.
+        let waits = self.changes_size();
+        if !waits {
+            self.place();
+        }
         self.switch_clicks(now);
         self.switch_layer(now);
 
-        let raw = self.input.take_egui_input(&self.window);
+        let mut raw = self.input.take_egui_input(&self.window);
+        if waits {
+            let (size, points) = (
+                size_of(self.stage.window()).cast::<f32>(),
+                egui_winit::pixels_per_point(&self.front.ctx, &self.window),
+            );
+            let size = egui::vec2(size.width, size.height) / points;
+            raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size));
+        }
         let output = self.front.frame(&mut self.stage, raw);
         self.input
             .handle_platform_output(&self.window, output.platform_output);
@@ -349,7 +361,9 @@ impl Running {
             textures: output.textures_delta,
             pixels_per_point: output.pixels_per_point,
         };
-        let is_seen = self.paint(&picture)?;
+        let is_seen = self.paint(&picture, waits)?;
+        // Unless it came with the picture.
+        self.place();
 
         for message in self.stage.take_outgoing() {
             self.client.send(message);
@@ -417,7 +431,8 @@ impl Running {
     }
 
     /// Whether there was something to draw on.
-    fn paint(&mut self, picture: &UiPicture) -> anyhow::Result<bool> {
+    /// `with_place`: the window moves to its new place in the same moment.
+    fn paint(&mut self, picture: &UiPicture, with_place: bool) -> anyhow::Result<bool> {
         if self.graphics.is_none() {
             self.renew_graphics()?;
             // The new card knows no font yet; the next frame brings all of it.
@@ -438,7 +453,16 @@ impl Running {
         match target {
             Ok(Some(target)) => {
                 painter.paint(&gpu.card, &target.view, gpu.size(), &self.stage, picture);
+                if with_place {
+                    // Otherwise the old picture is at the new place, or the
+                    // other way round, until the next one comes.
+                    gpu.finish();
+                    platform::wait_for_desktop();
+                }
                 gpu.present(target);
+                if with_place {
+                    self.place();
+                }
                 if !self.is_shown {
                     self.is_shown = true;
                     self.window.set_visible(true);
@@ -474,6 +498,12 @@ impl Running {
             None,
         );
         Ok(())
+    }
+
+    /// It gets another size now, and so its picture another corner.
+    fn changes_size(&self) -> bool {
+        let place = self.stage.window();
+        (self.placed).is_some_and(|b| (b.width, b.height) != (place.width, place.height))
     }
 
     fn place(&mut self) {

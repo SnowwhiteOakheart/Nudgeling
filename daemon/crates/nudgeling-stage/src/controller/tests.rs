@@ -1566,6 +1566,31 @@ fn climbs_a_ladder_onto_a_window() {
 }
 
 #[test]
+fn its_window_stands_still_on_the_ladder() {
+    for side in [-1.0, 1.0] {
+        let mut c = controller();
+        let height = c.height_px();
+        let floor = c.space.layout.floor_at(vec2(1500.0, 900.0));
+        let edge = floor - 2.6 * height;
+        c.space
+            .follow_with(vec2(1.6, 2.2) * height, vec2(0.8, 1.6) * height);
+        let corner = vec2(1500.0 + side * 300.0, edge);
+        c.climb_onto(WINDOW, vec2(1500.0, edge), false, corner, 600.0);
+        let mut places = Vec::new();
+        for _ in 0..1800 {
+            c.space.show_also(None);
+            c.update(DT);
+            if !c.ladder_props().is_empty() {
+                places.push(c.space.window_px());
+            }
+        }
+        assert_eq!(c.seated_on(), Some(WINDOW));
+        places.dedup();
+        assert!(places.len() <= 2, "side {side}: {places:?}");
+    }
+}
+
+#[test]
 fn falls_with_the_ladder_if_the_window_goes_away() {
     let fell = |c: &mut Controller| {
         let floor = c.space.layout.floor_at(c.anchor);

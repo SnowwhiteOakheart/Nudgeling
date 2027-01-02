@@ -476,6 +476,8 @@ topics! {
     BatteryFull,
     /// The computer works hard.
     LoadHigh,
+    /// A program flashes in the taskbar, and it points at it.
+    Flashing,
     /// `{task}` is on the list.
     TaskAdded,
     /// `{task}` is done.

@@ -51,6 +51,8 @@ const WALK_SPEED_PX: f32 = 220.0;
 const WALK_PX: i32 = 450;
 /// It keeps this far from the ends of the desktop.
 const MARGIN_PX: i32 = 80;
+/// Beside something that it shows.
+const BESIDE_PX: i32 = 280;
 /// Shorter ways do not count as going somewhere.
 const LEAST_WALK_PX: i32 = 40;
 /// Longer sentences are about something else.
@@ -1289,14 +1291,26 @@ impl Body {
 
     /// Looks at `area` somewhere on the screen, goes beside it and points at it.
     pub(crate) fn shows(&self, area: ScreenRect) {
-        self.goes_beside(area);
+        self.goes_beside(area, BESIDE_PX, None);
     }
 
     /// Goes to something that happens there, if it has nothing else to do.
     pub(crate) fn joins(&self, area: ScreenRect) {
         if self.has_time() {
-            self.goes_beside(area);
+            self.goes_beside(area, BESIDE_PX, None);
         }
+    }
+
+    /// Goes right beside a button of the taskbar, points at it and knocks;
+    /// `false` if it cannot.
+    pub(crate) fn points_at_button(&self, button: ScreenRect) -> bool {
+        /// The buttons stand close together.
+        const RIGHT_BESIDE_PX: i32 = 130;
+        let goes = self.has_time() && !self.view().close;
+        if goes {
+            self.goes_beside(button, RIGHT_BESIDE_PX, Some(Gesture::KnockGlass));
+        }
+        goes
     }
 
     /// Cheers, if it has nothing else to do.
@@ -1313,8 +1327,10 @@ impl Body {
         may && !self.view().is_busy() && self.pastimes.doing().is_none()
     }
 
-    fn goes_beside(&self, area: ScreenRect) {
-        const BESIDE_PX: i32 = 280;
+    /// `away` from its middle; points at it and does what comes `then`.
+    fn goes_beside(&self, area: ScreenRect, away: i32, then: Option<Gesture>) {
+        /// As long as it points.
+        const POINTS: Duration = Duration::from_millis(3300);
         const LOOKS: Duration = Duration::from_secs(10);
         let at = ScreenPoint::new(area.x + area.width / 2, area.y + area.height / 2);
         if let Some(life) = &self.life {
@@ -1333,7 +1349,7 @@ impl Body {
                 return;
             };
             // On its own side, so that it does not stand in front of it.
-            let beside = if x <= at.x { -BESIDE_PX } else { BESIDE_PX };
+            let beside = if x <= at.x { -away } else { away };
             let (from, to) = (ground.x + MARGIN_PX, ground.right() - MARGIN_PX);
             let target = (at.x + beside).clamp(from.min(to), to.max(from));
             let way = (target - x).abs();
@@ -1360,6 +1376,12 @@ impl Body {
                 // Something else may be wanted by now.
                 if turn() == mine {
                     hub.send(DaemonToStage::PlayGesture { gesture });
+                }
+                if let Some(gesture) = then {
+                    tokio::time::sleep(POINTS).await;
+                    if turn() == mine {
+                        hub.send(DaemonToStage::PlayGesture { gesture });
+                    }
                 }
             });
         });

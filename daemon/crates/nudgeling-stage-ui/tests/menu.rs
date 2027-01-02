@@ -2293,6 +2293,7 @@ fn accessories_and_the_new_switches() {
     switch(&mut h, "Dabei das Spiel kommentieren");
     click(&mut h, "Tagesablauf");
     switch(&mut h, "Akku und Auslastung bemerken");
+    switch(&mut h, "Auf blinkende Programme zeigen");
     click(&mut h, "Verhalten");
     switch(&mut h, "Bekommt Besuch");
     h.state_mut().ui.show_page(Page::System);
@@ -2322,6 +2323,10 @@ fn accessories_and_the_new_switches() {
             }),
             changed(SettingsChange {
                 notices_computer: Some(true),
+                ..none()
+            }),
+            changed(SettingsChange {
+                notices_flashing: Some(true),
                 ..none()
             }),
             changed(SettingsChange {

@@ -12,6 +12,10 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - looking over windows, hiding behind them in hide and seek, and the ladder at high windows: whether places are found often enough
 - behind the windows: whether it finds free places quickly enough without running to and fro
 - windows side by side with real programs, above all those that do not get small; whether the way a window gives way under it is smooth
+- a program that flashes in the taskbar: whether Windows tells of every one, whether the right button is found (tried with four programs), and
+  whether the figure comes at good moments
+- the ladder without flicker: the cause is gone in the tests, but only a real screen shows a single wrong frame
+- a ball from window to window with a visitor: whether two fitting windows are found often enough, and how it looks when one is moved
 - the way to the clock for alarms, being thrown into the air and hanging from the edge: whether that is fun or in the way
 - behind the windows: how it feels to be shoved aside by a dragged window, up to the edge of the screen
 - a menu that is moved, also over to another monitor with another scale
@@ -146,12 +150,10 @@ Not planned at first: use away from home and push messages, which need a server 
 **More interaction with windows and the taskbar**
 
 Built from this list on 2 January 2027: looking over and hiding behind windows, windows side by side on request, a window that gives way
-when the figure lands on it, being thrown into the air by it, catching its edge, the way to the clock, and cheering on a progress bar.
+when the figure lands on it, being thrown into the air by it, catching its edge, the way to the clock, cheering on a progress bar,
+pointing at a program that flashes in the taskbar, and a ball from window to window with a visitor.
 
 Worth building, roughly in this order. Whatever moves real windows stays behind `nudges_windows` or a request, and pranks behind `mischief`.
-- *Messenger*: a program flashes in the taskbar, and it goes to that button and knocks. Windows tells which window flashes
-  (`HSHELL_FLASH`), UI Automation where its button is. Needs a switch of its own, since it notices who wants something from the user.
-- *Ball from window to window* with a visitor; the ball already goes by the daemon.
 - *Hammock between two windows* with the ropes and hooks it has for climbing down. Nice to look at, but it needs a pose of its own, and two windows
   with the right gap are rare.
 - *Notes pinned to a window* that go along with it and hide with it.

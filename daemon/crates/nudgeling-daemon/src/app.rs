@@ -3454,6 +3454,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 comments_games,
                 full_access,
                 notices_computer,
+                notices_flashing,
                 starts_with_system,
                 accessory,
                 has_visitors,
@@ -3511,6 +3512,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.comments_games = comments_games.unwrap_or(s.comments_games);
                     s.give_full_access(full_access.unwrap_or(s.full_access));
                     s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
+                    s.notices_flashing = notices_flashing.unwrap_or(s.notices_flashing);
                     s.accessory = accessory.unwrap_or(s.accessory);
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
                     s.mischief = mischief.unwrap_or(s.mischief);

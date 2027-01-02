@@ -35,6 +35,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - If your companion may move windows, a window gives way a little when it lands on it, and springs back.
 - When an alarm rings, an appointment is near or the battery is low, your companion goes to the clock of the taskbar and points at it. So far only on Windows.
 - When your companion watches a progress bar for you, it goes to it and cheers it on.
+- If a program flashes in the taskbar and you do not look, your companion goes to its button, points at it and knocks. Switch this on under Settings → Daily life → Point at flashing programs; it is off at first. So far only on Windows.
+- When a friend visits, the two now also sit down on two windows and throw a ball to each other from there.
 
 ### Changed
 
@@ -56,6 +58,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- Your companion no longer flickers or jumps aside for a moment while it climbs onto a window with its ladder.
 - Close to you, your companion said it had found something but did not show it. Now it holds it out to you there too.
 
 ## [0.14.0] - 2026-12-31

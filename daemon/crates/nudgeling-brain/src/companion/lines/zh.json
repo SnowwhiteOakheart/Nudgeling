@@ -314,6 +314,7 @@
     "battery_charging": ["啊，新鲜的电！好吃。"],
     "battery_full": ["电池充满了，满满的！"],
     "load_high": ["呼，你的电脑在流汗。"],
+    "flashing": ["快看，这里在闪！", "下面有人找你。"],
     "task_added": ["记在清单上了：{task}。"],
     "task_done": ["{task}：完成！干得好！"],
     "task_unknown": ["清单上没有这个。"],

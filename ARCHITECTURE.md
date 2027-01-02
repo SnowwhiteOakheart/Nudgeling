@@ -192,7 +192,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", with `from_corner` asked with a very large head from a corner until it is answered; answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `shoved_in_front`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `remembers_songs`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `finds`, `makes_room`, `looks_up`, `raw_microphone` (only where the system can do it), `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `shoved_in_front`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `remembers_songs`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `notices_flashing`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `finds`, `makes_room`, `looks_up`, `raw_microphone` (only where the system can do it), `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_posture` | how it holds itself from now on: sulky, confident, proud, tender or shy; after connecting and on change |
 | `set_attention` | its part in a talk while it says nothing: `free`, `listens`, `pauses` (the user may go on) or `thinks` |
@@ -576,6 +576,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   (`--screen=N` keeps it on one). It starts on the primary monitor, or on another one if a fullscreen window covers that:
   for every start the daemon asks `fullscreen_windows` (also windows without the keyboard) and passes them as `--avoid`. It stays hidden until the first picture. Class `NudgelingStage`, by which the daemon
   knows it.
+  A change of its size can show the old picture at the new place for one frame. So it only grows while it has to show more than the figure (`Follower::aim`), the ladder
+  reserves its whole way in advance (`Space::needed_at`), and a new size is set right after the picture that belongs to it, just behind a composition of the desktop (`changes_size` in `app/window.rs`).
 * **Clicks:** what the figure covers is its silhouette (`BodyShape`: convex pieces around every bone, drawn into a
   `ClickMask` of 8 px cells) and the open panels of the UI. The stage compares it with the pointer in every frame and
   switches `WS_EX_TRANSPARENT` on its window. The window has to be layered for clicks to reach other programs. The daemon
@@ -1119,6 +1121,9 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   answer about today, and about every 45 min by day while it has its hands free, from what it knows already (nothing is asked for that).
 * **The clock of the taskbar** (`DesktopAdapter::taskbar_clock`, Windows only; it reads frames of windows, nothing else): with an alarm, an appointment or a low battery the figure goes there and points at it,
   if it has time and may walk around (`Life::goes_to_clock`). Not behind the windows.
+* **Programs that flash in the taskbar** (`flashing.rs`, switch `notices_flashing`, off at first, Windows only): the shell tells a hidden window which window flashes (`HSHELL_FLASH`, `windows/flashing.rs`).
+  If the user does not look at it within 8 seconds, the figure goes to its button, points at it and knocks; at most every 3 minutes, and for the same window again only after a look at it or half an hour.
+  UI Automation tells where the button is (`windows/taskbar.rs`): by the id of the program, its file or its title, which are compared and forgotten. Neither log nor language model hears of it.
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
   `StageHub` of its own, so messages never get mixed up. Its size makes up for
@@ -1136,7 +1141,7 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   host has the same; then another one. If nobody chose, none that slips into Chinese (`is_clear`). Its clips move the lips on the visitor's stage. It looks at the host (`LookTarget::Friend`), not at the pointer.
 * **What friends do** (`visit/stay.rs`, rules of the games in `visit/games.rs`): they talk, then do three to five things that fit the
   visitor's `Manner`, in an order of their own each time, and talk between most of them: dance (the `music` messages for the figure are passed on with the time of the next beat), guess a number,
-  rock-paper-scissors, handstands, tea, a film on one sofa (`Shared::Sofa`: both stages get the same place and `Show`, the talks are about that film or anything else), fishing or sitting on one window (`Percher::sit_beside`; the visitor has a `Percher` of
+  rock-paper-scissors, handstands, tea, a film on one sofa (`Shared::Sofa`: both stages get the same place and `Show`, the talks are about that film or anything else), fishing or sitting on one window (`Percher::sit_beside`; for the ball often on two windows, `Percher::sit_across`, where every throw starts from where they sit by then; the visitor has a `Percher` of
   its own), hide and seek, and in `visit/stay/pair.rs` board games, ball, push-ups, tricks, charades and, if the user allows them,
   a prank (`Life::prank` with all its rules; only the host touches anything of the user's). For board and ball the daemon decides every
   move and throw and sends it to both stages, so they cannot disagree; a guard puts the things away however the visit ends.

@@ -158,6 +158,9 @@ pub struct Settings {
     pub thinks_here: bool,
     /// It notices the battery and how busy the computer is.
     pub notices_computer: bool,
+    /// It notices which program flashes in the taskbar and goes there. Off
+    /// unless the user wants it: it tells that somebody wants something.
+    pub notices_flashing: bool,
     /// What it wears, if the bond brought it.
     pub accessory: Accessory,
     /// A friend visits now and then. Off unless the user wants it: a second
@@ -302,6 +305,7 @@ impl Default for Settings {
             spared: Spared::NOTHING,
             thinks_here: false,
             notices_computer: true,
+            notices_flashing: false,
             accessory: Accessory::None,
             has_visitors: false,
             mischief: false,
@@ -635,6 +639,7 @@ impl Settings {
             comments_games: self.comments_games,
             full_access: self.thinks_here.then_some(self.full_access),
             notices_computer: self.notices_computer,
+            notices_flashing: self.notices_flashing,
             starts_with_system,
             accessory: if accessories.contains(&self.accessory) {
                 self.accessory
@@ -769,6 +774,7 @@ mod tests {
         let unasked = defaults.strict_needs
             || defaults.remembers_titles
             || defaults.remembers_songs
+            || defaults.notices_flashing
             || defaults.full_access;
         assert!(!unasked, "only if the user wants it");
         let on = Settings {
@@ -815,6 +821,7 @@ mod tests {
             },
             thinks_here: defaults.thinks_here,
             notices_computer: false,
+            notices_flashing: true,
             accessory: Accessory::Crown,
             has_visitors: true,
             mischief: true,

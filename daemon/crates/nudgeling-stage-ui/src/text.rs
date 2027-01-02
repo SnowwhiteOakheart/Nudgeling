@@ -336,6 +336,8 @@ texts! {
     WeatherSource: "Der Ort geht an Open-Meteo.com, danach nur noch seine ungefähren Koordinaten. Beim automatischen Standort gehen nur diese hinaus, auf etwa einen Kilometer gerundet. Ohne Ort wird nichts abgefragt. Wetterdaten: Open-Meteo.com, CC BY 4.0.", "The place goes to Open-Meteo.com, after that only its approximate coordinates. With the automatic location only those are sent, rounded to about a kilometre. Without a place nothing is requested. Weather data by Open-Meteo.com, CC BY 4.0.", "地名会发送给 Open-Meteo.com，之后只发送大致坐标。使用自动位置时，只发送坐标，并取整到约一公里。没有设置地点就不会查询。天气数据：Open-Meteo.com，CC BY 4.0。";
     NoticeComputer: "Akku und Auslastung bemerken", "Notice battery and load", "留意电量和负载";
     NoticeComputerHelp: "Sagt Bescheid, wenn der Akku leer wird.\nUnd wenn der Computer lange schwitzt.", "Tells you when the battery runs low.\nAnd when the computer works hard for long.", "电量快用完时会告诉你。\n电脑长时间高负荷运行时也会。";
+    NoticeFlashing: "Auf blinkende Programme zeigen", "Point at flashing programs", "指出闪烁的程序";
+    NoticeFlashingHelp: "Geht zu ihrem Knopf in der Taskleiste.\nSie weiß nur, welches Programm es ist, nicht warum es blinkt.", "Goes to their button in the taskbar.\nIt only knows which program it is, not why it flashes.", "它会走到任务栏上的按钮旁边。\n它只知道是哪个程序，不知道为什么闪烁。";
     StartWithSystem: "Mit Windows starten", "Start with Windows", "随 Windows 启动";
     StartWithSystemHelp: "Ist gleich da, wenn du dich anmeldest.", "Is there as soon as you sign in.", "你一登录它就在了。";
     Rest: "Energie", "Energy", "精力";

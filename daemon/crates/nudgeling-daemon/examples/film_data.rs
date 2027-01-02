@@ -34,6 +34,7 @@ fn main() -> anyhow::Result<()> {
         reads_titles: false,
         notices_typing: false,
         notices_computer: false,
+        notices_flashing: false,
         microphone: false,
         dances_along: false,
         watches_games: false,

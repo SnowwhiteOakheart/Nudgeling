@@ -177,6 +177,12 @@ impl Controller {
                 let ladder = Ladder::new(corner.at, self.ladder.side, floor, self.height_px());
                 let seat = self.seat_anchor() - corner.at;
                 let is_beside = seat.x.abs() <= BESIDE * self.height_px();
+                // Room for all of the way, so that its window stands still.
+                let up = corner.at + vec2(0.0, -0.1 * self.height_px());
+                let places = [self.anchor, ladder.base, up, self.seat_anchor()];
+                self.ladder.area = (places.into_iter())
+                    .filter_map(|feet| self.space.needed_at(feet))
+                    .reduce(|all, one| all.union(&one));
                 LadderClimb::new(ladder, self.anchor, is_beside.then_some(seat))
             }
             (None, None) => {

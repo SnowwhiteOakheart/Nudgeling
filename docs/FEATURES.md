@@ -64,7 +64,8 @@ or a handstand, which succeeds more often with practice and leaves it out of bre
 a will of its own, but gives in when you ask again. In quiet moments it meditates or does yoga on its mat, and high windows it sometimes
 climbs with a ladder, which had better have something to lean on.
 
-Ask it to put your windows side by side, and it pushes them into place. When an alarm rings it walks to the clock of the taskbar.
+Ask it to put your windows side by side, and it pushes them into place. When an alarm rings it walks to the clock of the taskbar, and if you
+like, it also shows you which program is flashing there.
 
 ## Talking
 

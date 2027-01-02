@@ -33,6 +33,12 @@ const CHATS: f32 = 0.45;
 const CATCHES: f32 = 0.8;
 const ON_BALL: f32 = 0.3;
 const FEWEST_THROWS: u32 = 8;
+/// How often they look for two windows to play from, and about how long a game
+/// takes with everything they say.
+const FROM_WINDOWS: f32 = 0.6;
+const BALL_GAME: Duration = Duration::from_secs(150);
+/// How far apart they may get while somebody moves the windows, in heights.
+const FARTHEST: i32 = 5;
 /// One round of push-ups with four of them, and most rounds.
 const PUSH_UPS: Duration = Duration::from_millis(7800);
 const PUSH_UPS_EACH: u32 = 4;
@@ -251,12 +257,33 @@ impl Stay<'_> {
         let asks = self.either();
         self.line(asks, Say::BallAsk).await?;
         self.line(other(asks), Say::Accepts).await?;
+        if self.roll() < FROM_WINDOWS && self.sit_across(BALL_GAME).await.is_some() {
+            sleep(THINKS).await;
+            let done = self.throws(asks, None).await;
+            self.gets_down().await;
+            return done;
+        }
         let pair = self.faces(190).await?;
-        let height = (pair.0.height + pair.1.height) / 2;
-        let of = |side| match side {
-            Side::Host => (pair.0, pair.1),
-            Side::Guest => (pair.1, pair.0),
-        };
+        self.throws(asks, Some(pair)).await
+    }
+
+    /// Both still sit on their windows, near enough; where they are now, as a
+    /// window may have moved.
+    fn across(&self) -> Option<(Stand, Stand)> {
+        if !(self.visits.life.percher().has_arrived() && self.percher.has_arrived()) {
+            return None;
+        }
+        let pair = self.stands()?;
+        let (away, height) = (pair.0.at.x - pair.1.at.x, pair.0.height.max(pair.1.height));
+        let beside = height..=height * FARTHEST;
+        let level = (pair.0.at.y - pair.1.at.y).abs() <= height * 3 / 2;
+        (beside.contains(&away.abs()) && level).then_some(pair)
+    }
+
+    /// They throw the ball to each other, `asks` first. `on_floor`: where they
+    /// stand; else they sit on windows.
+    async fn throws(&self, asks: Side, on_floor: Option<(Stand, Stand)>) -> Done {
+        let floor = self.visits.life.place()?.0.bottom();
         let _away = PutsAway(self.hubs());
         let mut thrower = asks;
         let flies = Duration::from_millis(
@@ -264,14 +291,24 @@ impl Stay<'_> {
         );
         for _ in 0..FEWEST_THROWS + games::part(self.roll(), 6) {
             self.is_free().await?;
-            self.still(pair)?;
+            let pair = match on_floor {
+                Some(pair) => {
+                    self.still(pair)?;
+                    pair
+                }
+                None => self.across()?,
+            };
+            let height = (pair.0.height + pair.1.height) / 2;
             let is_caught = self.roll() < CATCHES;
-            let (from, to) = of(thrower);
+            let (from, to) = match thrower {
+                Side::Host => pair,
+                Side::Guest => (pair.1, pair.0),
+            };
             let throw = |role| BallThrow {
                 role,
                 from: hands(from, to),
                 to: hands(to, from),
-                floor_y: to.at.y,
+                floor_y: if on_floor.is_some() { to.at.y } else { floor },
                 radius_px: u32::try_from(height * 55 / 1000).unwrap_or(1),
                 is_caught,
             };

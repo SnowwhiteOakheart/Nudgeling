@@ -128,7 +128,8 @@ impl Toss {
             let rolled = (at.x - throw.from.x as f32) / throw.radius_px.max(1) as f32;
             self.props = ball(world, radius * grown, rolled * 0.6, self.design);
         }
-        if !allowed || !c.is_free() || c.is_walking() || !c.visible {
+        let has_hands = c.is_free() || c.sits_at_ease();
+        if !allowed || !has_hands || c.is_walking() || !c.visible {
             self.lets_go(c);
             return;
         }

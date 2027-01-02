@@ -14,6 +14,9 @@ use crate::{
 #[derive(Debug, Default)]
 struct MockState {
     clock: Option<ScreenRect>,
+    /// `None`: nobody listens.
+    flashed: Option<Vec<WindowId>>,
+    buttons: HashMap<WindowId, ScreenRect>,
     windows: Vec<WindowInfo>,
     cursor: ScreenPoint,
     fullscreen: bool,
@@ -59,6 +62,17 @@ impl MockDesktop {
     /// The taskbar has a clock there.
     pub fn set_taskbar_clock(&self, clock: Option<ScreenRect>) {
         self.lock().clock = clock;
+    }
+
+    /// This window flashes, and the taskbar has a button for it there.
+    pub fn flash(&self, id: WindowId, button: Option<ScreenRect>) {
+        let mut state = self.lock();
+        if let Some(flashed) = &mut state.flashed {
+            flashed.push(id);
+        }
+        if let Some(button) = button {
+            state.buttons.insert(id, button);
+        }
     }
 
     /// The user holds the primary button, or lets go of it.
@@ -253,6 +267,26 @@ impl DesktopAdapter for MockDesktop {
 
     fn taskbar_clock(&self) -> Result<Option<ScreenRect>> {
         Ok(self.lock().clock)
+    }
+
+    fn watch_flashing(&self, on: bool) -> Result<()> {
+        let flashed = &mut self.lock().flashed;
+        *flashed = on.then(|| flashed.take().unwrap_or_default());
+        Ok(())
+    }
+
+    fn flashed(&self) -> Result<Vec<WindowId>> {
+        let mut state = self.lock();
+        let flashed = state.flashed.as_mut().ok_or(DesktopError::Unsupported {
+            backend: BackendKind::Mock,
+            operation: "flashed",
+            hint: "nobody asked to listen",
+        })?;
+        Ok(std::mem::take(flashed))
+    }
+
+    fn taskbar_button(&self, id: WindowId) -> Result<Option<ScreenRect>> {
+        Ok(self.lock().buttons.get(&id).copied())
     }
 
     fn is_fullscreen_active(&self) -> Result<bool> {

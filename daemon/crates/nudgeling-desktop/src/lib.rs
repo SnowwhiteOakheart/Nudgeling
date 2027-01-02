@@ -280,6 +280,48 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
         })
     }
 
+    /// Starts or stops listening for [`Self::flashed`]. Off until somebody asks
+    /// for it.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default).
+    fn watch_flashing(&self, on: bool) -> Result<()> {
+        let _ = on;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "watch_flashing",
+            hint: "nobody notices here which program wants the user",
+        })
+    }
+
+    /// The windows that flashed in the taskbar since the last time. Only which
+    /// ones, never why.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell (default) or
+    /// does not listen right now.
+    fn flashed(&self) -> Result<Vec<WindowId>> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "flashed",
+            hint: "nobody notices here which program wants the user",
+        })
+    }
+
+    /// The button of the window `id` in the taskbar, as long as it can be seen.
+    /// May take a moment.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell (default).
+    fn taskbar_button(&self, id: WindowId) -> Result<Option<ScreenRect>> {
+        let _ = id;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "taskbar_button",
+            hint: "nobody walks to the taskbar here",
+        })
+    }
+
     /// Whether the user has set the desktop to dark colors.
     ///
     /// # Errors

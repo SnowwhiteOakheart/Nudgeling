@@ -1023,6 +1023,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.play(2.0);
                 }
             }
+            // A ball from window to window: "across_throws@s", "across_catches@s".
+            across if across.starts_with("across_") => {
+                let (what, at) = across.split_once('@').unwrap_or((across, "0.5"));
+                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;
+                s.play(8.0);
+                let height = f64::from(s.stage.height_px());
+                let (x, y) = (f64::from(s.stage.anchor().x), f64::from(s.stage.anchor().y));
+                let hand = |x: f64, y: f64, side: f64| json!({"x": (x + side * height * 0.13) as i32,
+                    "y": (y - height * 0.56) as i32});
+                let (own, other) = (hand(x, y, -1.0), hand(x - height * 2.2, y + 60.0, 1.0));
+                let is_thrower = what == "across_throws";
+                let (role, from, to) = if is_thrower {
+                    ("throws", own, other)
+                } else {
+                    ("catches", other, own)
+                };
+                s.tell(json!({"type":"friend_ball","throw":{"role":role,"from":from,"to":to,
+                    "floor_y":1040,"radius_px":(height * 0.055) as i32,"is_caught":true}}))?;
+                s.play(at.parse()?);
+            }
             // Between two figures: "ttt_host@s", "four_guest@s", "toss_host@s",
             // so long after the last message.
             two if ["ttt_", "four_", "toss_"].iter().any(|p| two.starts_with(p)) => {

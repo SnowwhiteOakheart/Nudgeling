@@ -439,6 +439,35 @@ async fn they_do_all_kinds_of_things_and_tell_nothing_about_the_user() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn they_throw_a_ball_from_window_to_window() {
+    let mut games = 0;
+    for seed in 1..=60 {
+        let home = home(seed);
+        let (left, right) = (
+            ScreenRect::new(100, 600, 500, 300),
+            ScreenRect::new(1100, 560, 500, 300),
+        );
+        home.desktop.insert_window(window(1, left));
+        home.desktop.insert_window(window(2, right));
+        let (end, seen) = visit(&home, true, Some(true)).await;
+        end.expect("a visit");
+        let throws = seen.host.iter().filter_map(|message| match message {
+            DaemonToStage::FriendBall { throw } => *throw,
+            _ => None,
+        });
+        // From the floor the hands are far below the edges of the windows.
+        let high: Vec<_> = throws.filter(|throw| throw.from.y < 600).collect();
+        for throw in &high {
+            assert!((throw.from.x < 700) != (throw.to.x < 700), "{throw:?}");
+            assert!(throw.to.y < 600 && throw.floor_y == 1080, "{throw:?}");
+        }
+        games += u32::from(!high.is_empty());
+        assert!(!home.visits.life.percher().is_sitting());
+    }
+    assert!(games >= 3, "{games}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn without_a_window_there_is_still_enough_to_do() {
     for seed in 1..=10 {
         let home = home(seed);

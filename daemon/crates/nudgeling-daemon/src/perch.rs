@@ -59,6 +59,9 @@ const LOOKOUT: (i32, i32) = (36, 22);
 /// to this far above it, in percent of its height: else one would see it squat.
 const HIDES_STANDING: i32 = 102;
 const HIDES_SQUATTING: i32 = 20;
+/// How high a ball between two figures flies, in percent of the way, with some
+/// room for the ball itself.
+const BALL_FLIES_HIGH: i32 = 48;
 /// Its height until somebody knows better.
 const USUAL_HEIGHT_PX: i32 = 300;
 /// Room for the legs above the lower screen edge, and the least, taskbar
@@ -377,6 +380,50 @@ fn find_two(
     let spare = (ledge.to - ledge.from - apart) as f32 * roll.clamp(0.0, 1.0);
     let left = ledge.from + spare as i32;
     Some((index, left, left + apart))
+}
+
+/// Two seats on different windows from which two of this `height` can throw a
+/// ball to each other, the left one first, each with its window. Preferably not
+/// on the active window.
+fn find_across(
+    windows: &[WindowInfo],
+    screens: &[ScreenRect],
+    height: i32,
+) -> Option<[(usize, i32); 2]> {
+    let (least, best, most) = (height * 17 / 10, height * 26 / 10, height * 4);
+    let seats: Vec<(usize, Ledge)> = (0..windows.len())
+        .flat_map(|index| {
+            ledges_with(windows, index, screens, (HEADROOM_PX, LEGROOM_PX))
+                .into_iter()
+                .map(move |ledge| (index, ledge))
+        })
+        .collect();
+    let pairs = seats.iter().flat_map(|left| {
+        seats.iter().filter_map(move |right| {
+            let (edge, other) = (windows[left.0].rect.y, windows[right.0].rect.y);
+            if left.0 == right.0 || (edge - other).abs() > height {
+                return None;
+            }
+            // As far apart as is best, each on its own edge.
+            let (mut from, mut to) = (left.1.to, right.1.from);
+            if to - from < best {
+                to = (from + best).clamp(right.1.from, right.1.to);
+                from = (to - best).clamp(left.1.from, left.1.to);
+            }
+            let apart = to - from;
+            // The ball must not fly out at the top.
+            let top = edge.min(other) - height / 2 - apart * BALL_FLIES_HIGH / 100;
+            let is_seen = screens
+                .iter()
+                .any(|s| (s.x..s.right()).contains(&from) && top >= s.y);
+            let fits = (least..=most).contains(&apart) && is_seen;
+            fits.then_some([(left.0, from), (right.0, to)])
+        })
+    });
+    pairs.min_by_key(|[left, right]| {
+        let is_used = windows[left.0].is_foreground || windows[right.0].is_foreground;
+        (is_used, (right.1 - left.1 - best).abs())
+    })
 }
 
 /// The nearest seat to `x` on another window than `current`.
@@ -1037,12 +1084,42 @@ impl Percher {
         let (index, left, right) =
             find_two(&windows, &self.screens(), apart, roll).ok_or(PerchError::NoSeat)?;
         let window = windows[index].id;
+        self.sit_both(other, is_left, [(window, left), (window, right)], stay)
+    }
+
+    /// Sits down opposite of `other`, each on a window of its own, so that two
+    /// of this `height` can throw a ball to each other; `is_left`: on the left.
+    /// Must be called inside the tokio runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`]; then neither sits down.
+    pub(crate) fn sit_across(
+        &self,
+        other: &Self,
+        is_left: bool,
+        height: i32,
+        stay: Duration,
+    ) -> Result<(), PerchError> {
+        let windows = self.desktop.get_visible_windows()?;
+        let seats = find_across(&windows, &self.screens(), height).ok_or(PerchError::NoSeat)?;
+        let seats = seats.map(|(index, x)| (windows[index].id, x));
+        self.sit_both(other, is_left, seats, stay)
+    }
+
+    /// The left and the right one of these `seats`.
+    fn sit_both(
+        &self,
+        other: &Self,
+        is_left: bool,
+        [left, right]: [(WindowId, i32); 2],
+        stay: Duration,
+    ) -> Result<(), PerchError> {
         let (mine, theirs) = if is_left {
             (left, right)
         } else {
             (right, left)
         };
-        let find = |x| {
+        let find = |(window, x)| {
             move |windows: &[WindowInfo], _: &[ScreenRect]| {
                 let index = windows.iter().position(|w| w.id == window)?;
                 Some((index, x))
@@ -1704,6 +1781,28 @@ mod tests {
         let two = find_two(&[active, other], &[SCREEN], 170, 1.0);
         assert_eq!(two, Some((1, 1280, 1450)), "not where the user works");
         assert_eq!(find_two(&[], &[SCREEN], 170, 0.5), None);
+    }
+
+    #[test]
+    fn finds_seats_to_throw_a_ball_from_window_to_window() {
+        let at = |id, x, y, width| window(id, ScreenRect::new(x, y, width, 300));
+        let (left, right) = (at(1, 100, 600, 500), at(2, 900, 500, 600));
+        let pair = [left.clone(), right.clone()];
+        let [(a, from), (b, to)] = find_across(&pair, &[SCREEN], 200).expect("two seats");
+        assert_eq!((a, b), (0, 1));
+        assert!((160..=540).contains(&from) && (960..=1440).contains(&to));
+        assert_eq!(to - from, 610, "what is nearest to the best");
+        // The order of the windows does not matter, only where they are.
+        let turned = [right.clone(), left.clone()];
+        assert_eq!(
+            find_across(&turned, &[SCREEN], 200).map(|seats| seats.map(|s| s.1)),
+            Some([from, to])
+        );
+        assert_eq!(find_across(&pair[..1], &[SCREEN], 200), None, "only one");
+        let high = [at(1, 100, 230, 500), at(2, 900, 230, 600)];
+        assert_eq!(find_across(&high, &[SCREEN], 200), None, "out at the top");
+        let far = [at(1, 0, 600, 300), at(2, 1500, 600, 400)];
+        assert_eq!(find_across(&far, &[SCREEN], 200), None, "too far");
     }
 
     #[test]

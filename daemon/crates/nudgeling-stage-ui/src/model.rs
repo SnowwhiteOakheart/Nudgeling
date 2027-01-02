@@ -137,6 +137,8 @@ settings!(
     comments_games: bool,
     /// Notices battery and load.
     notices_computer: bool,
+    /// Notices programs that flash in the taskbar.
+    notices_flashing: bool,
     /// What it wears.
     accessory: Accessory,
     /// A friend visits now and then.
@@ -204,6 +206,7 @@ impl Default for Settings {
             watches_games: false,
             comments_games: false,
             notices_computer: false,
+            notices_flashing: false,
             accessory: Accessory::None,
             has_visitors: false,
             mischief: false,
@@ -1021,6 +1024,7 @@ mod tests {
             watches_games: true,
             comments_games: false,
             notices_computer: false,
+            notices_flashing: false,
             starts_with_system: Some(false),
             full_access: Some(true),
             accessory: Accessory::Crown,

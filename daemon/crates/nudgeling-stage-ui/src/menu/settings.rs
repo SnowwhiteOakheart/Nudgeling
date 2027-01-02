@@ -553,6 +553,9 @@ impl Menu {
         let notices = (T::NoticeComputer, T::NoticeComputerHelp);
         let on = view.settings.notices_computer;
         self.toggle(ui, view, events, notices, on, |c| &mut c.notices_computer);
+        let flashing = (T::NoticeFlashing, T::NoticeFlashingHelp);
+        let on = view.settings.notices_flashing;
+        self.toggle(ui, view, events, flashing, on, |c| &mut c.notices_flashing);
     }
 
     /// After how many minutes it reminds the user of something: `now`, and what

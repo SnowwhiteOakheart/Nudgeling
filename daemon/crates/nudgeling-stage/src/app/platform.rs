@@ -47,7 +47,7 @@ pub fn monitors(event_loop: &ActiveEventLoop, only: Option<ScreenRect>) -> Vec<M
 
 pub use imp::{
     decorate, is_button_down, is_in_front, on_wayland, open_folder, open_page, pass_clicks,
-    pointer, raise, sink,
+    pointer, raise, sink, wait_for_desktop,
 };
 
 /// The program that started this one; `None` if it is gone or cannot be told.
@@ -60,6 +60,7 @@ pub fn parent_program() -> Option<std::path::PathBuf> {
 mod imp {
     use super::{CLASS, MonitorHandle, Vec2, Window, WindowAttributes};
     use windows::Win32::Foundation::{COLORREF, HWND, POINT};
+    use windows::Win32::Graphics::Dwm::DwmFlush;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
     use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -136,6 +137,15 @@ mod imp {
         match window.window_handle().ok()?.as_raw() {
             RawWindowHandle::Win32(handle) => Some(HWND(handle.hwnd.get() as _)),
             _ => None,
+        }
+    }
+
+    /// Waits until the desktop was put together once more: what changes right
+    /// after that is seen at once, all of it in the same picture.
+    pub fn wait_for_desktop() {
+        // SAFETY: takes nothing and touches no memory.
+        if let Err(err) = unsafe { DwmFlush() } {
+            tracing::debug!(%err, "nobody puts the desktop together");
         }
     }
 
@@ -308,6 +318,9 @@ mod imp {
     pub fn is_button_down() -> bool {
         x11::is_button_down()
     }
+
+    /// Nobody tells when that is.
+    pub fn wait_for_desktop() {}
 
     /// The window manager keeps it there.
     pub fn sink(_window: &Window) {}

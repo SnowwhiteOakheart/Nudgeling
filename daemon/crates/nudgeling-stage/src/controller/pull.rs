@@ -73,7 +73,8 @@ impl Controller {
     }
 
     /// It sits upright on the edge of a window.
-    fn sits_at_ease(&self) -> bool {
+    #[must_use]
+    pub fn sits_at_ease(&self) -> bool {
         self.is_at_rest()
             && self.carry.doll.is_none()
             && !self.perch.lies

@@ -314,6 +314,7 @@
     "battery_charging": ["Ah, ¡electricidad fresca! Ñam."],
     "battery_full": ["La batería está llena. ¡Hasta arriba!"],
     "load_high": ["Uf, tu ordenador está sudando."],
+    "flashing": ["¡Mira, aquí parpadea algo!", "Aquí abajo alguien te busca."],
     "task_added": ["Está en la lista: {task}."],
     "task_done": ["{task}: ¡hecho! ¡Muy bien!"],
     "task_unknown": ["No encuentro eso en la lista."],

@@ -314,6 +314,7 @@
     "battery_charging": ["Ah, fresh power! Yummy.", "Plugged in. All good."],
     "battery_full": ["The battery is full. To the brim!"],
     "load_high": ["Phew, your computer is sweating.", "The computer is toiling away. I'll fan it a little."],
+    "flashing": ["Look, something is flashing here!", "Somebody down here wants you.", "Hey, this one is flashing for you!"],
     "task_added": ["It's on the list: {task}.", "Noted: {task}!"],
     "task_done": ["{task}: done! Well done!", "Ticked off: {task}. Feels good, doesn't it?"],
     "task_unknown": ["I can't find that on the list."],

@@ -314,6 +314,7 @@
     "battery_charging": ["아, 신선한 전기! 냠냠."],
     "battery_full": ["배터리가 꽉 찼어. 가득!"],
     "load_high": ["휴, 네 컴퓨터가 땀 흘리고 있어."],
+    "flashing": ["봐, 여기 뭔가 깜빡여!", "여기 아래에서 누가 널 찾아."],
     "task_added": ["목록에 넣었어: {task}."],
     "task_done": ["{task}: 완료! 잘했어!"],
     "task_unknown": ["목록에서 못 찾겠어."],
