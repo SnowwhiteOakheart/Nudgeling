@@ -106,9 +106,8 @@ loud noise ("Ja.", "Komm her.") are lost.
 
 **Short calls while the figure speaks**
 
-`voice-test --mute --talk-over` on 2027-01-02: of its four calls only "Stopp, warte mal kurz." silenced the figure, with Whisper as well as with
-TinyASR. "Kannst du bitte mal still sein?" was understood but is shorter than the 2 s that other words need; "Stopp!" and "Halt!" (0.3 s, made by
-the voice model) were misheard. Open: whether that also happens with a real voice, and whether a request for silence should count at once.
+"Stopp!" and "Sei still!" silence her at once (`hearing::calls`), tried with made-up voices only. Open: real voices, and the other languages. Whisper
+repeats the last command of a list out of hisses there, so they need another way than the prompt, such as TinyASR only for calls.
 
 **The figure on other devices: phone and Holo-Pod**
 

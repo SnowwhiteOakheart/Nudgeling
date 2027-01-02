@@ -286,6 +286,22 @@ impl SttClient {
         sample_rate: u32,
         language: &str,
     ) -> Result<Transcript, SpeechError> {
+        self.transcribe_expecting(samples, sample_rate, language, &[])
+            .await
+    }
+
+    /// Like [`Self::transcribe`], but it expects `calls` such as "Stopp!", which
+    /// alone are so short that it mishears them.
+    ///
+    /// # Errors
+    /// [`SpeechError`] on transport or server failure.
+    pub async fn transcribe_expecting(
+        &self,
+        samples: &[f32],
+        sample_rate: u32,
+        language: &str,
+        calls: &[&str],
+    ) -> Result<Transcript, SpeechError> {
         let wav = wav::encode_pcm16(samples, sample_rate);
         let part = reqwest::multipart::Part::bytes(wav)
             .file_name("speech.wav")
@@ -296,8 +312,9 @@ impl SttClient {
             .text("model", "whisper-1")
             .text("response_format", "verbose_json")
             .text("language", language.to_owned());
-        if !self.prompt.is_empty() {
-            form = form.text("prompt", self.prompt.clone());
+        let prompt = self.prompt_with(calls);
+        if !prompt.is_empty() {
+            form = form.text("prompt", prompt);
         }
         let response = self
             .http
@@ -312,6 +329,15 @@ impl SttClient {
             .await
             .map_err(|e| SpeechError::Protocol(e.to_string()))?;
         Transcript::parse(&value).ok_or_else(|| SpeechError::Protocol("no text".into()))
+    }
+}
+
+impl SttClient {
+    fn prompt_with(&self, calls: &[&str]) -> String {
+        let calls = calls.iter().map(|call| format!("{call}!"));
+        let parts = std::iter::once(self.prompt.clone()).chain(calls);
+        let parts: Vec<_> = parts.filter(|part| !part.is_empty()).collect();
+        parts.join(" ")
     }
 }
 
@@ -364,6 +390,9 @@ mod tests {
         assert_eq!(client.prompt, "");
         let client = client.with_names(["Mira", " ", "Nudgeling", "Mira"]);
         assert_eq!(client.prompt, "Mira. Nudgeling.");
+        assert_eq!(client.prompt_with(&[]), "Mira. Nudgeling.");
+        let calls = client.prompt_with(&["Stopp", "Halt"]);
+        assert_eq!(calls, "Mira. Nudgeling. Stopp! Halt!");
     }
 
     /// Answers one request with `body`, sent in the given pieces.

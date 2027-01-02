@@ -55,6 +55,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Sind die kostenlosen Suchen aufgebraucht, sagt deine Figur das jetzt, statt still nur bei Wikipedia nachzusehen. Unter Einstellungen → Privatsphäre kannst du einen eigenen Schlüssel von Exa eintragen und bekommst mehr; er liegt im Passwortspeicher deines Systems.
 - Wenn deine Figur etwas im Internet nachsieht, gehen Wörter aus Fenstertiteln und aus ihren Erinnerungen nicht mehr mit hinaus, außer du hast sie selbst gesagt. Nach Liedern darf sie weiterhin suchen. Hilft die erste Suche nicht, sucht sie jetzt ein zweites Mal.
 - Deine Figur hüpft nicht mehr auf ein Fenster, nur weil du seine Titelleiste anklickst oder doppelklickst. Halt Strg und klick auf die Titelleiste, um sie dorthin zu rufen.
+- „Stopp“, „Ruhe“ oder „Kannst du bitte mal still sein“ bringen deine Figur sofort zum Schweigen, während sie spricht. Andere kurze Bemerkungen unterbrechen sie weiterhin nicht. Auf Deutsch versteht sie solche kurzen Zurufe außerdem viel besser.
 
 ### Fixed
 

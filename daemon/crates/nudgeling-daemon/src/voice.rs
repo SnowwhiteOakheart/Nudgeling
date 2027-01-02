@@ -985,6 +985,46 @@ async fn held_talk_test(stack: &VoiceStack) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// What the ears make of short calls in different voices, as they reach it
+/// while it speaks: with a little silence around them.
+async fn calls_test(stt: &Recognizer, tts: &TtsClient) -> anyhow::Result<()> {
+    const CALLS: [&str; 8] = [
+        "Stopp!",
+        "Halt!",
+        "Still!",
+        "Ruhe!",
+        "Sei still!",
+        "Hör auf!",
+        "Stopp, stopp!",
+        "Kannst du bitte mal still sein?",
+    ];
+    let quiet = |ms: usize| vec![0.0; VAD_SAMPLE_RATE as usize * ms / 1000];
+    for voice in ["vivian", "serena", "ryan", "aiden"] {
+        let tts = tts.for_another(voice);
+        for said in CALLS {
+            let pcm = tts.synthesize(said, "de", None).await?;
+            let sound = resample(&pcm.samples, pcm.sample_rate, VAD_SAMPLE_RATE);
+            let samples = [quiet(300), sound, quiet(260)].concat();
+            let heard = stt
+                .transcribe_expecting(
+                    &samples,
+                    VAD_SAMPLE_RATE,
+                    Language::De,
+                    hearing::calls(Language::De),
+                )
+                .await?;
+            let is_halt = hearing::accept(&heard, Language::De, &stt.names)
+                .is_some_and(|text| hearing::is_a_halt(&text));
+            let verdict = if is_halt { "ok" } else { "WRONG" };
+            println!(
+                "call: {voice}: {said} → {} ({:?})  {verdict}",
+                heard.text, heard.confidence
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Plays sentences and noises into a made-up microphone while it speaks, and
 /// prints when it fell silent.
 async fn talk_over_test(stack: &VoiceStack) -> anyhow::Result<()> {
@@ -993,6 +1033,7 @@ async fn talk_over_test(stack: &VoiceStack) -> anyhow::Result<()> {
     let (Some(stt), Some(tts)) = (&stack.stt, &stack.tts) else {
         bail!("no STT or no TTS server")
     };
+    calls_test(stt, tts).await?;
     let conversation = &stack.conversation;
     let mut sounds = Vec::new();
     for said in [
@@ -1120,6 +1161,9 @@ async fn hear(microphone: &UnboundedSender<Vec<f32>>, sound: &[f32], time: Durat
     }
 }
 
+/// Whoever talks for longer says more than "Stopp!" or "Sei still!".
+const CALL: Duration = Duration::from_millis(2500);
+
 /// A transcription started before the user was certainly done. Dropping it
 /// cancels the request.
 struct Draft {
@@ -1140,8 +1184,13 @@ impl Draft {
         let (sender, text) = oneshot::channel();
         let mut task = tokio::task::JoinSet::new();
         task.spawn(async move {
+            let calls = match talk_over {
+                // Only what may be a command: sentences are understood anyway.
+                Some(_) if audio_time(&samples) < CALL => hearing::calls(language),
+                _ => &[],
+            };
             let heard = stt
-                .transcribe(&samples, VAD_SAMPLE_RATE, language)
+                .transcribe_expecting(&samples, VAD_SAMPLE_RATE, language, calls)
                 .await
                 .inspect_err(|e| tracing::warn!(%e, "transcription failed"))
                 .ok();
@@ -1155,7 +1204,8 @@ impl Draft {
             });
             if let Some((talk_over, heard)) = talk_over {
                 let words = match &said {
-                    Some(said) if hearing::is_a_halt(said, &stt.names) => Words::Halt,
+                    Some(said) if hearing::is_a_halt(said) => Words::Halt,
+                    Some(said) if hearing::is_a_call(said, &stt.names) => Words::Call,
                     Some(_) => Words::Some,
                     None => Words::None,
                 };

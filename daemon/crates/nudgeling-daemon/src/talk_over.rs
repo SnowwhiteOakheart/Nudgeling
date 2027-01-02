@@ -15,7 +15,8 @@ use crate::conversation::Conversation;
 /// in all of six sentences.
 const LOOK_AFTER: Duration = Duration::from_millis(550);
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
-/// So many looks in a row must find words while it goes on. Of sounds like a
+/// So many looks in a row must find words while it goes on, unless they are a
+/// command such as "stopp", which counts at once. Of sounds like a
 /// voice the first often had one, surely, and the next none.
 const LOOKS: u32 = 2;
 
@@ -40,6 +41,8 @@ pub(crate) enum Words {
     /// Nothing, it was a noise.
     None,
     Some,
+    /// Its name. Noises become that, too, as the ears expect it.
+    Call,
     /// It should be silent at once.
     Halt,
 }
@@ -102,14 +105,14 @@ impl TalkOver {
             return;
         }
         let looks = self.0.in_a_row.fetch_add(1, Ordering::Relaxed) + 1;
-        if heard == Heard::Part && looks < LOOKS {
+        if heard == Heard::Part && words != Words::Halt && looks < LOOKS {
             return;
         }
         let short = match heard {
             Heard::Part => SHORT,
             Heard::Whole => SHORT + PAUSE,
         };
-        if words != Words::Halt && length < short {
+        if words == Words::Some && length < short {
             return;
         }
         let mut is_decided = self
@@ -233,6 +236,19 @@ mod tests {
         moment.looked(Heard::Whole, Words::Halt, Duration::from_millis(900));
         assert!(moment.is_decided());
         assert_eq!(buddy.interrupted.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn a_command_counts_at_once_and_the_name_at_the_second_look() {
+        let buddy = Arc::new(Buddy::default());
+        let moment = TalkOver::start(buddy.clone());
+        moment.looked(Heard::Part, Words::Halt, LOOK_AFTER);
+        assert!(moment.is_decided());
+        let moment = TalkOver::start(buddy.clone());
+        moment.looked(Heard::Part, Words::Call, LOOK_AFTER);
+        assert!(!moment.is_decided());
+        moment.looked(Heard::Part, Words::Call, LOOK_AFTER + LOOK_AGAIN);
+        assert!(moment.is_decided());
     }
 
     #[test]

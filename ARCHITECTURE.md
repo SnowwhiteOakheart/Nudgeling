@@ -819,9 +819,15 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Key to talk** (`Listening::held`, `HeldTalk`): opens the device if need be, interrupts and collects everything, without the VAD, until
   0.25 s after the key is up. Less than 0.5 s is a slip. No name is needed; noises are still filtered.
 * **Talked over** (`talk_over`): 0.1 s of something like a voice lowers hers to a fifth within 0.12 s. Then the running utterance is
-  transcribed every 0.25 s; two looks in a row with words, or one after a pause, silence her. Sounds such as "hm" or "oh" never do.
+  transcribed every 0.25 s; two looks in a row with words, or one after a pause, silence her once she was talked over for about 2 s.
+  A command (`hearing::is_a_halt`: "Stopp!", "Kannst du bitte mal still sein?"; words such as "bitte" and "mal" do not count) does so at the first look, only
+  the name needs two. Sounds such as "hm" or "oh" never do.
   Measured on 2026-12-25 with `voice-test --mute --talk-over` (a made-up microphone, 4 runs): 15 of 16 calls such as "Stopp!" silenced
   her after 0.65-0.82 s, 11 of 12 hums and grunts did not. What was said before she fell silent is no longer lost.
+  Alone such calls are so short that Whisper guessed another language ("Stopp!" became "スト"). So for up to 2.5 s the ears are told the German
+  commands (`hearing::calls`): on 2027-01-02, 8 calls in 4 voices, Whisper understood 25 instead of 16 of 32 and TinyASR 27 instead of 19, all four calls
+  of `--talk-over` silenced her after 0.4-0.7 s (the long one after 1.7 s), and none of 240 noises became a command. English, French and Spanish
+  have no such list: there Whisper made the last command of it out of hisses.
 * **Speech in pieces** (`Conversation::voice_out`): Qwen3-TTS sends its audio while it makes it (`"stream": true`, raw PCM at 24 kHz;
   compared with the whole sentence the samples are the same but for 0.3 % noise). A clip in the `Speaker` may grow while it plays, its
   lip-sync follows in several `speak_viseme`. It begins once 0.3 s are there and they were made 1.5 times faster than they play;

@@ -135,15 +135,33 @@ impl Recognizer {
         sample_rate: u32,
         language: Language,
     ) -> anyhow::Result<Transcript> {
+        self.transcribe_expecting(samples, sample_rate, language, &[])
+            .await
+    }
+
+    /// Like [`Self::transcribe`], but it expects `calls` such as "Stopp!", which
+    /// alone are so short that it mishears them.
+    ///
+    /// # Errors
+    /// The server does not answer, or there is no pack for the language.
+    pub async fn transcribe_expecting(
+        &self,
+        samples: &[f32],
+        sample_rate: u32,
+        language: Language,
+        calls: &[&str],
+    ) -> anyhow::Result<Transcript> {
         if !self.is_light() {
             let whisper = self.whisper.as_ref().context("no speech recognition")?;
-            let heard = whisper.transcribe(samples, sample_rate, language.code());
+            let heard = whisper.transcribe_expecting(samples, sample_rate, language.code(), calls);
             return Ok(heard.await?);
         }
         let (this, samples) = (self.clone(), samples.to_vec());
+        let calls = calls.iter().map(|&call| call.to_owned());
+        let expected: Vec<String> = self.names.iter().cloned().chain(calls).collect();
         let heard = tokio::task::spawn_blocking(move || {
             let ears = this.pack(language)?;
-            let heard = ears.transcribe(&samples, sample_rate, language.code(), &this.names);
+            let heard = ears.transcribe(&samples, sample_rate, language.code(), &expected);
             anyhow::Ok(heard?)
         });
         heard.await?

@@ -43,15 +43,47 @@ pub fn is_only_a_sound(text: &str) -> bool {
         .all(|word| SOUNDS.contains(&word.as_str()))
 }
 
-/// Whether the user wants silence right now: "Stopp!", "warte mal", or only the
-/// name, which is a call.
+/// Commands that are worth expecting while it speaks: alone they are so short
+/// that "Stopp!" became "スト" and "Halt!" "Help!". All of them are
+/// [halts](is_a_halt).
+///
+/// Only German so far: of 48 noises none became a command there, but up to 45
+/// did with such lists in English, French and Spanish.
 #[must_use]
-pub fn is_a_halt(text: &str, names: &[String]) -> bool {
+pub const fn calls(language: Language) -> &'static [&'static str] {
+    match language {
+        Language::De => &[
+            "Stopp",
+            "Halt",
+            "Warte",
+            "Sei still",
+            "Ruhe",
+            "Leise",
+            "Hör auf",
+            "Schluss",
+        ],
+        _ => &[],
+    }
+}
+
+/// Whether it is only the name, which is a call: "Mira!", "Hey, Mira?".
+#[must_use]
+pub fn is_a_call(text: &str, names: &[String]) -> bool {
+    let words = words(text);
+    let is_name = |word: &String| names.iter().any(|name| self::words(name).contains(word));
+    let is_hello = |word: &String| ["hey", "hallo", "hello", "du"].contains(&word.as_str());
+    words.iter().any(is_name) && words.iter().all(|w| is_name(w) || is_hello(w))
+}
+
+/// Whether the user wants silence right now: "Stopp!", "warte mal", "Kannst du
+/// bitte mal still sein?".
+#[must_use]
+pub fn is_a_halt(text: &str) -> bool {
     /// Anywhere in a few words.
     #[rustfmt::skip]
     const HALTS: &[&str] = &[
         "stopp", "stop", "halt", "warte", "wart", "warten", "moment", "sekunde", "ruhe", "still", "leise",
-        "hör auf", "aufhören", "schluss", "genug", "reicht", "klappe", "schweig", "psst", "pst", "pause",
+        "sei ruhig", "ruhig sein", "mund halten", "hör auf", "aufhören", "schluss", "genug", "reicht", "klappe", "schweig", "psst", "pst", "pause",
         "wait", "hold on", "quiet", "silence", "enough", "shut up", "hush", "shush",
         "arrête", "attends", "attendez", "tais toi", "ça suffit", "chut",
         "espera", "basta", "silencio", "cállate", "alto",
@@ -68,14 +100,15 @@ pub fn is_a_halt(text: &str, names: &[String]) -> bool {
         "待って", "ストップ", "止めて", "やめて", "静かに", "もういい", "黙って",
         "잠깐", "멈춰", "그만", "기다려", "조용히", "스톱",
     ];
+    /// Change nothing about it, wherever they stand.
+    #[rustfmt::skip]
+    const FILLERS: &[&str] = &[
+        "bitte", "mal", "jetzt", "doch", "endlich", "kurz", "einfach", "please", "just", "now",
+    ];
     const MOST_WORDS: usize = 5;
     const MOST_GLYPHS: usize = 10;
-    let words = words(text);
-    let is_name = |word: &String| names.iter().any(|name| self::words(name).contains(word));
-    let is_hello = |word: &String| ["hey", "hallo", "hello", "du"].contains(&word.as_str());
-    if words.iter().any(is_name) && words.iter().all(|w| is_name(w) || is_hello(w)) {
-        return true;
-    }
+    let mut words = words(text);
+    words.retain(|word| !FILLERS.contains(&word.as_str()));
     let said = words.join(" ");
     let spaced = format!(" {said} ");
     ALONE.contains(&said.as_str())
@@ -265,21 +298,34 @@ mod tests {
     }
 
     #[test]
+    fn expects_only_what_silences_it() {
+        for language in Language::ALL {
+            for call in calls(language) {
+                assert!(is_a_halt(&format!("{call}!")), "{call}");
+            }
+        }
+    }
+
+    #[test]
     fn knows_who_wants_silence_and_who_only_listens() {
         let names = ["Mira".to_owned(), "Nudgeling".to_owned()];
+        for text in ["Mira!", "Hey, Mira?"] {
+            assert!(is_a_call(text, &names) && !is_a_halt(text), "{text}");
+        }
         for text in [
             "Stopp!",
             "Warte mal.",
-            "Mira!",
-            "Hey, Mira?",
             "Jetzt sei mal still.",
+            "Kannst du bitte mal still sein?",
+            "Kannst du jetzt bitte endlich mal ruhig sein?",
+            "Hör doch bitte auf!",
             "Hold on!",
             "¡Para!",
             "等一下！",
             "ちょっと待って",
             "그만해!",
         ] {
-            assert!(is_a_halt(text, &names), "{text}");
+            assert!(is_a_halt(text), "{text}");
             assert!(!is_agreement(text), "{text}");
         }
         for text in [
@@ -294,15 +340,20 @@ mod tests {
             "맞아요.",
         ] {
             assert!(is_agreement(text), "{text}");
-            assert!(!is_a_halt(text, &names), "{text}");
+            assert!(!is_a_halt(text), "{text}");
         }
         for text in [
             "Und morgen?",
             "Mira, wie spät ist es?",
             "¿Para qué?",
             "Nein, das andere.",
+            "Im Wald war es gestern ganz still.",
+            "Bleib ruhig sitzen.",
         ] {
-            assert!(!is_agreement(text) && !is_a_halt(text, &names), "{text}");
+            assert!(
+                !is_agreement(text) && !is_a_halt(text) && !is_a_call(text, &names),
+                "{text}"
+            );
         }
     }
 
