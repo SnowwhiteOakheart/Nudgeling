@@ -652,7 +652,7 @@ fn learns_dances_from_files() {
         dance.join("ual_talk.vrma"),
     ];
     for (name, mut avatar) in avatars() {
-        assert!(avatar.choose_dance() == 0.0, "{name}: only its own");
+        assert!(avatar.choose_dance() > 0.0, "{name}: it brings some");
         avatar.add_dances(&files);
         let lengths = [(); 40].map(|()| avatar.choose_dance());
         let own = lengths.iter().filter(|l| **l == 0.0).count();
@@ -690,14 +690,34 @@ fn soles(avatar: &Avatar) -> [(f32, Vec3); 2] {
 
 #[test]
 fn dances_with_a_foot_on_the_ground() {
-    let clip = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("assets/quaternius-ual/ual_dance.vrma");
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut clips = vec![None, Some(assets.join("quaternius-ual/ual_dance.vrma"))];
+    let brought = std::fs::read_dir(assets.join("cmu-dances")).expect("the dances");
+    let brought = brought.map(|file| file.expect("a file").path());
+    clips.extend(
+        brought
+            .filter(|p| p.extension().is_some_and(|e| e == "vrma"))
+            .map(Some),
+    );
+    assert_eq!(clips.len(), 10);
     for (name, mut avatar) in avatars() {
-        for own in [true, false] {
-            if !own {
-                avatar.add_dances(std::slice::from_ref(&clip));
-                while avatar.choose_dance() == 0.0 {}
+        for clip in &clips {
+            let own = clip
+                .as_ref()
+                .map_or("its own".into(), |p| p.display().to_string());
+            if let Some(clip) = clip {
+                // The newest comes first.
+                avatar.add_dances(std::slice::from_ref(clip));
+                assert!(avatar.choose_dance() > 0.0);
             }
+            // The heels swing around the toes in both, and the Charleston hops.
+            let (heights, fastest) = if own.contains("Charleston") {
+                (-0.025..0.055, 0.2)
+            } else if own.contains("Twist") {
+                (-0.02..0.03, 0.4)
+            } else {
+                (-0.02..0.03, 0.06)
+            };
             let mut last = None;
             let mut slides = Vec::new();
             for i in 0..(14.0 / FRAME) as usize {
@@ -709,7 +729,7 @@ fn dances_with_a_foot_on_the_ground() {
                 }
                 let feet = soles(&avatar);
                 let low = feet[0].0.min(feet[1].0) / avatar.height();
-                assert!((-0.02..0.03).contains(&low), "{name}, {own}: {low}");
+                assert!(heights.contains(&low), "{name}, {own}: {low}");
                 if let Some(last) = last.replace(feet) {
                     for (now, before) in feet.iter().zip::<[(f32, Vec3); 2]>(last) {
                         let is_down = now.0.max(before.0) < 0.004 * avatar.height();
@@ -723,7 +743,7 @@ fn dances_with_a_foot_on_the_ground() {
             slides.sort_by(f32::total_cmp);
             let usual = slides[slides.len() / 2];
             assert!(
-                usual < 0.06,
+                usual < fastest,
                 "{name}, {own}: slides {usual} heights a second"
             );
         }

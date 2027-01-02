@@ -52,7 +52,7 @@ pub(crate) enum Role {
     Land,
     Jump,
     Sit,
-    /// One of the dances added later.
+    /// One of the dances out of a clip.
     Extra(usize),
 }
 
@@ -76,6 +76,25 @@ macro_rules! clip_file {
     };
 }
 
+macro_rules! dances {
+    ($($name:literal),+ $(,)?) => {
+        [$(($name, include_bytes!(concat!("../assets/cmu-dances/", $name, ".vrma")))),+]
+    };
+}
+
+/// Dances of people, out of the motion capture database of Carnegie Mellon
+/// University.
+const DANCES: [(&str, &[u8]); 8] = dances![
+    "Macarena",
+    "Twist",
+    "Cabbage_Patch",
+    "Egyptian_Walk",
+    "Charleston",
+    "Chicken_Dance",
+    "Indian_Dance",
+    "Salsa",
+];
+
 #[derive(Debug, Clone, Copy)]
 struct Layer {
     role: Role,
@@ -95,6 +114,8 @@ pub(crate) struct Body {
     dances: Vec<(PathBuf, Arc<Clip>)>,
     /// The dance chosen for the next time; `None`: it dances by itself.
     dance: Option<usize>,
+    /// Added last: that one is shown first.
+    newest: Option<usize>,
     /// What plays, the oldest first.
     layers: Vec<Layer>,
     before: Vec<Trs>,
@@ -123,11 +144,16 @@ impl Body {
             full(clip_file!("jump"))?,
             full(clip_file!("sit"))?,
         ];
+        let dances = DANCES.iter().map(|(name, bytes)| {
+            let clip = Clip::dance(&Motion::parse(bytes)?, skeleton);
+            Ok((PathBuf::from(name), Arc::new(clip)))
+        });
         Ok(Self {
             clips,
             glance: full(include_bytes!("../assets/uvi/wrist_glance.vrma"))?,
-            dances: Vec::new(),
+            dances: dances.collect::<Result<_, ClipError>>()?,
             dance: None,
+            newest: None,
             layers: vec![Layer {
                 role: Role::Idle,
                 time: 0.0,
@@ -164,6 +190,7 @@ impl Body {
             match Motion::load(file) {
                 Ok(motion) => {
                     let clip = Clip::dance(&motion, skeleton);
+                    self.newest = Some(self.dances.len());
                     self.dances.push((file.clone(), Arc::new(clip)));
                 }
                 Err(error) => {
@@ -181,11 +208,12 @@ impl Body {
         let others: Vec<usize> = (0..self.dances.len())
             .filter(|i| Some(*i) != self.dance)
             .collect();
-        if to_music || own || self.dances.is_empty() {
+        if to_music || (own && self.newest.is_none()) || self.dances.is_empty() {
             self.dance = None;
             return 0.0;
         }
-        let next = others.get(self.rng.pick(others.len())).copied();
+        let any = others.get(self.rng.pick(others.len())).copied();
+        let next = self.newest.take().or(any);
         self.dance = Some(next.unwrap_or(0));
         self.clip(self.dance()).length
     }

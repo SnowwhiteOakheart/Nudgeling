@@ -366,9 +366,8 @@ impl Stage {
                 self.ui.things = items;
                 self.ui.worn_thing = worn;
             }
-            M::Dances { files, offers_more } => {
+            M::Dances { files } => {
                 self.dances = files.into_iter().map(PathBuf::from).collect();
-                self.ui.offers_dances = offers_more;
                 c.rig_mut().add_dances(&self.dances);
             }
             M::Bond {

@@ -213,7 +213,6 @@ fn input() -> UiInput {
             online("vrm-kai", "KAI", false),
             online("vrm-rem", "Rem", true),
         ]),
-        offers_dances: true,
         version: "0.1.0".into(),
         ..UiInput::default()
     }
@@ -1243,18 +1242,12 @@ fn figure_blossom_and_dances() {
         ]
     );
     assert!(h.query_by_label("Blau").is_none());
-    click(&mut h, "Laden …");
-    assert_eq!(
-        events(&mut h),
-        [UiEvent::MenuClosed, UiEvent::MoreDancesRequested]
-    );
 }
 
 #[test]
 fn no_blossom_before_the_bond_allows_it() {
     let mut input = input();
     input.settings.blossom = None;
-    input.offers_dances = false;
     let h = open(input, Page::Figure);
     assert!(h.query_by_label("Blüte im Haar").is_none());
     assert!(h.query_by_label("Laden …").is_none());

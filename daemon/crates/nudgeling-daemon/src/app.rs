@@ -43,7 +43,6 @@ use crate::closet::{Closet, Order, Piece};
 use crate::confirm::{Confirmer, Decision};
 use crate::console::{self, ConsoleCommand, ExploreWish};
 use crate::conversation::Conversation;
-use crate::dance_pack;
 use crate::devices::Devices;
 use crate::discretion::{self, Discretion};
 use crate::drops::{self, Kind};
@@ -158,8 +157,6 @@ struct Ctx {
     life: Life,
     /// One for all questions: their numbers must differ.
     confirmer: Confirmer,
-    /// Folder of the optional dances.
-    dances: PathBuf,
     /// Folder of the figures the user added or loaded.
     figures: PathBuf,
     /// What can be loaded, once the user looked.
@@ -188,8 +185,6 @@ struct Ctx {
     everyday: Everyday,
     /// The user invites a friend.
     invitation: Arc<Notify>,
-    /// Asked for and not finished yet.
-    loading_dances: Arc<AtomicBool>,
     /// The user asks for newer versions of the programs.
     wants_updates: Arc<Notify>,
     /// The same for Nudgeling itself, which comes first.
@@ -1658,10 +1653,8 @@ impl Ctx {
     }
 
     fn send_dances(&self) {
-        let mut files = dance_pack::installed(&self.dances, dance_pack::FILES);
-        let offers_more = files.is_empty();
-        files.extend(self.shelf.dances().iter().cloned());
-        self.hub.send(DaemonToStage::Dances { files, offers_more });
+        let files = self.shelf.dances().to_vec();
+        self.hub.send(DaemonToStage::Dances { files });
     }
 
     fn worn(&self) -> Option<String> {
@@ -2101,42 +2094,6 @@ impl Ctx {
                 ..Reaction::default()
             });
         }
-    }
-
-    /// Loads the optional dances if the user agrees to source and licence.
-    async fn load_dances(&self) {
-        let language = self.settings().ui_language;
-        let time_to_read = Duration::from_secs(120);
-        let confirmer = self.confirmer.clone().with_patience(time_to_read);
-        let decision = tokio::select! {
-            () = self.shutdown.cancelled() => return,
-            decision = confirmer.ask(dance_pack::question(language)) => decision,
-        };
-        tracing::info!(decision = decision.as_str(), "optional dances");
-        if decision != Decision::Accepted {
-            return;
-        }
-        let loaded = tokio::select! {
-            () = self.shutdown.cancelled() => return,
-            loaded = dance_pack::download(dance_pack::SOURCE, dance_pack::FILES, &self.dances) => loaded,
-        };
-        let text = match loaded {
-            Ok(()) => language.pick(
-                "Ich kann jetzt acht neue Tänze! Sag einfach, ich soll tanzen.",
-                "I know eight new dances now! Just tell me to dance.",
-                "我学会了八支新舞！叫我跳舞就行。",
-            ),
-            Err(err) => {
-                tracing::warn!("dances not loaded: {err}");
-                language.pick(
-                    "Das hat nicht geklappt, ich konnte die Tänze nicht laden.",
-                    "That did not work, I could not load the dances.",
-                    "没有成功，我没能下载这些舞蹈。",
-                )
-            }
-        };
-        self.say_briefly(text);
-        self.send_dances();
     }
 
     /// Fetches the list of figures on the internet, once.
@@ -2819,7 +2776,6 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         news: Arc::new(Mutex::new(repair.map(|r| r.words(stored.ui_language)))),
         logs: config.data_dir.join("logs"),
         confirmer: Confirmer::new(hub.clone()),
-        dances: dance_pack::folder(&config.data_dir),
         figures: config.data_dir.join("avatars"),
         packs: config.data_dir.join("packs"),
         has_drop: Arc::default(),
@@ -2834,7 +2790,6 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         identity,
         everyday,
         invitation: Arc::default(),
-        loading_dances: Arc::default(),
         wants_updates: Arc::default(),
         wants_version: Arc::default(),
         updates_itself: config.updates_itself,
@@ -3687,15 +3642,6 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.wants_version.notify_one()
             }
             StageToDaemon::LookForUpdates => ctx.wants_updates.notify_one(),
-            StageToDaemon::RequestDances => {
-                if !ctx.loading_dances.swap(true, Ordering::Relaxed) {
-                    let ctx = ctx.clone();
-                    tokio::spawn(async move {
-                        ctx.load_dances().await;
-                        ctx.loading_dances.store(false, Ordering::Relaxed);
-                    });
-                }
-            }
             StageToDaemon::QuitRequested => {
                 tracing::info!("the user ends the program");
                 ctx.shutdown.cancel();

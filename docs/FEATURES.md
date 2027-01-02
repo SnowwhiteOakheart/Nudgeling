@@ -48,7 +48,7 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | ![Snowwhite types on her own small laptop.](videos/laptop.webp) | **Work side by side.** It gets its own laptop and types along. It can read a book or drink tea as well. |
 | ![Snowwhite and Finn watch an underwater film on the sofa.](videos/movie.gif) | **Movie night.** Say "Watch a movie" to put on one of nine animated shorts. Your companion can stretch out on the sofa or share it with a visitor. The Petflix and PetDream+ intros follow your sound effects settings. |
 | ![Snowwhite opens an umbrella.](videos/weather.webp) | **Notices the weather**, once you name your town: an umbrella in the rain, a fan in the heat. |
-| ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. More dances can be loaded from the menu. |
+| ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. Asked to, it also knows the Macarena, the Twist, the Charleston, a Salsa and four more. |
 | ![Finn drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |
 | ![The doorbell rings, a door opens and Finn walks in.](videos/door.gif) | **Somebody is at the door.** Visitors ring first. Then the door opens and they walk in. |
 

@@ -2133,28 +2133,16 @@ fn quit_requested() {
 }
 
 #[test]
-fn optional_dances() {
+fn dances_and_updates() {
     assert_stage(
         &StageToDaemon::LookForUpdates,
         json!({"type": "look_for_updates"}),
     );
-    assert_stage(
-        &StageToDaemon::RequestDances,
-        json!({"type": "request_dances"}),
-    );
     assert_daemon(
         &DaemonToStage::Dances {
-            files: vec!["/data/dances/Twist.vrma".into()],
-            offers_more: false,
+            files: vec!["/data/packs/more/dances/polka.vrma".into()],
         },
-        json!({"type": "dances", "files": ["/data/dances/Twist.vrma"]}),
-    );
-    assert_daemon(
-        &DaemonToStage::Dances {
-            files: vec![],
-            offers_more: true,
-        },
-        json!({"type": "dances", "files": [], "offers_more": true}),
+        json!({"type": "dances", "files": ["/data/packs/more/dances/polka.vrma"]}),
     );
 }
 

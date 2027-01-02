@@ -867,14 +867,11 @@ pub enum DaemonToStage {
         items: Vec<TalkItem>,
     },
 
-    /// Dances (VRM Animation files) the user loaded. Sent after connecting and
-    /// after loading them, together with those of content folders.
+    /// Dances (VRM Animation files) of content folders, besides those the
+    /// figure brings. Sent after connecting and when the folders change.
     Dances {
         /// Full paths.
         files: Vec<String>,
-        /// The optional dances are not loaded yet: the menu offers them.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        offers_more: bool,
     },
 
     /// Figures on the internet that can be loaded, the answer to
@@ -2905,10 +2902,6 @@ pub enum StageToDaemon {
         /// File name without a folder.
         file: String,
     },
-
-    /// The user wants the optional dances. The daemon asks for consent before
-    /// it loads anything and answers with [`DaemonToStage::Dances`].
-    RequestDances,
 
     /// The user changed what a figure wears of the things in its file.
     WardrobeChanged {

@@ -82,8 +82,6 @@ pub struct UiModel {
     pub online_figures: Option<Vec<OnlineFigure>>,
     /// The edition of the Microsoft Store.
     pub is_from_store: bool,
-    /// The daemon can load more dances.
-    pub offers_dances: bool,
     /// It is face to face with the user, or on its way there.
     pub is_close: bool,
     /// Content folders, and what the user looks into.
@@ -302,7 +300,7 @@ pub enum UiEvent {
     CardsDropped,
     /// Passed on to the daemon as it is: `user_text`, `change_settings`,
     /// `confirmation_answered`, `board_game`, `request_memories`,
-    /// `forget_memory`, `request_talks`, `forget_talks`, `request_dances`, `request_online_figures`, `load_figure`, `do_together`.
+    /// `forget_memory`, `request_talks`, `forget_talks`, `request_online_figures`, `load_figure`, `do_together`.
     Tell(StageToDaemon),
     /// See [`nudgeling_stage_ui::UiEvent::Inspect`].
     Inspect(Option<nudgeling_stage_ui::InspectTarget>),

@@ -133,7 +133,7 @@ fn strip(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::er
         .file_stem()
         .map_or(what.to_owned(), |n| n.to_string_lossy().into_owned());
     if what.ends_with(".vrma") {
-        s.tell(json!({"type": "dances", "files": [what], "offers_more": false}))?;
+        s.tell(json!({"type": "dances", "files": [what]}))?;
     }
     match what {
         "idle" | "music" => {}

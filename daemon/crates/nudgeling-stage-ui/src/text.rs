@@ -483,8 +483,6 @@ texts! {
     Yellow: "Gelb", "Yellow", "黄色";
     Blue: "Blau", "Blue", "蓝色";
     Load: "Laden …", "Load …", "下载……";
-    MoreDances: "Mehr Tänze", "More dances", "更多舞蹈";
-    MoreDancesHelp: "Acht weitere aus dem Internet.\nQuelle und Lizenz siehst du vorher.", "Eight more from the internet.\nYou see source and license first.", "从互联网再下载八支。\n下载前会显示来源和许可。";
     FollowWindows: "Bei gezogenen Fenstern mitmachen", "Join in when you drag windows", "拖动窗口时一起玩";
     FollowWindowsHelp: "Läuft ab und zu einem Fenster hinterher, das du ziehst, und springt auf.\nSchiebst du zwei Fenster zusammen, klemmt sie dazwischen fest.", "Now and then runs after a window you drag and hops on.\nPush two windows together and it gets caught in between.", "偶尔会追着你拖动的窗口跑，并跳上去。\n如果你把两个窗口推到一起，它会被夹在中间。";
     ShovedInFront: "Lässt sich von Fenstern schieben", "Windows push it aside", "会被窗口推开";

@@ -130,7 +130,6 @@ fn input(language: UiLanguage) -> UiInput {
         }],
         current_figure: "a.glb".into(),
         own_name: "Snowwhite".into(),
-        offers_dances: true,
         talks: vec![TalkItem {
             id: 1,
             when: language

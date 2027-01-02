@@ -229,10 +229,6 @@ impl Menu {
         self.toggle(ui, view, events, doll, settings.ragdoll_falls, |c| {
             &mut c.ragdoll_falls
         });
-        if input.offers_dances && self.deed(ui, view, (T::MoreDances, T::MoreDancesHelp), T::Load) {
-            self.close(events);
-            events.push(UiEvent::MoreDancesRequested);
-        }
     }
 
     fn name_of_figure(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {

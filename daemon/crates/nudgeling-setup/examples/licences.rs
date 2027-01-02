@@ -34,7 +34,7 @@ const ALLOWED: [&str; 13] = [
     "Ubuntu-font-1.0",
 ];
 /// What is inside the programs and is no crate.
-const DATA: [(&str, &str); 5] = [
+const DATA: [(&str, &str); 6] = [
     (
         "Silero VAD (weights), Silero Team, https://github.com/snakers4/silero-vad",
         include_str!("../../nudgeling-voice/assets/README.md"),
@@ -42,6 +42,10 @@ const DATA: [(&str, &str); 5] = [
     (
         "Animations of the Universal Animation Library, Quaternius",
         include_str!("../../nudgeling-figure/assets/quaternius-ual/LICENSE.txt"),
+    ),
+    (
+        "Eight dances of the motion capture database, Carnegie Mellon University, http://mocap.cs.cmu.edu",
+        include_str!("../../nudgeling-figure/assets/cmu-dances/LICENSE.txt"),
     ),
     (
         "The look at the wrist, an animation of Uvi, https://github.com/uviapp/uvi",

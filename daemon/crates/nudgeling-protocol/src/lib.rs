@@ -41,7 +41,7 @@ pub use geometry::{HorizontalDirection, ScreenPoint, ScreenRect, WindowId};
 pub use messages::*;
 
 /// Version of the wire protocol. Bump on every breaking change.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 /// Default TCP port of the daemon's WebSocket IPC endpoint (loopback only).
 pub const DEFAULT_IPC_PORT: u16 = 47_800;

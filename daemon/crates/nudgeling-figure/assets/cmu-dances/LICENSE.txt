@@ -1,0 +1,25 @@
+CMU Graphics Lab Motion Capture Database - dances
+Author: Carnegie Mellon University Graphics Lab, http://mocap.cs.cmu.edu
+BVH conversion: Bruce Hahne (cgspeed), https://github.com/meshula/cmu-mocap
+
+Terms: This dataset of motions is free for all uses. The data may be part of
+products that are sold, but must not be resold itself, not even in converted
+form. So these files are not under the MIT license of Nudgeling.
+Bruce Hahne adds no further terms.
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database
+was created with funding from NSF EIA-0196217.
+
+Changes: transferred to VRM Animation (.vrma): one stretch each, 30 frames a
+second, no fingers, drift and net turn removed, the end blended into the start,
+centered and turned to the viewer.
+
+File                 Trial    Stretch
+Macarena.vrma        143_35   1.2 to 9.0 s
+Twist.vrma           15_04    110.9 to 114.0 s
+Cabbage_Patch.vrma   15_04    117.9 to 120.4 s
+Egyptian_Walk.vrma   15_04    100.9 to 103.4 s
+Charleston.vrma      93_08    0.0 to 4.0 s
+Chicken_Dance.vrma   20_01    5.3 to 10.3 s
+Indian_Dance.vrma    94_09    6.8 to 12.2 s
+Salsa.vrma           60_14    3.0 to 5.6 s

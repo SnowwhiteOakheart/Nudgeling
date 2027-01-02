@@ -611,8 +611,6 @@ pub struct UiInput {
     pub chosen_name: Option<String>,
     /// Last `online_figures`; `None` until it comes.
     pub online_figures: Option<Vec<OnlineFigure>>,
-    /// The optional dances are not loaded yet: offer them.
-    pub offers_dances: bool,
     /// Version of the program, shown under System.
     pub version: String,
     /// The edition of the Microsoft Store: the Store brings new versions, and
@@ -687,7 +685,6 @@ impl Default for UiInput {
             own_name: String::new(),
             chosen_name: None,
             online_figures: None,
-            offers_dances: false,
             version: String::new(),
             is_from_store: false,
             packs: Vec::new(),
@@ -762,8 +759,6 @@ pub enum UiEvent {
     OnlineFigureWanted(String),
     /// Wants to do this together, or to see it done.
     Together(Together),
-    /// Wants the optional dances.
-    MoreDancesRequested,
     /// Wants to know whether its programs are up to date.
     UpdatesRequested,
     /// Looks at the speakers and microphones.
@@ -1022,10 +1017,7 @@ mod tests {
         assert_eq!(settings.blossom_color, Some(BlossomColor::Blue));
         assert_eq!(settings.ui_language, UiLanguage::En);
         assert_eq!(settings.accessory, Accessory::Crown);
-        let other = DaemonToStage::Dances {
-            files: Vec::new(),
-            offers_more: false,
-        };
+        let other = DaemonToStage::Dances { files: Vec::new() };
         assert_eq!(Settings::from_message(&other), None);
     }
 }

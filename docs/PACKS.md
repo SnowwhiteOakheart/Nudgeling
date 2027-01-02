@@ -50,7 +50,7 @@ at the top and those under `topics` (write them side by side here). The new line
 
 ## Dances
 
-`.vrma` files; the figure picks one of all dances each time, and now and then one of its own. Feet that hover or slide are
+`.vrma` files; the figure shows a new one first, then picks one of all dances each time, and now and then one of its own. Feet that hover or slide are
 put on the floor while the file is read, and a long way through a room is kept to a small one. Mind the licence of the motion.
 
 ## Things
