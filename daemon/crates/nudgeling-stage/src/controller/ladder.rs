@@ -15,6 +15,8 @@ use crate::ledge::ladder::{Corner, Ladder, LadderClimb, Outcome, stand_distance}
 /// A window has to be this high (body heights); it gets onto a lower one
 /// without.
 const LEAST_HEIGHT: f32 = 1.2;
+/// So near to the corner (body heights) it sits down straight from the ladder.
+const BESIDE: f32 = 0.4;
 const SPEED: f32 = 200.0;
 /// At most this long on the way to it (s).
 const WALK_S: f32 = 7.0;
@@ -173,7 +175,9 @@ impl Controller {
             (None, Some(corner)) => {
                 let floor = self.space.layout.floor_at(self.anchor);
                 let ladder = Ladder::new(corner.at, self.ladder.side, floor, self.height_px());
-                LadderClimb::new(ladder, self.anchor)
+                let seat = self.seat_anchor() - corner.at;
+                let is_beside = seat.x.abs() <= BESIDE * self.height_px();
+                LadderClimb::new(ladder, self.anchor, is_beside.then_some(seat))
             }
             (None, None) => {
                 self.leave_seat();
@@ -197,6 +201,11 @@ impl Controller {
                     self.ladder.corner.x - seat.x,
                 ));
                 self.perch.state = Perch::Explore;
+            }
+            Outcome::Sits => {
+                self.steps_off();
+                self.perch.jump_from = self.ladder.corner;
+                self.sit();
             }
             Outcome::GivesUp => {
                 self.steps_off();

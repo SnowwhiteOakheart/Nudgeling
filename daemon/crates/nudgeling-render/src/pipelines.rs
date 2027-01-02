@@ -64,6 +64,8 @@ pub(crate) struct Pipelines {
     covered: Vec<RenderPipeline>,
     pub prop: RenderPipeline,
     pub prop_blend: RenderPipeline,
+    /// Only depth: what the figure reaches over.
+    pub edge: RenderPipeline,
     pub finish: RenderPipeline,
 }
 
@@ -152,6 +154,7 @@ impl Pipelines {
         Self {
             prop: make.prop(&shader, &frame, false),
             prop_blend: make.prop(&shader, &frame, true),
+            edge: make.edge(),
             finish: finish(device, &finish_group, target),
             figure,
             covered,
@@ -273,6 +276,52 @@ impl Make<'_> {
             blend,
             !blend,
         )
+    }
+
+    fn edge(&self) -> RenderPipeline {
+        let shader = self.shader("edge", include_str!("shaders/edge.wgsl"));
+        let layout = self
+            .device
+            .create_pipeline_layout(&PipelineLayoutDescriptor {
+                label: Some("edge"),
+                bind_group_layouts: &[],
+                immediate_size: 0,
+            });
+        self.device
+            .create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some("edge"),
+                layout: Some(&layout),
+                vertex: VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_edge"),
+                    compilation_options: PipelineCompilationOptions::default(),
+                    buffers: &[],
+                },
+                primitive: PrimitiveState::default(),
+                depth_stencil: Some(DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(CompareFunction::Always),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
+                multisample: MultisampleState {
+                    count: self.samples,
+                    ..MultisampleState::default()
+                },
+                fragment: Some(FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_edge"),
+                    compilation_options: PipelineCompilationOptions::default(),
+                    targets: &[Some(ColorTargetState {
+                        format: COLOR,
+                        blend: None,
+                        write_mask: ColorWrites::empty(),
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
     }
 
     #[allow(clippy::too_many_arguments)]

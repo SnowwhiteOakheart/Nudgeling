@@ -12,7 +12,7 @@ use crate::buffer::Cached;
 use crate::figure::Figure;
 use crate::pipelines::Pipelines;
 use crate::props::Props;
-use crate::scene::{Camera, Cover, Frame, Lights};
+use crate::scene::{Camera, Cover, Frame, Lights, Over, depth_at};
 use crate::targets::Targets;
 
 /// Draws one figure and its props. Does not own the window.
@@ -28,6 +28,7 @@ pub struct Renderer {
     figure: Option<Figure>,
     props: Props,
     hidden_by: Option<[i32; 4]>,
+    reaches_over: Option<Over>,
     opacity: f64,
     covered_to: Option<Cover>,
 }
@@ -65,6 +66,7 @@ impl Renderer {
             figure: None,
             props: Props::new(device),
             hidden_by: None,
+            reaches_over: None,
             opacity: 1.0,
             covered_to: None,
         }
@@ -78,9 +80,11 @@ impl Renderer {
     }
 
     /// Leaves out this part of the picture (`x, y, width, height` in pixels), as
-    /// if something stood in front of the figure there.
-    pub fn hide_behind(&mut self, rect: Option<[i32; 4]>) {
+    /// if something stood in front of the figure there. `over`: what of the
+    /// figure is before that can be seen at its upper edge.
+    pub fn hide_behind(&mut self, rect: Option<[i32; 4]>, over: Option<Over>) {
         self.hidden_by = rect;
+        self.reaches_over = over.filter(|_| rect.is_some());
     }
 
     /// Leaves out the figure (not the props) where a blanket lies on it.
@@ -149,6 +153,19 @@ impl Renderer {
         let anything = figure.is_some() || !self.props.is_empty();
         if anything {
             let mut pass = begin(encoder, targets);
+            if let (Some(hole), Some(over)) = (self.hidden_by, self.reaches_over)
+                && let Some([x, y, w, h]) = inside(hole, targets.size)
+            {
+                let depth = depth_at(camera, over.z);
+                #[allow(clippy::cast_precision_loss)]
+                let size = (targets.size.0 as f32, targets.size.1 as f32);
+                pass.set_viewport(0.0, 0.0, size.0, size.1, depth, depth);
+                pass.set_scissor_rect(x, y, w, h);
+                pass.set_pipeline(&self.pipelines.edge);
+                pass.draw(0..3, 0..1);
+                pass.set_viewport(0.0, 0.0, size.0, size.1, 0.0, 1.0);
+                pass.set_scissor_rect(0, 0, targets.size.0, targets.size.1);
+            }
             pass.set_bind_group(0, &self.frame_group, &[]);
             if let Some(figure) = figure {
                 figure.draw_solid(&mut pass, &self.pipelines, self.covered_to.is_some());
@@ -183,12 +200,39 @@ impl Renderer {
                 a: share,
             });
             pass.set_bind_group(0, &targets.group, &[]);
-            for [x, y, w, h] in around(self.hidden_by, targets.size) {
+            for [x, y, w, h] in around(self.hidden_by, targets.size)
+                .into_iter()
+                .chain(fingers(self.hidden_by, self.reaches_over, targets.size))
+            {
                 pass.set_scissor_rect(x, y, w, h);
                 pass.draw(0..3, 0..1);
             }
         }
     }
+}
+
+/// The parts of `hole` where fingers before it are seen.
+fn fingers(
+    hole: Option<[i32; 4]>,
+    over: Option<Over>,
+    size: (u32, u32),
+) -> impl Iterator<Item = [u32; 4]> {
+    let hands = over.map_or([None; 2], |over| over.hands);
+    hands.into_iter().flatten().filter_map(move |hand| {
+        let [x, y, w, h] = hole?;
+        let (left, top) = (hand[0].max(x), hand[1].max(y));
+        let right = hand[0].saturating_add(hand[2]).min(x.saturating_add(w));
+        let bottom = hand[1].saturating_add(hand[3]).min(y.saturating_add(h));
+        inside([left, top, right - left, bottom - top], size)
+    })
+}
+
+/// The part of `hole` within a picture.
+fn inside([x, y, w, h]: [i32; 4], (width, height): (u32, u32)) -> Option<[u32; 4]> {
+    let within = |at: i32, most: u32| at.max(0).unsigned_abs().min(most);
+    let (left, right) = (within(x, width), within(x.saturating_add(w), width));
+    let (top, bottom) = (within(y, height), within(y.saturating_add(h), height));
+    (left < right && top < bottom).then(|| [left, top, right - left, bottom - top])
 }
 
 /// The parts of a picture (`x, y, width, height`) outside of `hole`.
@@ -252,5 +296,25 @@ mod tests {
         let drawn = |hole| -> u32 { around(Some(hole), size).iter().map(|p| p[2] * p[3]).sum() };
         assert_eq!(drawn([-50, 0, 40, 80]), 8000);
         assert_eq!(drawn([-50, -50, 500, 500]), 0);
+    }
+
+    #[test]
+    fn fingers_over_an_edge_are_seen() {
+        let size = (100, 80);
+        let over = |hand| {
+            Some(Over {
+                z: 0.2,
+                hands: [None, Some(hand)],
+            })
+        };
+        let seen = |hole, over| fingers(hole, over, size).collect::<Vec<_>>();
+        let hole = Some([20, 30, 40, 500]);
+        assert!(seen(None, over([25, 25, 10, 10])).is_empty());
+        assert!(seen(hole, None).is_empty());
+        assert_eq!(seen(hole, over([25, 25, 10, 10])), [[25, 30, 10, 5]]);
+        assert_eq!(seen(hole, over([10, 75, 20, 10])), [[20, 75, 10, 5]]);
+        assert!(seen(hole, over([70, 30, 10, 10])).is_empty());
+        assert_eq!(inside([-5, 30, 40, 500], size), Some([0, 30, 35, 50]));
+        assert_eq!(inside([100, 30, 40, 500], size), None);
     }
 }

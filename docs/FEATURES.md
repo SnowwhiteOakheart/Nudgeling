@@ -25,7 +25,7 @@ Your companion treats windows as furniture. It knows where they are, which one i
 | ![Snowwhite leans against a window and stumbles when it is pulled away.](videos/stumble.gif) | **Loses its balance** when you pull away the window it leans on. It stumbles, or falls over if you jerk. |
 | ![Snowwhite is squeezed thin between two windows and springs back.](videos/squeeze.gif) | **Gets squeezed** when you push two windows together with it in between, then springs back into shape. |
 | ![Snowwhite hammers a hook into the title bar and climbs down a rope.](videos/rope.webp) | **Gets down again** by jumping, climbing or abseiling on a rope with its own hook. |
-| ![Snowwhite looks over the top edge of a window.](videos/peek.webp) | **Peeks out** from behind a window when it is bored. |
+| ![Snowwhite looks over the top edge of a window.](videos/peek.webp) | **Peeks out** from behind a window when it is bored: it pulls itself up at the edge and leans on it. |
 | ![Snowwhite's huge head looks in from the corner of the screen.](videos/corner.webp) | **Looks in from a corner**, giant and curious. A click shoos it away. |
 
 You can also ask it to make a window bigger or smaller, or to let it fill the screen (this needs a language model). With **Ctrl+Alt+U** it stands behind

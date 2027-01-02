@@ -219,6 +219,79 @@ fn strip(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+/// "over_<edge>_<height>@<step>,<from>,<count>,<leaves>": it pulls itself up behind a window that
+/// is `height` high and has its upper edge `edge` above the floor (pixels), side by side.
+/// After `leaves` pictures it goes away again.
+fn over(s: &mut Scene, folder: &Path, what: &str) -> Result<(), Box<dyn std::error::Error>> {
+    use nudgeling_render::offscreen::Picture;
+    const COLUMNS: usize = 6;
+    let (place, how) = what.split_once('@').unwrap_or((what, "0.3"));
+    let mut place = place.split('_').filter_map(|n| n.parse::<i32>().ok());
+    let (edge, tall) = (place.next().unwrap_or(440), place.next().unwrap_or(400));
+    let mut how = how.split(',').filter_map(|n| n.parse::<f32>().ok());
+    let step = how.next().unwrap_or(0.3);
+    let from = how.next().unwrap_or(0.0);
+    let count = how.next().unwrap_or(12.0) as usize;
+    let leaves = how.next().map(|n| n as usize);
+    let top = 1040 - edge;
+    s.tell(
+        json!({"type": "peek_over_window", "window": 7, "spot": {"x": 1000, "y": top},
+        "rect": {"x": 700, "y": top, "width": 700, "height": tall}}),
+    )?;
+    while s.stage.reaches_over().is_none() {
+        s.play(1.0 / 60.0);
+    }
+    s.play(from);
+    let size = s.stage.height_px();
+    let (wide, high) = ((size * 0.95) as usize, (size * 1.1) as usize);
+    let rows = count.div_ceil(COLUMNS);
+    let mut all = Picture {
+        width: (wide * COLUMNS) as u32,
+        height: (high * rows) as u32,
+        rgba: vec![255; wide * COLUMNS * high * rows * 4],
+    };
+    for i in 0..count {
+        if leaves == Some(i) {
+            s.tell(json!({"type": "leave_seat", "window": 7}))?;
+        }
+        if i > 0 {
+            s.play(step);
+        }
+        let (picture, window) = (s.picture()?, s.stage.window());
+        let (left, up) = (1000 - wide as i32 / 2, top - (size * 0.62) as i32);
+        for y in 0..high {
+            for x in 0..wide {
+                let (dx, dy) = (left + x as i32, up + y as i32);
+                let (px, py) = (dx - window.x, dy - window.y);
+                let is_window = (top..top + tall).contains(&dy);
+                let below: [u8; 3] = if x + 2 > wide {
+                    [255, 255, 255]
+                } else if is_window && dy < top + 26 {
+                    [52, 54, 60]
+                } else if is_window {
+                    [232, 234, 238]
+                } else {
+                    [96, 122, 140]
+                };
+                let is_inside = (0..picture.width as i32).contains(&px)
+                    && (0..picture.height as i32).contains(&py);
+                let figure = if is_inside {
+                    picture.pixel(px as u32, py as u32)
+                } else {
+                    [0; 4]
+                };
+                let cell = ((i / COLUMNS) * high + y) * wide * COLUMNS + (i % COLUMNS) * wide + x;
+                for c in 0..3 {
+                    let rest = u16::from(below[c]) * (255 - u16::from(figure[3])) / 255;
+                    all.rgba[cell * 4 + c] = figure[c].saturating_add(rest as u8);
+                }
+            }
+        }
+    }
+    all.save(&folder.join(format!("over_{edge}_{tall}.png")))?;
+    Ok(())
+}
+
 /// The message with a table, before or after somebody has done something.
 fn cards(part: &dyn Fn(&str) -> bool, is_before: bool) -> serde_json::Value {
     let french = |suit: &str, rank: &str| json!({"kind": "suited", "suit": suit, "rank": rank});
@@ -708,10 +781,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // away and she falls), "low": onto a low window.
             _ if name.starts_with("ladder") => {
                 let (name, seconds) = name.split_once('@').unwrap_or((name.as_str(), "6"));
-                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 420},
-                    "ladder": {"edge": {"x": 1250, "y": 420}, "height": 500}}))?;
+                // Right below the upper edge of the screen it sits down beside the ladder.
+                let (seat, edge) = if name == "ladder_beside" { (825, 750) } else { (1000, 1250) };
+                let y = if name == "ladder_beside" { 190 } else { 420 };
+                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": seat, "y": y},
+                    "ladder": {"edge": {"x": edge, "y": y}, "height": 500}}))?;
                 s.play(seconds.parse()?);
-                if name != "ladder" {
+                if name == "ladder_gone" || name == "ladder_fell" {
                     s.tell(json!({"type": "leave_seat", "window": 7, "window_gone": true}))?;
                     s.play(if name == "ladder_gone" { 1.15 } else { 3.0 });
                 }
@@ -886,6 +962,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "play_gesture", "gesture": "fling_away"}))?;
                 s.play(if name == "fling_away" { 0.55 } else { 0.27 });
                 save(&mut s, &folder.join(format!("{name}.png")))?;
+                continue;
+            }
+            what if what.starts_with("over_") => {
+                over(&mut s, folder, &what[5..])?;
                 continue;
             }
             "peek" => {

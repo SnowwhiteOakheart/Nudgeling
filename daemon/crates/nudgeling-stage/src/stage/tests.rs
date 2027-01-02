@@ -654,6 +654,24 @@ fn stays_behind_the_windows_unless_it_is_needed() {
     stage.on_ui(UiEvent::MenuClosed);
     assert!(stage.is_behind());
     assert_eq!(told(&mut stage), [StageToDaemon::KeepKeys]);
+
+    // Its hands are before the window it pulls itself up at.
+    let x = stage.controller.anchor.x as i32;
+    let y = stage.controller.anchor.y as i32 - 400;
+    stage.on_message(DaemonToStage::PeekOverWindow {
+        window: WindowId(7),
+        rect: ScreenRect::new(x - 300, y, 600, 700),
+        spot: ScreenPoint::new(x, y),
+    });
+    assert!(stage.is_behind(), "still walks around it");
+    for _ in 0..1800 {
+        stage.update(DT, None);
+        assert_eq!(stage.is_behind(), !stage.controller.holds_on_behind());
+        if stage.controller.seated_on().is_some() {
+            return;
+        }
+    }
+    panic!("it does not get up there");
 }
 
 #[test]

@@ -424,6 +424,8 @@ impl Avatar {
             return Some(Wish::Folded);
         }
         match self.state {
+            // Jumps up to an edge or lets go of it: no wings are needed there.
+            BodyState::Jump | BodyState::Fall if self.ik.hands.weight > 0.0 => Some(Wish::Folded),
             BodyState::Float | BodyState::Jump | BodyState::Held => Some(Wish::Beat),
             BodyState::Idle | BodyState::Strain if self.airborne => Some(Wish::Beat),
             BodyState::Fall => Some(Wish::Glide),
@@ -758,6 +760,7 @@ impl Rig for Avatar {
 
     fn set_hand_targets(&mut self, left: Vec3, right: Vec3, weight: f32) {
         self.ik.grips = [None; 2];
+        self.ik.elbows = 0.0;
         self.ik.hands = Reach {
             right,
             left,
@@ -767,6 +770,10 @@ impl Rig for Avatar {
 
     fn set_grip(&mut self, is_left: bool, grip: Grip) {
         self.ik.grips[usize::from(is_left)] = Some(grip);
+    }
+
+    fn set_elbows(&mut self, out: f32) {
+        self.ik.elbows = out.clamp(0.0, 1.0);
     }
 
     fn set_pull(&mut self, pull: Option<Pull>) {

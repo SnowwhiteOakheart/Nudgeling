@@ -104,6 +104,8 @@ pub enum Move {
     Sit,
     /// The same, up a ladder.
     Ladder,
+    /// Pulls itself up behind a window and looks over it.
+    LookOver,
     /// Lies down on a window or leans against one.
     Lounge(Lounge),
     /// Chases a firefly that the pointer leads around.
@@ -290,7 +292,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 158] = [
+pub const ABILITIES: [Ability; 159] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -398,6 +400,7 @@ pub const ABILITIES: [Ability; 158] = [
     going("meditate", Move::Lounge(Lounge::Meditation), "setzt dich im Schneidersitz auf eine Matte und meditierst mit geschlossenen Augen", "sit cross-legged on a mat and meditate with your eyes closed"),
     going("do_yoga", Move::Lounge(Lounge::Yoga), "machst auf einer Matte Yoga, eine Haltung nach der anderen", "do yoga on a mat, one pose after the other"),
     going("climb_ladder", Move::Ladder, "stellst eine Leiter an ein Fenster, kletterst hinauf und setzt dich auf die Kante", "lean a ladder against a window, climb up and sit down on the edge"),
+    going("look_over_window", Move::LookOver, "gehst hinter ein Fenster, ziehst dich an seinem oberen Rand hoch und schaust darüber zum Nutzer", "go behind a window, pull yourself up at its upper edge and look over it at the user"),
     going("lean_on_window", Move::Lounge(Lounge::Beside), "lehnst dich im Stehen lässig an die Seite eines Fensters", "lean casually against the side of a window"),
     going("sit_on_floor", Move::Lounge(Lounge::Floor), "setzt dich auf den Boden und lehnst den Rücken an ein Fenster", "sit on the floor with your back against a window"),
     pastime("read_a_book", Activity::Read, "liest eine Weile in einem Buch", "read a book for a while"),
@@ -843,6 +846,18 @@ impl Body {
             Move::Ladder => self.climb_ladder(STAY).map(|_| ()).map_err(|err| {
                 tracing::debug!(%err, "no place for a ladder");
                 "there is no window that is high enough and has room beside it for a ladder"
+            }),
+            Move::LookOver if self.percher.is_sitting() => {
+                self.on_the_floor(|body| {
+                    if let Err(err) = body.look_over() {
+                        tracing::debug!(%err, "no window to look over");
+                    }
+                });
+                Ok(())
+            }
+            Move::LookOver => self.look_over().map_err(|err| {
+                tracing::debug!(%err, "no window to look over");
+                "there is no window with a free upper edge that it could look over"
             }),
             Move::Sit => {
                 let (roll, takes) = life::lock(&self.companion).rolls();
@@ -1369,6 +1384,12 @@ impl Body {
         self.percher.lean(stand, sits, stay).map(|w| w.title)
     }
 
+    /// Pulls itself up behind a window and looks over it for a while.
+    fn look_over(&self) -> Result<(), PerchError> {
+        let roll = life::lock(&self.companion).roll();
+        self.percher.peek(roll, STAY).map(|_| ())
+    }
+
     /// Climbs onto a window with a ladder and sits there for `stay`. Returns
     /// the title of the window.
     ///
@@ -1868,6 +1889,7 @@ const GERMAN: &[Phrase] = &[
     Phrase { most: 3, ..phrase("go_fishing", &["angel", "angle", "fisch", "fische"], &[], &[]) },
     phrase("chase_firefly", &["jag", "jage", "fang", "spiel", "spiele"], &["jagen", "fangen", "spielen"], &[&["glühwürmchen"]]),
     phrase("play_ball", &["spiel", "spiele", "wirf", "fang", "hol"], &["spielen", "werfen", "fangen"], &[&["ball"]]),
+    phrase("look_over_window", &["schau", "schaue", "guck", "gucke", "kuck", "zieh", "ziehe"], &["schauen", "drüberschauen", "gucken", "hochziehen"], &[&["fenster"], &["über", "übers", "hinter", "hoch", "drüber"]]),
     phrase("peek_from_corner", &["schau", "schaue", "guck", "gucke", "kuck"], &["schauen", "reinschauen", "hereinschauen", "gucken", "reingucken"], &[&["ecke"]]),
     phrase("work_along", &["hol", "hole", "nimm"], &["holen"], &[&["laptop"]]),
     phrase("work_along", &["arbeite"], &["arbeiten"], &[&["mit"], &["mir"]]),
@@ -2054,6 +2076,7 @@ const ENGLISH: &[Phrase] = &[
     phrase("go_fishing", &["fish"], &["fish"], &[]),
     phrase("chase_firefly", &["chase", "catch", "play"], &["chase", "catch", "play"], &[&["firefly", "fireflies"]]),
     phrase("play_ball", &["play", "throw", "catch", "get"], &["play", "throw", "catch"], &[&["ball", "catch"]]),
+    phrase("look_over_window", &["peek", "look", "pull"], &["peek", "look", "pull"], &[&["window"], &["over", "behind"]]),
     phrase("peek_from_corner", &["peek", "look"], &["peek", "look"], &[&["corner"]]),
     phrase("work_along", &["get", "take"], &["get"], &[&["laptop"]]),
     phrase("work_along", &["work"], &["work"], &[&["with"], &["me"]]),
@@ -2518,6 +2541,8 @@ mod tests {
             ("Trink einen Kaffee", "drink_tea"),
             ("Geh angeln", "go_fishing"),
             ("Kannst du angeln?", "go_fishing"),
+            ("Schau mal über das Fenster", "look_over_window"),
+            ("Zieh dich am Fenster hoch", "look_over_window"),
             ("Schau mal aus der Ecke", "peek_from_corner"),
             ("Kannst du aus der Ecke reinschauen?", "peek_from_corner"),
             ("Geh schlafen", "sleep"),
@@ -2593,6 +2618,7 @@ mod tests {
             ("Go to the next screen", "next_screen"),
             ("Can you walk to the other monitor?", "next_screen"),
             ("Move to the left screen", "left_screen"),
+            ("Look over the window", "look_over_window"),
             ("Peek from the corner", "peek_from_corner"),
             ("Please turn around", "show_back"),
             ("Show me your back", "show_back"),

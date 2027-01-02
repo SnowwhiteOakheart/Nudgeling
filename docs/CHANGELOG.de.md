@@ -26,9 +26,12 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Zieh sie um, während sie ganz nah steht: Sie nimmt einen Spiegel, betrachtet sich und fragt, ob ihr das steht. Oder sag „Zeig mir, was du anhast“, egal wo sie steht.
 - Deine Figur kann sich merken, welche Lieder du spielst: Kommt eines oft, sagt sie das oder fragt, ob es dein Lieblingslied ist. Einschalten kannst du das unter Einstellungen → Privatsphäre → Lieder merken; am Anfang ist es aus.
 - Sitzt deine Figur auf einem Fenster, kannst du sie an Hand oder Fuß nehmen und sanft bewegen, ohne sie herunterzuheben.
+- Deine Figur zieht sich hinter einem Fenster hoch: Erst siehst du ihre Hände am oberen Rand, dann ihre Augen, und zuletzt stützt sie sich auf die verschränkten Arme und schaut dich an. Das macht sie von selbst, oder wenn du sagst „Schau mal über das Fenster“.
 
 ### Changed
 
+- Hinter den Fenstern geht deine Figur jetzt dorthin, wo kein Fenster sie verdeckt. Gibt es keinen freien Platz, schaut sie über den Rand eines Fensters.
+- Die Leiter passt jetzt auch an Fenster, die weit oben liegen oder wenig Platz neben sich haben, du siehst sie also öfter. Ist oben kein Platz zum Stehen, setzt sich deine Figur direkt von der Leiter auf die Kante.
 - Das Fenster mit deinen Karten lässt sich verschieben: Fass es oben an und zieh es dorthin, wo es nichts Wichtiges verdeckt, auch wenn deine Figur ganz nah vor dir steht. Dort bleibt es, bis das Spiel zu Ende ist.
 - Du kannst deine Figur wieder aus Sessel, Sofa oder Bett heben: Zieh sie mit der Maus deutlich nach oben, zum Beispiel beim Lesen. Das geht auch, wenn sie ganz nah vor dir steht. Nach links und rechts schiebst du sie weiterhin samt Möbeln.
 - Ein kurzes „Ja“ oder „Stimmt“ bringt deine Figur nicht mehr mitten im Satz zum Schweigen. Sie redet zu Ende und antwortet dir dann. Sprichst du weiter oder sagst „Stopp“, „Warte“ oder ihren Namen, ist sie sofort still.

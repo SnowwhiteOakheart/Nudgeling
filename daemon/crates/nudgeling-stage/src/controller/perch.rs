@@ -8,6 +8,7 @@ use super::carry::Carry;
 use super::{Controller, Event};
 use crate::body::carry_physics::SIDE_MARGIN;
 use crate::geom::{move_toward, smoothstep};
+pub(super) use crate::ledge::SEAT_FACING;
 
 /// Let go above a window it lands this close to its seat, or hops there.
 const SEAT_NEAR_PX: f32 = 4.0;
@@ -25,8 +26,6 @@ pub(super) const REACH: f32 = 1.16;
 const GRIP_WIDTH: f32 = 0.1;
 /// The hands are a little in front of the body (m).
 const GRIP_DEPTH: f32 = 0.06;
-/// Turned a little to the side while sitting, so that the legs are visible.
-pub(super) const SEAT_FACING: f32 = 0.22;
 /// Lying it is seen from the side.
 const LYING_FACING: f32 = 0.86;
 /// Meditating it closes its eyes within this time (s).

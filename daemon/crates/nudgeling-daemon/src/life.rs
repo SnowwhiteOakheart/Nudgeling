@@ -9,6 +9,7 @@
 
 mod drag;
 mod mischief;
+pub(crate) mod sight;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -333,7 +334,7 @@ fn evening(time: &ZonedDateTime, is_dark: bool) -> f32 {
 }
 
 /// How often it takes a ladder to get onto a window, where there is room.
-pub(crate) const TAKES_LADDER: f32 = 0.3;
+pub(crate) const TAKES_LADDER: f32 = 0.5;
 
 /// Where an avatar stands and how large it is, desktop pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -598,7 +599,11 @@ const NUDGE_PX: i32 = 60;
 const ICON_SIDE: u16 = 64;
 /// How much room it makes for itself.
 const SQUEEZE_PX: i32 = 260;
-const PEEK_FOR: Duration = Duration::from_secs(12);
+const PEEK_FOR: Duration = Duration::from_secs(20);
+/// It says something about it, but not every time.
+const PEEKS_SILENTLY_FOR: Duration = Duration::from_secs(10 * 60);
+/// How often it looks over a window instead of sitting down on it.
+const LOOKS_OVER: f32 = 0.3;
 /// How often it looks at new windows at most.
 const NOTICES_EVERY: Duration = Duration::from_secs(60);
 /// How far beside the pointer it comes.
@@ -751,6 +756,7 @@ struct Senses {
     next_watch: Option<Instant>,
     /// It is on its way back to its monitor; not again before this.
     next_way_home: Option<Instant>,
+    sight: sight::Sight,
     /// The weather it wants to mention, on that day.
     sky: Option<(Date, Stir)>,
     /// When it shows again how the weather feels (ms).
@@ -776,6 +782,8 @@ struct Notices {
     next: Option<Instant>,
     /// It said something about peeking already.
     greeted: bool,
+    /// Until then it says nothing about it.
+    next_greeting: Option<Instant>,
 }
 
 impl Life {
@@ -1357,6 +1365,9 @@ impl Life {
         // Not over to another monitor if it stays on this one.
         let beside = (at.x + side).clamp(overlay.x, overlay.right().max(overlay.x));
         let target = ScreenPoint::new(beside, overlay.y + overlay.height);
+        let Some(target) = self.goes_in_sight(target, stage) else {
+            return;
+        };
         self.hub.send(DaemonToStage::MoveAvatar {
             action_id: 0,
             target,
@@ -3195,6 +3206,7 @@ impl Life {
             return;
         }
         let stage = *self.lock_stage();
+        self.percher.knows(stage.stand, settings.is_behind);
         if !stage.close {
             self.lock_near().leaves();
         }
@@ -3259,12 +3271,27 @@ impl Life {
             return;
         }
         let is_up = self.percher.is_peeking();
-        let greets = is_up && !self.lock_notices().greeted;
-        self.lock_notices().greeted = is_up;
+        let (greets, tells) = {
+            let now = Instant::now();
+            let mut notices = self.lock_notices();
+            let greets = is_up && !notices.greeted;
+            notices.greeted = is_up;
+            let tells = greets && notices.next_greeting.is_none_or(|next| now >= next);
+            if tells {
+                notices.next_greeting = Some(now + PEEKS_SILENTLY_FOR);
+            }
+            (greets, tells)
+        };
         if greets {
-            let reaction = lock(&self.companion).peeking();
             self.glance(LookTarget::User, PEEK_FOR);
-            self.react(reaction);
+            if tells {
+                let reaction = lock(&self.companion).peeking();
+                self.react(reaction);
+            }
+            return;
+        }
+        let goes_behind = has_stage && settings.is_behind && held.may_wander();
+        if goes_behind && self.comes_into_sight(stage) {
             return;
         }
         if has_stage && held.may_wander() && self.seek_attention(now) {
@@ -3971,6 +3998,8 @@ impl Life {
                 }
             }
             IdleAction::Icon => instead(Gesture::Clap),
+            // There a window could be before it.
+            IdleAction::PeekFromCorner if self.settings().is_behind => false,
             IdleAction::PeekFromCorner if lively && !self.percher.is_sitting() => {
                 self.peek_from_corner();
                 true
@@ -4022,6 +4051,10 @@ impl Life {
                 }
             }
             IdleAction::Sit { share, seconds } => self.sit_down(share, seconds),
+            IdleAction::Lounge { how, seconds } if !self.is_seen_there(how, stage) => {
+                tracing::debug!(?how, "looks over a window instead");
+                self.look_over(seconds)
+            }
             IdleAction::Lounge { how, seconds } => {
                 match self.lounge(how, Duration::from_secs(u64::from(seconds))) {
                     Ok(_) => {
@@ -4035,7 +4068,8 @@ impl Life {
                 }
             }
             IdleAction::Stroll { share } => {
-                let Some(target) = stage.point(share) else {
+                let target = stage.point(share);
+                let Some(target) = target.and_then(|to| self.goes_in_sight(to, stage)) else {
                     return false;
                 };
                 self.hub.send(DaemonToStage::MoveAvatar {
@@ -4103,9 +4137,35 @@ impl Life {
         self.body().climb_ladder(stay)
     }
 
-    /// Sits down on a window, or stretches if there is none to sit on.
+    /// Pulls itself up behind a window and looks over it.
+    fn look_over(&self, seconds: u16) -> bool {
+        let roll = lock(&self.companion).roll();
+        match self
+            .percher
+            .peek(roll, Duration::from_secs(u64::from(seconds)))
+        {
+            Ok(window) => {
+                tracing::info!(window = %window.id, seconds, "looks over a window");
+                true
+            }
+            Err(err) => {
+                tracing::debug!(%err, "no window to look over");
+                false
+            }
+        }
+    }
+
+    /// Sits down on a window or looks over it, or stretches if there is none to
+    /// sit on.
     fn sit_down(&self, share: f32, seconds: u16) -> bool {
         let stay = Duration::from_secs(u64::from(seconds));
+        // Behind the windows its legs would be covered up there.
+        if self.settings().is_behind {
+            return self.look_over(seconds);
+        }
+        if lock(&self.companion).roll() < LOOKS_OVER && self.look_over(seconds) {
+            return true;
+        }
         if lock(&self.companion).roll() < TAKES_LADDER
             && let Ok(window) = self.climb_ladder(stay)
         {
@@ -4841,6 +4901,81 @@ mod tests {
         assert_eq!(life.look_at_computer(now, true), Some(Topic::BatteryLow));
         now.ms += 60_000;
         assert_eq!(life.look_at_computer(now, true), None);
+    }
+
+    /// Behind the windows on one monitor, and what it was told since.
+    fn behind(desktop: &Arc<MockDesktop>, is_behind: bool) -> Life {
+        let settings = SharedSettings::default();
+        settings.change(|s| s.is_behind = is_behind);
+        let runner = Arc::new(ActionRunner::new(
+            Arc::clone(desktop) as Arc<dyn DesktopAdapter>,
+            StageHub::new(),
+            crate::actions::ActionConfig::default(),
+        ));
+        let life = life(Arc::clone(desktop), memory()).with_nudges(runner, settings);
+        life.percher
+            .stage_connected(ScreenRect::new(0, 0, 1920, 1080), vec![]);
+        life.hub.has_stage_for_test();
+        life
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn behind_the_windows_it_goes_where_it_is_seen() {
+        let desktop = Arc::new(MockDesktop::new());
+        let full = |rect| WindowInfo {
+            rect,
+            ..window(1, 0, true)
+        };
+        desktop.insert_window(full(ScreenRect::new(300, 100, 900, 980)));
+        let screen = ScreenRect::new(0, 0, 1920, 1080);
+        let at = |x| StageView::at(screen, x, false);
+        let wait = || tokio::time::advance(Duration::from_secs(4));
+
+        let target = ScreenPoint::new(700, 1080);
+        let in_front = behind(&desktop, false).goes_in_sight(target, at(1500));
+        assert_eq!(in_front, Some(target), "nothing covers it");
+
+        let life = behind(&desktop, true);
+        let mut sent = life.hub.subscribe_commands();
+        let mut walks_to = || {
+            let mut to = None;
+            while let Ok(message) = sent.try_recv() {
+                if let DaemonToStage::MoveAvatar { target, .. } = message {
+                    to = Some(target.x);
+                }
+            }
+            to
+        };
+        assert!(!life.comes_into_sight(at(1500)), "it is seen there");
+        assert!(!life.comes_into_sight(at(1000)), "maybe it only passes by");
+        wait().await;
+        assert!(!life.comes_into_sight(StageView::at(screen, 1000, true)));
+        assert!(!life.comes_into_sight(at(1000)));
+        wait().await;
+        assert!(life.comes_into_sight(at(1000)));
+        assert_eq!(walks_to(), Some(1200 + 75 + 45));
+        wait().await;
+        assert!(!life.comes_into_sight(at(1100)), "is on its way");
+        let stroll = life.goes_in_sight(ScreenPoint::new(700, 1080), at(1500));
+        assert_eq!(stroll.map(|to| to.x), Some(300 - 75 - 45));
+
+        // The floor is covered from side to side: it looks over that window.
+        desktop.insert_window(full(ScreenRect::new(0, 500, 1920, 580)));
+        tokio::time::advance(Duration::from_secs(60)).await;
+        assert!(
+            life.goes_in_sight(ScreenPoint::new(700, 1080), at(0))
+                .is_none()
+        );
+        assert!(life.comes_into_sight(at(1000)));
+        assert!(life.percher.is_up() && walks_to().is_none());
+        life.percher.leave();
+
+        // Nothing helps: it stays.
+        desktop.insert_window(full(screen));
+        tokio::time::advance(Duration::from_secs(60)).await;
+        assert!(!life.comes_into_sight(at(1000)));
+        wait().await;
+        assert!(!life.comes_into_sight(at(1000)) && !life.percher.is_sitting());
     }
 
     #[tokio::test(start_paused = true)]

@@ -26,6 +26,7 @@ use tokio::time::Instant;
 
 use crate::ipc::StageHub;
 use crate::life::Stand;
+use crate::life::sight::{floor_of, overlap};
 
 /// How often the seat follows the window.
 const FOLLOW_TICK: Duration = Duration::from_millis(16);
@@ -33,6 +34,8 @@ const FOLLOW_TICK: Duration = Duration::from_millis(16);
 const LOOK_EVERY: u32 = 25;
 /// Longest way to the seat.
 const ARRIVE_WITHIN: Duration = Duration::from_secs(15);
+/// The same behind a window: around it, and up to its edge.
+const PEEKS_WITHIN: Duration = Duration::from_secs(25);
 /// The same with a ladder, which it has to set up first.
 const CLIMB_WITHIN: Duration = Duration::from_secs(45);
 /// For a ladder a window has to be this high above the floor, in percent of its
@@ -40,9 +43,24 @@ const CLIMB_WITHIN: Duration = Duration::from_secs(45);
 /// height and of its own, and some pixels.
 const LADDER_HEIGHT: i32 = 135;
 const LADDER_ROOM: (i32, i32, i32) = (28, 34, 60);
+/// At a high window the ladder stands steeper: at most so far away, in percent
+/// of its own height.
+const LADDER_AWAY: i32 = 80;
+/// Without room to stand up there it sits down right beside the ladder: so far
+/// from the corner, and with this much room above, in percent of its height.
+const BESIDE_LADDER: (i32, i32) = (25, 58);
 /// Room for the upper body above a new seat, and the least while sitting.
 const HEADROOM_PX: i32 = 210;
 const LEAST_HEADROOM_PX: i32 = 110;
+/// What it needs above an edge and to both sides to look over it, in percent of
+/// its height.
+const LOOKOUT: (i32, i32) = (36, 22);
+/// It hides behind a window that is this high above the floor, or reaches down
+/// to this far above it, in percent of its height: else one would see it squat.
+const HIDES_STANDING: i32 = 102;
+const HIDES_SQUATTING: i32 = 20;
+/// Its height until somebody knows better.
+const USUAL_HEIGHT_PX: i32 = 300;
 /// Room for the legs above the lower screen edge, and the least, taskbar
 /// included: on a low window it hops up and sits there cross-legged.
 const LEGROOM_PX: i32 = 190;
@@ -243,6 +261,86 @@ fn find_seat_with(
     Some((index, ledge.from + along as i32))
 }
 
+/// Somebody who wants to look over a window.
+#[derive(Debug, Clone, Copy)]
+struct Lookout {
+    stand: Option<Stand>,
+    /// It is behind all windows: none may be where its head will be.
+    needs_air: bool,
+}
+
+impl Lookout {
+    fn height(self) -> i32 {
+        self.stand
+            .map_or(USUAL_HEIGHT_PX, |stand| stand.height)
+            .max(1)
+    }
+
+    /// Where its head and its arms are while it looks over an edge at `seat`.
+    fn head(self, seat: ScreenPoint) -> ScreenRect {
+        let (up, side) = LOOKOUT;
+        let (up, side) = (self.height() * up / 100, self.height() * side / 100);
+        ScreenRect::new(seat.x - side, seat.y - up, side * 2, up)
+    }
+
+    /// The place on an edge where it can look over it, like
+    /// [`find_seat`] preferably not on the active window.
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    fn find(
+        self,
+        windows: &[WindowInfo],
+        screens: &[ScreenRect],
+        roll: f32,
+    ) -> Option<(usize, i32)> {
+        let height = self.height();
+        let headroom = (height * LOOKOUT.0 / 100).max(LEAST_HEADROOM_PX);
+        let side = height * LOOKOUT.1 / 100;
+        let hides = |rect: ScreenRect, x: i32| {
+            let screen = (screens.iter())
+                .find(|s| s.x <= x && x < s.right() && s.y <= rect.y && rect.y < s.bottom());
+            screen.is_some_and(|screen| {
+                let floor = floor_of(screens, *screen, self.stand);
+                (floor - rect.y) * 100 >= height * HIDES_STANDING
+                    || (floor - rect.bottom()) * 100 <= height * HIDES_SQUATTING
+            })
+        };
+        let places = windows.iter().enumerate().filter_map(|(index, window)| {
+            let edge = window.rect;
+            let mut free = ledges_with(windows, index, screens, (headroom, LEGROOM_PX));
+            if self.needs_air {
+                let others = windows.iter().filter(|w| w.id != window.id);
+                for other in others.map(|w| w.rect) {
+                    if other.y >= edge.y || other.bottom() <= edge.y - headroom {
+                        continue;
+                    }
+                    free = free
+                        .into_iter()
+                        .flat_map(|l| {
+                            let (left, right) = (other.x - side, other.right() + side);
+                            [
+                                Ledge {
+                                    from: l.from,
+                                    to: l.to.min(left),
+                                },
+                                Ledge {
+                                    from: l.from.max(right),
+                                    to: l.to,
+                                },
+                            ]
+                        })
+                        .filter(|l| l.from <= l.to)
+                        .collect();
+                }
+            }
+            let longest = free.into_iter().max_by_key(|l| l.to - l.from)?;
+            hides(edge, longest.from).then_some((index, longest))
+        });
+        let (index, ledge) = places.min_by_key(|(index, _)| windows[*index].is_foreground)?;
+        let along = (ledge.to - ledge.from) as f32 * roll.clamp(0.0, 1.0);
+        Some((index, ledge.from + along as i32))
+    }
+}
+
 /// Two seats `apart` from each other on one edge, the left one first. Like
 /// [`find_seat`] preferably not on the active window.
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -331,6 +429,23 @@ fn corners(
         .collect()
 }
 
+/// The seat right beside a ladder at the left corner. At the right one its legs
+/// would hang over the buttons.
+fn seat_by_ladder(
+    windows: &[WindowInfo],
+    index: usize,
+    screens: &[ScreenRect],
+    height: i32,
+) -> Option<(i32, ScreenPoint)> {
+    let (along, room) = BESIDE_LADDER;
+    let edge = windows[index].rect;
+    let x = edge.x + (height * along / 100).max(HALF_WIDTH_PX);
+    let headroom = (height * room / 100).max(LEAST_HEADROOM_PX);
+    let free = ledges(windows, index, screens, headroom);
+    let is_free = free.iter().any(|l| l.from <= x && x <= l.to);
+    is_free.then_some((x, ScreenPoint::new(edge.x, edge.y)))
+}
+
 /// A window for a ladder, the seat on it and the corner beside which there is
 /// room for a buddy this high.
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -340,26 +455,37 @@ fn find_ladder(
     height: i32,
     rolls: (f32, f32),
 ) -> Option<(usize, i32, ScreenPoint)> {
+    let has_place = |x: i32, corner: ScreenPoint| {
+        let side = if corner.x > x { 1 } else { -1 };
+        screens.iter().any(|s| {
+            let up = s.bottom() - corner.y;
+            let (share, own, more) = LADDER_ROOM;
+            let away = (up * share).min(height * LADDER_AWAY);
+            let outside = corner.x + side * ((away + height * own) / 100 + more);
+            s.x <= outside.min(x)
+                && outside.max(x) < s.right()
+                && s.y <= corner.y
+                && up * 100 >= height * LADDER_HEIGHT
+        })
+    };
     let mut places = Vec::new();
     for (index, window) in windows.iter().enumerate() {
+        let before = places.len();
         for ledge in ledges(windows, index, screens, HEADROOM_PX) {
             let along = (ledge.to - ledge.from) as f32 * rolls.1.clamp(0.0, 1.0);
             let x = ledge.from + along as i32;
             let seat = ScreenPoint::new(x, window.rect.y);
             for corner in corners(windows, index, screens, seat) {
-                let side = if corner.at.x > x { 1 } else { -1 };
-                let has_place = screens.iter().any(|s| {
-                    let up = s.bottom() - corner.at.y;
-                    let (share, own, more) = LADDER_ROOM;
-                    let outside = corner.at.x + side * ((up * share + height * own) / 100 + more);
-                    s.x <= outside.min(x)
-                        && outside.max(x) < s.right()
-                        && up * 100 >= height * LADDER_HEIGHT
-                });
-                if has_place {
+                if has_place(x, corner.at) {
                     places.push((index, x, corner.at));
                 }
             }
+        }
+        if places.len() == before
+            && let Some((x, corner)) = seat_by_ladder(windows, index, screens, height)
+            && has_place(x, corner)
+        {
+            places.push((index, x, corner));
         }
     }
     let pick = (rolls.0 * places.len() as f32) as usize;
@@ -537,6 +663,8 @@ struct Sitting {
     offset: i32,
     seat: ScreenPoint,
     until: Instant,
+    /// How long it wants to be there.
+    stay: Duration,
     arrive_by: Instant,
     arrived: bool,
     /// It wants to get down; somebody should decide how.
@@ -587,6 +715,10 @@ struct State {
     all: Vec<ScreenRect>,
     screens: Vec<ScreenRect>,
     sitting: Option<Sitting>,
+    /// Where it stood last.
+    stand: Option<Stand>,
+    /// All windows are before it.
+    is_behind: bool,
     turns: u64,
     /// So fast (px/s) a window may be pulled away without making it fall.
     steady: i32,
@@ -631,6 +763,13 @@ impl Percher {
         self.lock().steady = px_per_s;
     }
 
+    /// Where it stands now, and whether it is behind all windows.
+    pub(crate) fn knows(&self, stand: Option<Stand>, is_behind: bool) {
+        let mut state = self.lock();
+        state.stand = stand;
+        state.is_behind = is_behind;
+    }
+
     /// The monitors it may go to.
     pub(crate) fn screens(&self) -> Vec<ScreenRect> {
         self.lock().screens.clone()
@@ -654,6 +793,10 @@ impl Percher {
             return;
         };
         if seated_on == Some(sitting.window) {
+            if !sitting.arrived && sitting.how == How::Peeks {
+                // Getting up there takes a while.
+                sitting.until = sitting.until.max(Instant::now() + sitting.stay);
+            }
             sitting.arrived = true;
         } else if sitting.arrived {
             // Picked up, pushed a window, went for a walk.
@@ -665,6 +808,22 @@ impl Percher {
     #[must_use]
     pub fn is_sitting(&self) -> bool {
         self.lock().sitting.is_some()
+    }
+
+    /// On its way to a seat.
+    pub(crate) fn is_on_its_way(&self) -> bool {
+        self.lock().sitting.is_some_and(|s| !s.arrived)
+    }
+
+    /// On an edge, or looks over one.
+    pub(crate) fn is_up(&self) -> bool {
+        (self.lock().sitting).is_some_and(|s| s.how.is_on_edge() || s.how == How::Peeks)
+    }
+
+    /// The window it leans on.
+    pub(crate) fn support(&self) -> Option<WindowId> {
+        let sitting = self.lock().sitting?;
+        matches!(sitting.how, How::Leans { .. }).then_some(sitting.window)
     }
 
     /// Does it sit upright on the edge of a window or is it on its way there?
@@ -1071,10 +1230,10 @@ impl Percher {
     ) {
         let now = Instant::now();
         let arrive_by = now
-            + if ladder.is_some() {
-                CLIMB_WITHIN
-            } else {
-                ARRIVE_WITHIN
+            + match how {
+                _ if ladder.is_some() => CLIMB_WITHIN,
+                How::Peeks => PEEKS_WITHIN,
+                _ => ARRIVE_WITHIN,
             };
         state.turns += 1;
         let sitting = Sitting {
@@ -1086,6 +1245,7 @@ impl Percher {
             offset: seat.x - rect.x,
             seat,
             until: (now + stay).max(arrive_by),
+            stay,
             arrive_by,
             arrived: false,
             time_over: false,
@@ -1109,9 +1269,25 @@ impl Percher {
         if self.is_sitting() {
             return Err(PerchError::OnItsWay);
         }
+        let lookout = self.lookout();
         self.sit_where(stay, How::Peeks, |windows, screens| {
-            find_seat_with(windows, screens, None, roll, LEGROOM_PX)
+            lookout.find(windows, screens, roll)
         })
+    }
+
+    fn lookout(&self) -> Lookout {
+        let state = self.lock();
+        Lookout {
+            stand: state.stand,
+            needs_air: state.is_behind,
+        }
+    }
+
+    /// Whether there is a window it could look over right now.
+    pub(crate) fn can_peek(&self) -> bool {
+        let lookout = self.lookout();
+        let windows = self.desktop.get_visible_windows().unwrap_or_default();
+        lookout.find(&windows, &self.screens(), 0.5).is_some()
     }
 
     /// Whether it looks over the edge of a window right now.
@@ -1325,8 +1501,18 @@ impl Percher {
             return Keep::Leave("no room");
         }
         if look_around {
+            let lookout = Lookout {
+                stand: state.stand,
+                needs_air: state.is_behind,
+            };
+            let has_air = |all: &[WindowInfo]| {
+                let head = lookout.head(seat);
+                !lookout.needs_air
+                    || !(all.iter()).any(|w| w.id != sitting.window && overlap(&w.rect, &head))
+            };
             match self.desktop.get_visible_windows() {
-                Ok(all) if is_free(&all, sitting.window, seat, &state.screens) => {}
+                Ok(all) if is_free(&all, sitting.window, seat, &state.screens) && has_air(&all) => {
+                }
                 _ => return Keep::Leave("window covered or hidden"),
             }
         }
@@ -1563,6 +1749,7 @@ mod tests {
             offset: 300,
             seat: ScreenPoint::new(500, 400),
             until: now + Duration::from_secs(60),
+            stay: Duration::from_secs(60),
             arrive_by: now + ARRIVE_WITHIN,
             arrived: false,
             time_over: false,
@@ -1939,6 +2126,65 @@ mod tests {
         // No room beside it.
         desktop.insert_window(window(1, ScreenRect::new(40, 400, 1840, 500)));
         assert!(climb(300).is_err());
+        // No room to stand up there: it sits down right beside the ladder.
+        desktop.insert_window(window(1, ScreenRect::new(500, 190, 1300, 700)));
+        climb(300).expect("room on the left");
+        let seat = percher.lock().sitting.map(|s| (s.seat, s.ladder));
+        let (seat, ladder) = seat.expect("on its way");
+        assert_eq!(seat, ScreenPoint::new(575, 190));
+        assert_eq!(ladder.map(|l| l.edge), Some(ScreenPoint::new(500, 190)));
+        percher.leave();
+        desktop.insert_window(window(1, ScreenRect::new(500, 60, 1300, 700)));
+        assert!(climb(300).is_err(), "not even for that");
+    }
+
+    #[test]
+    fn looks_only_over_windows_that_hide_it() {
+        let stand = Stand {
+            at: ScreenPoint::new(100, 1040),
+            height: 300,
+        };
+        let find = |windows: &[WindowInfo], needs_air| {
+            let lookout = Lookout {
+                stand: Some(stand),
+                needs_air,
+            };
+            lookout
+                .find(windows, &[SCREEN], 0.5)
+                .map(|(index, _)| index)
+        };
+        let at = |id, y, height| window(id, ScreenRect::new(300, y, 900, height));
+        assert_eq!(
+            find(&[at(1, 600, 430)], false),
+            Some(0),
+            "down to the floor"
+        );
+        assert_eq!(find(&[at(1, 800, 100)], false), None, "one sees it squat");
+        assert_eq!(find(&[at(1, 400, 200)], false), Some(0), "high enough");
+        assert_eq!(find(&[at(1, 60, 900)], false), None, "no room above");
+        // Another window where its head would be.
+        let behind = window(2, ScreenRect::new(200, 100, 1200, 450));
+        let windows = [at(1, 600, 430), behind];
+        assert_eq!(find(&windows, false), Some(0));
+        assert_eq!(find(&windows, true), None, "nobody would see it");
+        let beside = window(2, ScreenRect::new(200, 100, 500, 450));
+        let lookout = Lookout {
+            stand: Some(stand),
+            needs_air: true,
+        };
+        let (_, x) = (lookout.find(&[at(1, 600, 430), beside], &[SCREEN], 0.0)).expect("room");
+        assert_eq!(x, 700 + 66);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stays_up_as_long_as_it_wanted_to_once_it_is_there() {
+        let (percher, _) = percher();
+        percher.hub.has_stage_for_test();
+        percher.peek(0.5, Duration::from_secs(20)).expect("room");
+        tokio::time::advance(Duration::from_secs(18)).await;
+        percher.stage_seated(Some(WindowId(1)));
+        let until = percher.lock().sitting.map(|s| s.until - Instant::now());
+        assert_eq!(until, Some(Duration::from_secs(20)));
     }
 
     #[test]

@@ -668,7 +668,10 @@ impl Controller {
             eyes + to.lerp((user - eyes).normalize_or(Vec3::Z), up)
         } else if let Some(friend) = self.friend(eyes) {
             friend
-        } else if self.is_begging() || matches!(gesture, Some(Gesture::Nod | Gesture::ShakeHead)) {
+        } else if self.is_begging()
+            || self.looks_over()
+            || matches!(gesture, Some(Gesture::Nod | Gesture::ShakeHead))
+        {
             user
         } else if let Some(look) = trip_look {
             self.space.screen_to_world(self.perch.seat + look, 0.1)

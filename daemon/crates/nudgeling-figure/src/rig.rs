@@ -253,6 +253,11 @@ pub trait Rig {
     fn set_grip(&mut self, is_left: bool, grip: Grip) {
         let _ = (is_left, grip);
     }
+    /// How far the elbows go out to the sides instead of down, `0.0..=1.0`, after
+    /// [`Self::set_hand_targets`], which lets them hang again.
+    fn set_elbows(&mut self, out: f32) {
+        let _ = out;
+    }
     /// Somebody pulls at a hand or a foot; `None`: nobody does.
     fn set_pull(&mut self, pull: Option<crate::pulled::Pull>) {
         let _ = pull;

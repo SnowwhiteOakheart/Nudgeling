@@ -987,7 +987,7 @@ fn peeks_over_a_window_and_comes_out_again() {
         !(1000.0..=1900.0).contains(&beside),
         "went around: {beside}"
     );
-    run(&mut c, 8.0);
+    run(&mut c, 12.0);
     assert_eq!(c.seated_on(), Some(WINDOW));
     assert_eq!(c.anchor.x, 1300.0);
     let top = c.anchor.y - c.height_px();
@@ -1008,6 +1008,42 @@ fn peeks_over_a_window_and_comes_out_again() {
     run(&mut c, 9.0);
     assert!(c.is_free() && c.hidden_by().is_none());
     assert_eq!(c.anchor, vec2(beside, floor));
+}
+
+#[test]
+fn pulls_itself_up_hands_first() {
+    // Down to the floor, and high above it.
+    for (top, height) in [(900.0, 700), (500.0, 300)] {
+        let mut c = controller();
+        let rect = ScreenRect::new(1000, top as i32, 900, height);
+        c.peek_over(WINDOW, rect, vec2(1300.0, top));
+        while !c.holds_on_behind() {
+            run(&mut c, DT);
+            assert!(c.reaches_over().is_none());
+        }
+        let head = |c: &Controller| c.anchor.y - c.height_px();
+        while c.reaches_over().is_none() {
+            run(&mut c, DT);
+        }
+        let one = c.reaches_over().expect("a hand");
+        assert_eq!(one.hands.iter().flatten().count(), 1, "one after the other");
+        run(&mut c, 0.8);
+        let both = c.reaches_over().expect("hands").hands;
+        let [Some(a), Some(b)] = both else {
+            panic!("holds on with both: {both:?}");
+        };
+        assert!(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0], "apart");
+        assert_eq!((a[1], b[1]), (top as i32, top as i32));
+        assert!(head(&c) > top - 1.0, "only its hands are seen");
+        run(&mut c, 5.0);
+        assert!(c.is_up_behind());
+        assert!(c.reaches_over().is_none_or(|over| over.hands == [None; 2]));
+        assert!(head(&c) < top - 0.2 * c.height_px());
+        c.stop_peeking();
+        run(&mut c, 9.0);
+        assert!(c.is_free() && !c.holds_on_behind());
+        assert_eq!(c.anchor.y, c.space.layout.floor_at(c.anchor));
+    }
 }
 
 #[test]

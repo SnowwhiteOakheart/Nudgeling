@@ -13,15 +13,23 @@ use nudgeling_figure::rig::{BodyState, Prop, PropShape};
 use crate::geom::{Rect, lerp, sign, smoothstep};
 use crate::space::Space;
 
+use super::SEAT_FACING;
+
 const RAISE_S: f32 = 1.9;
 const MOUNT_S: f32 = 0.55;
 const OVER_S: f32 = 1.1;
+/// The same for a seat right beside the ladder.
+const SIT_OVER_S: f32 = 1.4;
+/// From so far below the edge it lifts itself onto it.
+const HIPS_BELOW: f32 = 0.18;
 /// Climbing (body heights/s), and the longest way takes this long (s).
 const SPEED: f32 = 0.62;
 const CLIMB_S: f32 = 9.0;
 /// Its foot is this far away from the window, as a share of the height.
 const SLOPE: f32 = 0.28;
 const LEAST_AWAY: f32 = 0.3;
+/// At a high window it stands steeper: at most so far away.
+const MOST_AWAY: f32 = 0.8;
 /// It goes on this far above the corner.
 const BEYOND: f32 = 0.5;
 /// Pulled out it is this long at first.
@@ -268,7 +276,7 @@ impl Ladder {
 }
 
 fn foot_distance(up: f32, height: f32) -> f32 {
-    (SLOPE * up).max(LEAST_AWAY * height)
+    (SLOPE * up).clamp(LEAST_AWAY * height, MOST_AWAY * height)
 }
 
 /// How far from the corner the figure stands to set it up.
@@ -296,6 +304,8 @@ pub enum Outcome {
     Goes,
     /// Stands on the window.
     IsUp,
+    /// Sits on it already.
+    Sits,
     /// Falls from the ladder this fast (pixels/s).
     Falls(Vec2),
     /// The ladder is of no use here.
@@ -309,6 +319,9 @@ pub struct LadderClimb {
     pub ladder: Ladder,
     phase: Phase,
     time: f32,
+    /// Its feet when it sits right beside the ladder, from the corner. Else it
+    /// gets onto its feet up there.
+    seat: Option<Vec2>,
     /// How far up the feet are.
     way: f32,
     /// Where the feet were when the phase began; at last from the corner.
@@ -329,12 +342,14 @@ pub struct LadderClimb {
 }
 
 impl LadderClimb {
-    /// It stands at `feet` and begins.
+    /// It stands at `feet` and begins. `seat`: where its feet hang, seen from
+    /// the corner, if it sits down right beside the ladder.
     #[must_use]
-    pub fn new(ladder: Ladder, feet: Vec2) -> Self {
+    pub fn new(ladder: Ladder, feet: Vec2, seat: Option<Vec2>) -> Self {
         Self {
             phase: Phase::Raise,
             time: 0.0,
+            seat,
             way: 0.0,
             from: feet,
             feet,
@@ -415,7 +430,9 @@ impl LadderClimb {
             }
             Phase::Climb => {
                 let top = corner.map_or(f32::INFINITY, |c| self.ladder.base.distance(c.at));
-                let end = top - 0.1 * h;
+                // Its hips are almost beside the edge, or its feet.
+                let below = self.seat.map_or(0.1 * h, |seat| seat.y + HIPS_BELOW * h);
+                let end = top - below;
                 if self.ladder.is_held() {
                     let speed = (SPEED * h).max(top.min(self.ladder.length) / CLIMB_S);
                     self.way = (self.way + speed * delta).min(end).max(0.0);
@@ -433,6 +450,13 @@ impl LadderClimb {
                 let Some(corner) = corner else {
                     return Outcome::Falls(Vec2::ZERO);
                 };
+                if let Some(seat) = self.seat {
+                    self.sit_over(corner.at, seat);
+                    if self.time >= SIT_OVER_S {
+                        return Outcome::Sits;
+                    }
+                    return Outcome::Goes;
+                }
                 self.step_over(corner);
                 if self.time >= OVER_S {
                     return Outcome::IsUp;
@@ -489,6 +513,24 @@ impl LadderClimb {
         self.look = self.ladder.at(self.way + 1.6 * h);
     }
 
+    /// From the rungs sideways onto the edge, and its legs follow.
+    fn sit_over(&mut self, corner: Vec2, seat: Vec2) {
+        let h = self.ladder.height;
+        let share = (self.time / SIT_OVER_S).clamp(0.0, 1.0);
+        self.hold_on(1.0);
+        let over = smoothstep(0.1, 0.9, share);
+        let lift = (share * PI).sin() * 0.05 * h;
+        self.feet = corner + self.from.lerp(seat, over) - vec2(0.0, lift);
+        self.tilt *= 1.0 - over;
+        self.facing = -self.ladder.side * lerp(FACING, SEAT_FACING, over);
+        self.hand_weight = 1.0 - smoothstep(0.5, 0.8, share);
+        self.sole_weight = 1.0 - smoothstep(0.05, 0.3, share);
+        if share > 0.2 {
+            self.state = BodyState::Sit;
+        }
+        self.look = corner + vec2(-self.ladder.side * h, 0.0);
+    }
+
     /// Onto the window, a hand still on the ladder.
     fn step_over(&mut self, corner: &Corner) {
         let h = self.ladder.height;
@@ -532,7 +574,7 @@ mod tests {
     fn begun(side: f32) -> LadderClimb {
         let ladder = Ladder::new(vec2(1000.0, 400.0), side, 1040.0, H);
         let feet = ladder.base + vec2(side * STANDS_AT * H, 0.0);
-        LadderClimb::new(ladder, feet)
+        LadderClimb::new(ladder, feet, None)
     }
 
     /// Climbs for `seconds` or until something happens.
@@ -569,6 +611,35 @@ mod tests {
             assert!((climb.feet.y - 400.0).abs() < 1.0, "{}", climb.feet);
             assert!((climb.feet.x - 1000.0) * side < 0.0, "on the window");
         }
+    }
+
+    #[test]
+    fn sits_down_right_beside_the_ladder() {
+        let at = corner(1000.0, 400.0);
+        let mut climb = begun(-1.0);
+        climb.seat = Some(vec2(75.0, 140.0));
+        let (mut before, mut highest) = (climb.feet, f32::INFINITY);
+        loop {
+            let outcome = climb.update(DT, Some(&at), PER_METER);
+            assert!(climb.feet.distance(before) < 0.05 * H);
+            before = climb.feet;
+            highest = highest.min(climb.feet.y);
+            if outcome == Outcome::Sits {
+                break;
+            }
+            assert_eq!(outcome, Outcome::Goes);
+        }
+        assert!(climb.feet.distance(vec2(1075.0, 540.0)) < 1.0);
+        assert!(highest > 500.0, "never stands up there: {highest}");
+        assert_eq!(climb.state, BodyState::Sit);
+        assert!((climb.facing - SEAT_FACING).abs() < 0.01);
+    }
+
+    #[test]
+    fn stands_steeper_at_a_high_window() {
+        assert!((stand_distance(600.0, H) - (168.0 + STANDS_AT * H)).abs() < 0.1);
+        let most = (MOST_AWAY + STANDS_AT) * H;
+        assert!((stand_distance(1400.0, H) - most).abs() < 0.1);
     }
 
     #[test]

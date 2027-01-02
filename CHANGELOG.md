@@ -27,9 +27,12 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Change its clothes while it stands very close, and it takes a mirror, looks at itself and asks whether it suits it. Or say “Show me your outfit”, wherever it stands.
 - Your companion can remember which songs you play: if one comes often, it says so or asks whether it is your favorite. Switch this on under Settings → Privacy → Remember songs; it is off at first.
 - While your companion sits on a window, you can take it by the hand or foot and move it gently, without lifting it off.
+- Your companion pulls itself up behind a window: first you see its hands at the upper edge, then its eyes, and at last it leans on its folded arms and looks at you. It does so by itself, or when you say “Look over the window”.
 
 ### Changed
 
+- Behind the windows your companion now goes where no window covers it. If there is no free place, it looks over the edge of a window.
+- The ladder now also fits at windows high up on the screen or with little room beside them, so you see it more often. If there is no room to stand up there, your companion sits down straight from the ladder.
 - The panel with your cards can be moved: take it at its head and put it where it covers nothing important, also when your companion stands very close to you. It stays there until the game ends.
 - You can lift your companion off its armchair, sofa or bed again: pull it clearly upwards with the mouse, for example while it reads. This also works when it stands very close to you. To the left and right it still moves together with its furniture.
 - A short “yes” or “right” no longer makes your companion stop in the middle of a sentence. It finishes and then answers you. Keep talking, or say “stop”, “wait” or its name, and it is silent at once.

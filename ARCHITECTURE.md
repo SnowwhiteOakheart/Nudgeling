@@ -79,6 +79,9 @@ the stage with `NUDGELING_STORE_DATA`. What the Store wants and why: [docs/store
   from being for two things. The icon switches `hide_key` on and off (setting `shortcut`). `--unattended` watches none.
 * **Behind the windows** (setting `is_behind`): the stage gives its window the lowest place and repeats that every 0.3 s, since a click
   raises it. Of two figures the one that spoke last lies in front (`Front::takes_front`), so that its bubble can be read. In front again while the menu or a question is open or the figure is carried (`Stage::is_behind`); `Life::wants_front` ends it for an alarm.
+  It also is in front while it holds on to the edge of a window from behind (§4.3). There it goes where it can be seen (`life/sight.rs`): covered by a
+  window for 3 s it walks to the nearest free floor of its monitor, then of another one it may walk to. Without any it looks over a window, and if that does not help either it
+  stays. Strolls end on free floor, and by itself it neither sits nor lies down on a window there, since that would cover its legs.
 * **Hidden** (`Life::hidden`, not stored): `look_after` ends the stage process and starts it when the figure is wanted again. Meanwhile the
   microphone is closed, no title or typing is noticed, no music listened to, and nothing starts by itself. Needs go on. An alarm,
   the pomodoro or news about the memory bring the figure back.
@@ -427,9 +430,10 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   (`mat.rs`) to meditate or do yoga (`yoga.rs` of the figure: a list of poses, blended by time). Console
   `rest <belly|ground|floor|beside|flat|front|side|away|meditation|yoga>`.
 * **Low windows:** down to 100 px above the lower screen edge it hops up. Where its legs would go through the floor it sits
-  cross-legged, and lets them hang down as soon as the window is higher. Fishing and peeking need 190 px.
+  cross-legged, and lets them hang down as soon as the window is higher. Fishing needs 190 px.
 * **Ladder** (`ledge/ladder.rs`, `controller/ladder.rs` of the stage): now and then, or when asked, it climbs onto a window
-  that is at least 1.35 of its heights above the floor and has room beside a free corner (`find_ladder`). It pulls the ladder out
+  that is at least 1.35 of its heights above the floor and has room beside a free corner (`find_ladder`). The higher the window, the steeper the ladder. Where there is no room to stand on the window
+  it takes the left corner and sits down straight from the ladder, right beside it (`seat_by_ladder`, `LadderClimb::sit_over`). It pulls the ladder out
   and lets it tip against the corner. The ladder is a falling rod that only the window holds: moved a little it leans over more,
   beyond 38° it slips, pushed past upright it tips over to the other side, and without the window it falls. At about 49° the
   figure lets go and goes on as a ragdoll with the speed it has there; the stage reports `support_lost`. Console `ladder`.
@@ -464,9 +468,12 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 
 ### 4.3 Peeking and making room
 
-* `Percher::peek` picks a free edge like for sitting and sends `peek_over_window` (again when the window moves). The stage
-  walks around the window, goes behind it, rises and reports the window as its seat. The overlay stays in front of all
+* `Percher::peek` picks a free edge (`Lookout`) of a window that hides the figure: high enough to stand behind it, or down to the floor. It sends `peek_over_window`
+  (again when the window moves). It peeks to get attention, when it is asked to, and now and then instead of sitting down. The stage (`controller/peek.rs`)
+  walks around the window and goes behind it, jumps up or ducks, takes hold of the edge with one hand after the other, pulls itself up, looks over with its eyes only, and
+  at last rests on its folded arms; only then it reports the window as its seat. The overlay stays in front of all
   windows: the renderer leaves out what the window covers (`Renderer::hide_behind`), and clicks there go to the window.
+  Only fingers are seen before it: `Over` tells where the hands are and how far in front of the body the window stands, and a plane at that depth (`edge.wgsl`) covers the rest.
 * `InteractionKind::Squeeze` looks like a push to the stage, but only the pushed edge gives way (`set_window_rect`).
   `ActionRunner` remembers the former size and gives it back, unless the user changed the window meanwhile.
 * A squeezed window is noted in `<data>/narrowed.json` before it is touched and while it moves (`narrowed.rs`, own thread). After a crash the next

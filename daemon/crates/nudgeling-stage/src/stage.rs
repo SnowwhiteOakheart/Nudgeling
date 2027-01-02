@@ -466,6 +466,8 @@ impl Stage {
             && !self.treat.is_held()
             && self.asks_to_stay.is_none()
             && !self.controller.is_in_hand()
+            // There it hides itself behind the window it holds on to.
+            && !self.controller.holds_on_behind()
     }
 
     /// The figure is drawn, together with [`Self::props`].
@@ -484,6 +486,12 @@ impl Stage {
     #[must_use]
     pub fn hidden_by(&self) -> Option<ScreenRect> {
         self.controller.hidden_by()
+    }
+
+    /// How its fingers are before that window.
+    #[must_use]
+    pub fn reaches_over(&self) -> Option<nudgeling_render::Over> {
+        self.controller.reaches_over()
     }
 
     /// Where the menu was drawn (window pixels).

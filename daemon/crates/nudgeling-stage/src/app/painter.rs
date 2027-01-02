@@ -69,7 +69,7 @@ impl Painter {
         self.renderer.resize(portrait::WIDTH, portrait::HEIGHT);
         self.renderer.set_opacity(1.0);
         self.renderer.cover_to(None);
-        self.renderer.hide_behind(None);
+        self.renderer.hide_behind(None, None);
         let props = rig.props();
         let textures = portrait::cameras(rig).map(|camera| {
             let texture = offscreen::target(card, portrait::WIDTH, portrait::HEIGHT, self.format);
@@ -117,7 +117,7 @@ impl Painter {
         self.renderer.resize(width, height);
         self.renderer.set_opacity(1.0);
         self.renderer.cover_to(None);
-        self.renderer.hide_behind(None);
+        self.renderer.hide_behind(None, None);
         let texture = offscreen::target(card, width, height, self.format);
         let view = texture.create_view(&TextureViewDescriptor::default());
         let mut encoder = card
@@ -146,10 +146,18 @@ impl Painter {
         self.renderer.resize(size.0, size.1);
         self.renderer.set_opacity(stage.opacity());
         self.renderer.cover_to(stage.covered_to());
-        self.renderer.hide_behind(stage.hidden_by().map(|r| {
-            let at = stage.window();
-            [r.x - at.x, r.y - at.y, r.width, r.height]
-        }));
+        let at = stage.window();
+        let hidden = stage
+            .hidden_by()
+            .map(|r| [r.x - at.x, r.y - at.y, r.width, r.height]);
+        let over = stage.reaches_over().map(|mut over| {
+            for hand in over.hands.iter_mut().flatten() {
+                hand[0] -= at.x;
+                hand[1] -= at.y;
+            }
+            over
+        });
+        self.renderer.hide_behind(hidden, over);
 
         let mut encoder = card
             .device

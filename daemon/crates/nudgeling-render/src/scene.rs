@@ -62,6 +62,16 @@ pub struct Cover {
     pub is_right: bool,
 }
 
+/// Hands that reach over the edge of something flat before the figure.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Over {
+    /// How far in front of the figure that stands, world space.
+    pub z: f32,
+    /// Where fingers before it can be seen (`x, y, width, height` in pixels).
+    /// They must not overlap.
+    pub hands: [Option<[i32; 4]>; 2],
+}
+
 /// A light from far away.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Light {
@@ -106,6 +116,12 @@ fn from_far_to_near(view_proj: Mat4) -> Mat4 {
     let mut rows = view_proj.transpose();
     rows.z_axis = rows.w_axis - rows.z_axis;
     rows.transpose()
+}
+
+/// Depth of a plane that faces the camera at `z`.
+pub(crate) fn depth_at(camera: &Camera, z: f32) -> f32 {
+    let at = camera.position.with_z(z);
+    (from_far_to_near(camera.view_proj).project_point3(at).z).clamp(0.0, 1.0)
 }
 
 /// `Frame` in `common.wgsl`.

@@ -32,6 +32,8 @@ const CROSSES_FURTHER: f32 = 1.2;
 const ELBOW_POLE: Vec3 = Vec3::new(0.0, -1.0, -0.6);
 /// For gestures with the elbows out to the sides (left arm).
 const ELBOW_POLE_OUT: Vec3 = Vec3::new(1.0, 0.0, -0.2);
+/// On an edge the forearms lie on (left arm).
+const ELBOW_POLE_RESTS: Vec3 = Vec3::new(1.0, -0.5, 0.1);
 /// Up beside the head, for a hand on the nape.
 const ELBOW_POLE_UP: Vec3 = Vec3::new(1.0, 0.25, 0.35);
 /// Behind it.
@@ -88,6 +90,8 @@ pub(crate) struct Ik {
     pub(crate) hands: Reach,
     /// What the right and the left hand hold.
     pub(crate) grips: [Option<Grip>; 2],
+    /// How far the elbows are out to the sides, with hands that are placed.
+    pub(crate) elbows: f32,
     /// Ankles.
     pub(crate) soles: Reach,
     /// See [`Rig::set_folded`](crate::rig::Rig::set_folded).
@@ -148,6 +152,7 @@ impl Ik {
         Self {
             hands: Reach::default(),
             grips: [None; 2],
+            elbows: 0.0,
             soles: Reach::default(),
             folded: 0.0,
             toes: 0.0,
@@ -288,12 +293,14 @@ impl Ik {
             self.move_with_words(skeleton);
             for (is_left, target) in [(true, self.hands.left), (false, self.hands.right)] {
                 let target = to_model.transform_point3(target);
+                let rests = ELBOW_POLE_RESTS * Vec3::new(side(is_left), 1.0, 1.0);
+                let pole = ELBOW_POLE.lerp(rests, self.elbows);
                 solve_limb(
                     skeleton,
                     ARMS[usize::from(is_left)],
                     target,
                     self.hands.weight,
-                    ELBOW_POLE,
+                    pole,
                 );
                 // Flat hands against the window.
                 self.fingers
