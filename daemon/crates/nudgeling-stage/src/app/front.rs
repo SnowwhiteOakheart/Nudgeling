@@ -333,6 +333,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             })
             .collect(),
         tasks: model.tasks.clone(),
+        search: model.search,
         weather: ui::WeatherPlace {
             name: model.weather.name.clone(),
             is_located: model.weather.is_located,
@@ -444,6 +445,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::Everyday(message) | E::Notepad(message) => UiEvent::Tell(message),
         E::DropUsed(how) => UiEvent::Tell(StageToDaemon::UseDrop { how }),
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
+        E::SearchKeyGiven(key) => UiEvent::Tell(StageToDaemon::SetSearchKey { key }),
         E::WeatherPlaceNamed(name) => UiEvent::Tell(StageToDaemon::SetWeatherPlace { name }),
         E::FigureNamed(name) => UiEvent::Tell(StageToDaemon::NameFigure { name }),
         E::AudioDevicesRequested => UiEvent::Tell(StageToDaemon::RequestAudioDevices),

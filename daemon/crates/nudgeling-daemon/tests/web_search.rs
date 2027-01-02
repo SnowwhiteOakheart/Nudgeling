@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use nudgeling_daemon::song_info::Library;
 use nudgeling_daemon::web::Found;
 use nudgeling_daemon::web_search::Search;
-use nudgeling_protocol::Language;
+use nudgeling_protocol::SearchProblem::{NoCredit, UsedUp};
+use nudgeling_protocol::{DaemonToStage, Language, Secret};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -17,9 +18,13 @@ data: {"result": {"content": [{"text": "Title: Ada\nHighlights:\nAda wohnt in Be
 fn answer(question: &str) -> &'static str {
     if question.contains("/wiki") && question.contains("Bo") {
         r#"{"query": {"pages": [{"title": "Bo", "index": 1, "extract": "Bo ist ein Hund."}]}}"#
+    } else if question.contains("x-api-key: old-key") {
+        r#"{"result": {"isError": true, "content": [{"text": "web_search_exa error (402): no credit"}]}}"#
+    } else if question.contains("Dora") && !question.contains("x-api-key") {
+        LIMITED
     } else if question.contains("/wiki") {
         r#"{"batchcomplete": true}"#
-    } else if question.contains("Ada") {
+    } else if question.contains("Ada") || question.contains("Dora") {
         FOUND
     } else if question.contains("Cleo") {
         r#"{"result": {"content": [{"text": "No results"}]}}"#
@@ -27,6 +32,9 @@ fn answer(question: &str) -> &'static str {
         "are you a robot?"
     }
 }
+
+const LIMITED: &str =
+    r#"{"result": {"_meta": {"ai.exa/rateLimited": true}, "content": [{"text": "Create a key"}]}}"#;
 
 async fn serve() -> (Search, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
@@ -59,7 +67,11 @@ async fn serve() -> (Search, Arc<Mutex<Vec<String>>>) {
 #[tokio::test]
 async fn asks_the_wikipedia_only_if_the_search_has_nothing() {
     let (search, asked) = serve().await;
-    let look = async |words| search.look_up(words, Language::De).await.expect("answer");
+    let look = async |words| {
+        (search.look_up(words, Language::De).await)
+            .expect("answer")
+            .found
+    };
     let texts = |found: Vec<Found>| found.into_iter().map(|f| f.text).collect::<Vec<_>>();
     assert_eq!(
         texts(look("wo wohnt Ada").await),
@@ -83,6 +95,31 @@ async fn asks_the_wikipedia_only_if_the_search_has_nothing() {
 }
 
 #[tokio::test]
+async fn knows_why_the_search_says_no() {
+    let (search, asked) = serve().await;
+    let look = async |words| search.look_up(words, Language::De).await.expect("answer");
+    let access = |has_key, problem| DaemonToStage::SearchAccess { has_key, problem };
+    let now = || search.access().borrow().for_stage();
+    let none = look("wer ist Dora").await;
+    assert_eq!((none.found.len(), none.problem), (0, Some(UsedUp)));
+    assert_eq!(now(), access(false, Some(UsedUp)));
+    // With a key there are more.
+    assert!(search.set_key(Some(Secret("new-key".into()))));
+    assert_eq!(now(), access(true, None));
+    let found = look("wer ist Dora").await;
+    assert_eq!((found.found.len(), found.problem), (1, None));
+    // One without credit does not keep it from searching as before.
+    assert!(search.set_key(Some(Secret("old-key".into()))));
+    let found = look("wo wohnt Ada").await;
+    assert_eq!((found.found.len(), found.problem), (1, Some(NoCredit)));
+    assert_eq!(now(), access(true, Some(NoCredit)));
+    for asked in asked.lock().expect("log").iter() {
+        let to_others = asked.contains("/wiki") && asked.contains("-key");
+        assert!(!to_others, "{asked}");
+    }
+}
+
+#[tokio::test]
 async fn copes_without_the_internet() {
     let search = Search::at("http://127.0.0.1:1/", Library::at("http://127.0.0.1:1/{}/"));
     let err = search.look_up("wo wohnt Ada", Language::En).await;
@@ -100,6 +137,6 @@ async fn finds_something() {
     ] {
         let found = Search::default().look_up(words, language).await;
         println!("{words}: {found:#?}");
-        assert!(found.expect("answer").len() > 1, "{words}");
+        assert!(!found.expect("answer").found.is_empty(), "{words}");
     }
 }

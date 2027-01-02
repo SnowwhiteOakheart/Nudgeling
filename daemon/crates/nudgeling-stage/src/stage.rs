@@ -15,7 +15,7 @@ use nudgeling_figure::thing::Thing;
 use nudgeling_figure::{Gesture, SHOES};
 use nudgeling_protocol::{
     CardPick, CarryState, DaemonToStage, Food, MouseButton, PROTOCOL_VERSION, ScreenPoint,
-    ScreenRect, StageGame, StageToDaemon, TouchZone, UiLanguage, WebPage, WindowId,
+    ScreenRect, SearchProblem, StageGame, StageToDaemon, TouchZone, UiLanguage, WebPage, WindowId,
 };
 use nudgeling_stage_ui::InspectTarget;
 use nudgeling_stage_ui::Page;
@@ -1982,11 +1982,21 @@ impl Stage {
     }
 
     /// Shows it below the bubble and keeps it for the panel for a while.
-    fn has_searched(&mut self, queries: Vec<String>, pages: Vec<WebPage>, duration_ms: u32) {
+    fn has_searched(
+        &mut self,
+        queries: Vec<String>,
+        pages: Vec<WebPage>,
+        duration_ms: u32,
+        problem: Option<SearchProblem>,
+    ) {
         self.sources_until = self.time + SOURCES_STAY_S;
         self.ui.sources = (!queries.is_empty()).then(|| {
             let pages = pages.into_iter().filter(|p| p.host().is_some()).collect();
-            std::sync::Arc::new(nudgeling_stage_ui::Sources { queries, pages })
+            std::sync::Arc::new(nudgeling_stage_ui::Sources {
+                queries,
+                pages,
+                problem,
+            })
         });
         if self.ui.sources.is_some() && duration_ms > 0 {
             self.commands

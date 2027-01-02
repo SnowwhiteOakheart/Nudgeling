@@ -1,14 +1,18 @@
 //! Looks something up on the internet when the user asks what the figure does
-//! not know: the search of Exa first (free and without a key, but only so many
-//! questions a day), the Wikipedia if that has nothing.
+//! not know: the search of Exa first, the Wikipedia if that has nothing. Without
+//! a key Exa is free, but only for so many questions; the user can give it a key
+//! of their own, which is kept in the password store of the system.
 //!
 //! Only the words to search for go out. What comes back was written by others:
 //! it goes to the model as text and no other tool runs in that turn
 //! (`Tool::outside`). The pages themselves are never opened; the user sees which
 //! ones were found and can open them in the browser.
 
-use nudgeling_protocol::Language;
+use std::sync::Arc;
+
+use nudgeling_protocol::{DaemonToStage, Language, SearchProblem, Secret};
 use serde_json::{Value, json};
+use tokio::sync::watch;
 
 use crate::song_info::Library;
 use crate::web::{self, Found, WebError};
@@ -25,11 +29,48 @@ const LONGEST_QUESTION: usize = 160;
 /// So many digits in one number are a phone or an account, no year or price.
 const LONG_NUMBER: usize = 10;
 
-/// Where the figure looks things up.
+/// Longest key that can be one.
+const LONGEST_KEY: usize = 200;
+
+/// What the service needs to know of the user, and what it said last.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Access {
+    key: Option<Secret>,
+    problem: Option<SearchProblem>,
+}
+
+impl Access {
+    /// For the menu; without the key itself.
+    #[must_use]
+    pub const fn for_stage(&self) -> DaemonToStage {
+        DaemonToStage::SearchAccess {
+            has_key: self.key.is_some(),
+            problem: self.problem,
+        }
+    }
+}
+
+/// What a search brought.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Answer {
+    /// Best first; empty if nobody knows anything.
+    pub found: Vec<Found>,
+    /// Why only the Wikipedia was asked in the end.
+    pub problem: Option<SearchProblem>,
+}
+
+/// Why the service gave no results.
+enum Refusal {
+    Problem(SearchProblem),
+    Other(WebError),
+}
+
+/// Where the figure looks things up. Clones share the key.
 #[derive(Debug, Clone)]
 pub struct Search {
     address: String,
     library: Library,
+    access: Arc<watch::Sender<Access>>,
 }
 
 impl Default for Search {
@@ -37,6 +78,7 @@ impl Default for Search {
         Self {
             address: SERVICE.into(),
             library: Library::default(),
+            access: Arc::default(),
         }
     }
 }
@@ -61,19 +103,53 @@ pub fn question(words: &str) -> Option<String> {
     is_fine.then(|| words.chars().take(LONGEST_QUESTION).collect())
 }
 
-/// Text in the answer of the service, which comes as a stream of events.
-fn text_of(answer: &str) -> Option<String> {
+/// What a refusal with this number means. 429 with a key are only too many
+/// questions at once.
+const fn problem_of(status: u16, has_key: bool) -> Option<SearchProblem> {
+    match (status, has_key) {
+        (401 | 403, true) => Some(SearchProblem::KeyRejected),
+        (402, true) => Some(SearchProblem::NoCredit),
+        (402 | 429, false) => Some(SearchProblem::UsedUp),
+        _ => None,
+    }
+}
+
+/// The results in the answer of the service, or why there are none.
+fn read(answer: &str, has_key: bool) -> Result<Vec<Found>, Refusal> {
+    let unexpected = || Refusal::Other(WebError::Unexpected);
+    let result = result_of(answer).ok_or_else(unexpected)?;
+    let text = result.pointer("/content/0/text").and_then(Value::as_str);
+    if result.get("isError").and_then(Value::as_bool) == Some(true) {
+        // "web_search_exa error (401): Invalid API key. ..."
+        let status = text
+            .and_then(|text| text.split_once("error ("))
+            .and_then(|(_, rest)| rest.split_once(')'))
+            .and_then(|(status, _)| status.parse().ok());
+        let problem = status.and_then(|status| problem_of(status, has_key));
+        return Err(problem.map_or_else(unexpected, Refusal::Problem));
+    }
+    let found = results(text.ok_or_else(unexpected)?);
+    // No error for the service: it explains where to get a key instead.
+    let is_limited = result
+        .get("_meta")
+        .and_then(|meta| meta.get("ai.exa/rateLimited"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    if found.is_empty() && is_limited {
+        let problem = problem_of(429, has_key);
+        return Err(problem.map_or_else(unexpected, Refusal::Problem));
+    }
+    Ok(found)
+}
+
+/// The result in the answer, which comes as a stream of events.
+fn result_of(answer: &str) -> Option<Value> {
     let line = answer
         .lines()
         .find_map(|line| line.strip_prefix("data:"))
         .unwrap_or(answer);
     let answer: Value = serde_json::from_str(line.trim()).ok()?;
-    let result = answer.get("result")?;
-    if result.get("isError").and_then(Value::as_bool) == Some(true) {
-        return None;
-    }
-    let text = result.pointer("/content/0/text")?.as_str()?;
-    Some(text.to_owned())
+    answer.get("result").cloned()
 }
 
 /// Title, day and the best passages of each result.
@@ -119,10 +195,45 @@ impl Search {
         Self {
             address: address.into(),
             library,
+            access: Arc::default(),
         }
     }
 
-    async fn ask(&self, wanted: &str) -> Result<Vec<Found>, WebError> {
+    /// The key and how it stands, now and on every change.
+    #[must_use]
+    pub fn access(&self) -> watch::Receiver<Access> {
+        self.access.subscribe()
+    }
+
+    /// The user's key.
+    #[must_use]
+    pub fn key(&self) -> Option<Secret> {
+        self.access.borrow().key.clone()
+    }
+
+    /// Takes the user's key; `None` or an empty one: none. `false`: this is no
+    /// key at all.
+    pub fn set_key(&self, key: Option<Secret>) -> bool {
+        let key = key.map(|key| Secret(key.0.trim().to_owned()));
+        let key = key.filter(|key| !key.0.is_empty());
+        let is_key = key.as_ref().is_none_or(|key| {
+            key.0.len() <= LONGEST_KEY && key.0.chars().all(|c| c.is_ascii_graphic())
+        });
+        if is_key {
+            self.access.send_replace(Access { key, problem: None });
+        } else {
+            self.has_problem(Some(SearchProblem::KeyRejected));
+        }
+        is_key
+    }
+
+    /// Shows it in the menu until a search works again.
+    pub fn has_problem(&self, problem: Option<SearchProblem>) {
+        self.access
+            .send_if_modified(|access| std::mem::replace(&mut access.problem, problem) != problem);
+    }
+
+    async fn ask(&self, wanted: &str, key: Option<&Secret>) -> Result<Vec<Found>, Refusal> {
         let question = json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -136,26 +247,57 @@ impl Search {
                 }
             }
         });
-        let answer = web::post(&self.address, &question, MOST_BYTES).await?;
-        let text = text_of(&answer).ok_or(WebError::Unexpected)?;
-        Ok(results(&text))
+        let answer = web::post(&self.address, &question, key, MOST_BYTES).await;
+        let answer = answer.map_err(|err| {
+            (err.status())
+                .and_then(|status| problem_of(status, key.is_some()))
+                .map_or(Refusal::Other(err), Refusal::Problem)
+        })?;
+        read(&answer, key.is_some())
     }
 
-    /// The first results for `wanted` (from [`question`]), best first; empty if
-    /// nobody knows anything.
+    /// The first results for `wanted` (from [`question`]), and whether the
+    /// service refused. A key that does not work is not the end: it asks again
+    /// without one.
     ///
     /// # Errors
     /// [`WebError`], if neither service answers.
-    pub async fn look_up(&self, wanted: &str, language: Language) -> Result<Vec<Found>, WebError> {
-        let found = self.ask(wanted).await;
-        match &found {
-            Ok(results) if !results.is_empty() => return found,
-            Ok(_) => {}
-            Err(err) => tracing::info!(%err, "no web search, trying the Wikipedia"),
+    pub async fn look_up(&self, wanted: &str, language: Language) -> Result<Answer, WebError> {
+        let key = self.key();
+        let mut asked = self.ask(wanted, key.as_ref()).await;
+        let mut problem = None;
+        if let (Some(_), Err(Refusal::Problem(with_key))) = (&key, &asked) {
+            problem = Some(*with_key);
+            asked = self.ask(wanted, None).await;
         }
-        let pages = self.library.about(wanted, language).await;
-        // An empty answer is one, too.
-        if pages.is_err() { found } else { pages }
+        let failed = match asked {
+            Ok(found) => {
+                self.has_problem(problem);
+                if !found.is_empty() {
+                    return Ok(Answer { found, problem });
+                }
+                None
+            }
+            Err(Refusal::Problem(now)) => {
+                // What is wrong with the key is what the user can change.
+                problem = problem.or(Some(now));
+                self.has_problem(problem);
+                None
+            }
+            Err(Refusal::Other(err)) => {
+                tracing::info!(%err, "no web search, trying the Wikipedia");
+                Some(err)
+            }
+        };
+        match (self.library.about(wanted, language).await, failed) {
+            (Ok(found), _) => Ok(Answer { found, problem }),
+            (Err(_), Some(err)) => Err(err),
+            // That nothing was found is an answer, too.
+            (Err(_), None) => Ok(Answer {
+                found: Vec::new(),
+                problem,
+            }),
+        }
     }
 }
 
@@ -198,12 +340,48 @@ mod tests {
         let turned = web::page("Ada\u{202e}\n gro", "https://example.org/ä b").expect("page");
         assert_eq!(turned.title, "Ada gro");
         assert_eq!(turned.url, "https://example.org/%C3%A4%20b");
-        let answer = json!({"result": {"content": [{"type": "text", "text": "x"}]}});
-        assert_eq!(text_of(&answer.to_string()).as_deref(), Some("x"));
+        let problem = |answer: &str, has_key| match read(answer, has_key) {
+            Err(Refusal::Problem(problem)) => Some(problem),
+            _ => None,
+        };
+        let answer = json!({"result": {"content": [{"type": "text", "text": text}]}});
+        assert!(read(&answer.to_string(), false).is_ok_and(|found| found.len() == 2));
         let event = format!("event: message\ndata: {answer}\n\n");
-        assert_eq!(text_of(&event).as_deref(), Some("x"));
-        let failed = json!({"result": {"isError": true, "content": [{"text": "too many"}]}});
-        assert_eq!(text_of(&failed.to_string()), None);
-        assert_eq!(text_of("are you a robot?"), None);
+        assert!(read(&event, false).is_ok_and(|found| found.len() == 2));
+        // As the service says it.
+        let limited = json!({"result": {
+            "_meta": {"ai.exa/rateLimited": true},
+            "content": [{"type": "text", "text": "You've hit Exa's free MCP rate limit."}]
+        }});
+        let limited = limited.to_string();
+        assert_eq!(problem(&limited, false), Some(SearchProblem::UsedUp));
+        assert!(matches!(read(&limited, true), Err(Refusal::Other(_))));
+        let failed = |status: u16| {
+            let text = format!("web_search_exa error ({status}): no");
+            json!({"result": {"isError": true, "content": [{"text": text}]}}).to_string()
+        };
+        assert_eq!(
+            problem(&failed(401), true),
+            Some(SearchProblem::KeyRejected)
+        );
+        assert_eq!(problem(&failed(402), true), Some(SearchProblem::NoCredit));
+        assert_eq!(problem(&failed(429), false), Some(SearchProblem::UsedUp));
+        for answer in [failed(500).as_str(), "are you a robot?"] {
+            assert!(matches!(read(answer, true), Err(Refusal::Other(_))));
+        }
+    }
+
+    #[test]
+    fn takes_only_what_can_be_a_key() {
+        let search = Search::default();
+        let now = || search.access().borrow().for_stage();
+        let access = |has_key, problem| DaemonToStage::SearchAccess { has_key, problem };
+        assert!(search.set_key(Some(Secret(" not-a-real-key\n".into()))));
+        assert_eq!(now(), access(true, None));
+        assert!(!search.set_key(Some(Secret("two words".into()))));
+        assert_eq!(now(), access(true, Some(SearchProblem::KeyRejected)));
+        assert!(search.clone().set_key(Some(Secret(" ".into()))));
+        assert_eq!(now(), access(false, None), "clones share it");
+        assert!(!format!("{search:?}").contains("real"));
     }
 }

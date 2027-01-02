@@ -13,14 +13,14 @@ use nudgeling_protocol::{
     BoardResult, Card, CardAct, CardGame, CardHand, CardMove, CardPick, CardPlayer, CardSeat,
     CardTable, CardWish, CatchItem, DiaryPage, DropUse, FigureVoice, FirstItem, FirstPhoto, Food,
     HandCard, Keepsake, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, NookNeed, NookPiece,
-    OnlineFigure, OpenSheet, PackItem, Paint, SheetItem, SheetPart, SheetWish, SkillItem,
-    StageToDaemon, TalkItem, TaskItem, Together, UiLanguage, VoiceProblem, VoiceState,
-    WeatherProblem, WebPage,
+    OnlineFigure, OpenSheet, PackItem, Paint, SearchProblem, Secret, SheetItem, SheetPart,
+    SheetWish, SkillItem, StageToDaemon, TalkItem, TaskItem, Together, UiLanguage, VoiceProblem,
+    VoiceState, WeatherProblem, WebPage,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, GarmentEntry, Hours,
-    InnerLife, Look, Nook, NotepadView, Page, Question, Settings, SettingsChange, Shortcuts,
-    Sources, Ui, UiEvent, UiInput, Voice,
+    InnerLife, Look, Nook, NotepadView, Page, Question, SearchAccess, Settings, SettingsChange,
+    Shortcuts, Sources, Ui, UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -1675,6 +1675,44 @@ fn bubbles_end_by_time_or_click_and_stay_inside() {
     assert!(h.state().ui.rects().is_empty());
 }
 
+#[test]
+fn the_key_of_the_search_goes_out_once_and_is_not_shown() {
+    let mut h = open(input(), Page::Privacy);
+    h.run_steps(4);
+    click(&mut h, "Schlüssel bei Exa holen");
+    h.run_steps(2);
+    let page = match events(&mut h).as_slice() {
+        [UiEvent::SourceWanted(page)] => page.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(page.host(), Some("dashboard.exa.ai"));
+    click(&mut h, "Speichern");
+    h.run_steps(2);
+    assert_eq!(events(&mut h), [], "nothing typed yet");
+    h.get_by_role(Role::PasswordInput).focus();
+    h.run_steps(2);
+    h.get_by_role(Role::PasswordInput)
+        .type_text("not-a-real-key");
+    h.run_steps(2);
+    click(&mut h, "Speichern");
+    h.run_steps(2);
+    let given = |key: &str| UiEvent::SearchKeyGiven(Secret(key.into()));
+    assert_eq!(events(&mut h), [given("not-a-real-key")]);
+    click(&mut h, "Speichern");
+    h.run_steps(2);
+    assert_eq!(events(&mut h), [], "the field is empty again");
+
+    h.state_mut().input.search = SearchAccess {
+        has_key: true,
+        problem: Some(SearchProblem::NoCredit),
+    };
+    h.run_steps(2);
+    h.get_by_label("Das Guthaben deines Schlüssels bei Exa ist aufgebraucht.");
+    click(&mut h, "Schlüssel löschen");
+    h.run_steps(2);
+    assert_eq!(events(&mut h), [given("")]);
+}
+
 fn searched(pages: usize) -> Option<Arc<Sources>> {
     let page = |i| WebPage {
         title: format!("Seite {i} {}", "mit einem sehr langen Titel ".repeat(5)),
@@ -1683,6 +1721,7 @@ fn searched(pages: usize) -> Option<Arc<Sources>> {
     Some(Arc::new(Sources {
         queries: vec!["Ada Bern".into(), "Ada wohnt".into()],
         pages: (1..=pages).map(page).collect(),
+        problem: None,
     }))
 }
 

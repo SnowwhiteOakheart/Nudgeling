@@ -66,6 +66,8 @@
   "will_remember": "I'll remember that!",
   "all_right": "All right!",
   "will_check": "One moment, let me check.",
+  "searches_used_up": "My free searches are used up for now, so I only checked Wikipedia.",
+  "search_key_fails": "Your key for the search isn't working right now. Have a look at the settings, under Privacy.",
   "wrote_diary": "There, today is in my diary now.",
   "agree_in_bubble": "Please confirm that in my speech bubble.",
   "rock": "rock",

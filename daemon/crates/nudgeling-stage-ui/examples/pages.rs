@@ -12,12 +12,13 @@ use egui_kittest::kittest::Queryable as _;
 use nudgeling_protocol::{
     Accessory, AudioDevice, Card, CardGame, CardHand, CardPlayer, CardSeat, CardTable, CardWish,
     FigureVoice, FirstItem, FirstPhoto, HandCard, Keepsake, MakesRoom, NookNeed, NookPiece,
-    OpenSheet, PackItem, Paint, Rank, SheetItem, Suit, TalkItem, UiLanguage, VoiceState, WebPage,
+    OpenSheet, PackItem, Paint, Rank, SearchProblem, SheetItem, Suit, TalkItem, UiLanguage,
+    VoiceState, WebPage,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, DropView, FigureEntry, Hours, InspectTarget, Inspected, Nook, NotepadView,
-    PackFile, PackReport, Page, Report, Settings, Shortcuts, Sources, Ui, UiInput, Voice,
-    WeatherPlace,
+    PackFile, PackReport, Page, Report, SearchAccess, Settings, Shortcuts, Sources, Ui, UiInput,
+    Voice, WeatherPlace,
 };
 
 /// Large enough for the longest page.
@@ -482,6 +483,7 @@ fn found(language: UiLanguage) -> Sources {
             ),
             page("Alpen", "https://example.com/alpen"),
         ],
+        problem: Some(SearchProblem::UsedUp),
     }
 }
 
@@ -496,6 +498,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Page::Daily, "daily"),
         (Page::Voice, "voice"),
         (Page::Privacy, "privacy"),
+        (Page::Privacy, "privacy_key"),
         (Page::Talks, "talks"),
         (Page::Microphones, "microphones"),
         (Page::Weather, "weather"),
@@ -550,6 +553,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     UiLanguage::Zh => "相当调皮又伶牙俐齿".into(),
                                 }],
                                 traits: [60, 30, 20, 30, 25, 5].into(),
+                                ..input(language)
+                            },
+                            "privacy_key" => UiInput {
+                                search: SearchAccess {
+                                    has_key: true,
+                                    problem: Some(SearchProblem::NoCredit),
+                                },
                                 ..input(language)
                             },
                             "gallery" => input_gallery(language),

@@ -3,7 +3,7 @@
 
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Color32, CursorIcon, FontId, Rect, Sense, Stroke, Ui, pos2, vec2};
-use nudgeling_protocol::{UiLanguage, WebPage};
+use nudgeling_protocol::{SearchProblem, UiLanguage, WebPage};
 
 use crate::style::{ACCENT_HOVER, AREA, DIM, INK, SMALL_PX, TEXT};
 use crate::text::T;
@@ -20,6 +20,8 @@ pub struct Sources {
     pub queries: Vec<String>,
     /// Only those that may be opened, best first.
     pub pages: Vec<WebPage>,
+    /// Why only the Wikipedia was asked in the end.
+    pub problem: Option<SearchProblem>,
 }
 
 /// On the paper of the bubble or in the dark panel.
@@ -41,6 +43,16 @@ pub(crate) const IN_PANEL: Colors = Colors {
     title: TEXT,
 };
 
+/// What to tell the user about it.
+pub(crate) const fn problem_text(problem: SearchProblem) -> T {
+    match problem {
+        SearchProblem::UsedUp => T::SearchesUsedUp,
+        SearchProblem::KeyRejected => T::SearchKeyRejected,
+        SearchProblem::NoCredit => T::SearchNoCredit,
+        SearchProblem::KeyNotStored => T::SearchKeyNotStored,
+    }
+}
+
 impl Sources {
     fn words(&self, language: UiLanguage) -> String {
         let (open, close) = match language {
@@ -53,6 +65,9 @@ impl Sources {
         let mut words = format!("{} {}", T::SearchedFor.get(language), all.join(" · "));
         if self.pages.is_empty() {
             words.push_str(&format!("\n{}", T::SearchedInVain.get(language)));
+        }
+        if let Some(problem) = self.problem {
+            words.push_str(&format!("\n{}", problem_text(problem).get(language)));
         }
         words
     }

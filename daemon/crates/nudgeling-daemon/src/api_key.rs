@@ -1,4 +1,4 @@
-//! Keys of the remote language models: from an environment variable or the
+//! Keys of the remote language models and of the web search: from an environment variable or the
 //! system's password store, never from a config file.
 
 use std::io::{BufRead as _, IsTerminal as _};
@@ -8,6 +8,8 @@ use keyring::Entry;
 
 const SERVICE: &str = "Nudgeling";
 const ACCOUNT: &str = "remote-llm";
+/// The user's key for the web search.
+const SEARCH: &str = "web-search";
 
 /// Every further model has a key of its own, by the name of its server: no
 /// provider gets the key of another one.
@@ -15,12 +17,12 @@ fn account(host: Option<&str>) -> String {
     host.map_or_else(|| ACCOUNT.into(), |host| format!("{ACCOUNT}:{host}"))
 }
 
-fn entry(service: &str, host: Option<&str>) -> anyhow::Result<Entry> {
-    Entry::new(service, &account(host)).context("the password store is not available")
+fn entry(service: &str, account: &str) -> anyhow::Result<Entry> {
+    Entry::new(service, account).context("the password store is not available")
 }
 
-fn stored(service: &str, host: Option<&str>) -> anyhow::Result<Option<String>> {
-    match entry(service, host)?.get_password() {
+fn stored(service: &str, account: &str) -> anyhow::Result<Option<String>> {
+    match entry(service, account)?.get_password() {
         Ok(key) => Ok(Some(key)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(err) => Err(err).context("cannot read the password store"),
@@ -28,8 +30,8 @@ fn stored(service: &str, host: Option<&str>) -> anyhow::Result<Option<String>> {
 }
 
 /// Stores `key`; `None` removes it.
-fn store(service: &str, host: Option<&str>, key: Option<&str>) -> anyhow::Result<()> {
-    let entry = entry(service, host)?;
+fn store(service: &str, account: &str, key: Option<&str>) -> anyhow::Result<()> {
+    let entry = entry(service, account)?;
     match key {
         Some(key) => entry
             .set_password(key)
@@ -51,7 +53,7 @@ pub fn find(variable: &str, host: Option<&str>) -> Option<String> {
         .and_then(|name| std::env::var(name).ok())
         .filter(|key| !key.is_empty());
     given.or_else(|| {
-        stored(SERVICE, host).unwrap_or_else(|err| {
+        stored(SERVICE, &account(host)).unwrap_or_else(|err| {
             tracing::warn!("{err:#}");
             None
         })
@@ -63,7 +65,24 @@ pub fn find(variable: &str, host: Option<&str>) -> Option<String> {
 /// # Errors
 /// No password store.
 pub fn save(key: &str) -> anyhow::Result<()> {
-    store(SERVICE, None, Some(key))
+    store(SERVICE, ACCOUNT, Some(key))
+}
+
+/// The user's key for the web search. Blocks.
+#[must_use]
+pub fn for_search() -> Option<String> {
+    stored(SERVICE, SEARCH).unwrap_or_else(|err| {
+        tracing::warn!("{err:#}");
+        None
+    })
+}
+
+/// Stores the key for the web search; `None` removes it. Blocks.
+///
+/// # Errors
+/// No password store.
+pub fn save_for_search(key: Option<&str>) -> anyhow::Result<()> {
+    store(SERVICE, SEARCH, key)
 }
 
 /// Asks for the key (without showing it) and stores it. An empty line removes
@@ -80,7 +99,7 @@ pub fn ask_and_store(host: Option<&str>) -> anyhow::Result<bool> {
         line
     };
     let key = Some(line.trim()).filter(|key| !key.is_empty());
-    store(SERVICE, host, key)?;
+    store(SERVICE, &account(host), key)?;
     Ok(key.is_some())
 }
 
@@ -93,15 +112,15 @@ mod tests {
     #[test]
     fn keeps_and_removes_a_key() {
         let service = format!("Nudgeling-test-{}", std::process::id());
-        let other = Some("api.example.com");
-        assert_eq!(stored(&service, None).expect("read"), None);
-        store(&service, None, Some("not-a-real-key")).expect("write");
-        let found = stored(&service, None).expect("read");
-        let for_other = stored(&service, other).expect("read");
-        store(&service, None, None).expect("remove");
+        let other = account(Some("api.example.com"));
+        assert_eq!(stored(&service, ACCOUNT).expect("read"), None);
+        store(&service, ACCOUNT, Some("not-a-real-key")).expect("write");
+        let found = stored(&service, ACCOUNT).expect("read");
+        let for_other = stored(&service, &other).expect("read");
+        store(&service, ACCOUNT, None).expect("remove");
         assert_eq!(found.as_deref(), Some("not-a-real-key"));
         assert_eq!(for_other, None);
-        assert_eq!(stored(&service, None).expect("read"), None);
-        store(&service, None, None).expect("removing nothing is fine");
+        assert_eq!(stored(&service, ACCOUNT).expect("read"), None);
+        store(&service, ACCOUNT, None).expect("removing nothing is fine");
     }
 }

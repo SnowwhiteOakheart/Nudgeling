@@ -7,9 +7,9 @@ use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardMoment,
     BoardResult, CardPick, CardTable, CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse,
     FigureVoice, FirstItem, Food, Keepsake, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel,
-    NeedBars, NookPiece, OnlineFigure, OpenSheet, PackItem, QuietHours, SheetItem, SkillItem,
-    StageToDaemon, TalkItem, TaskItem, Thing, Together, UiLanguage, VoiceProblem, VoiceState,
-    WeatherProblem,
+    NeedBars, NookPiece, OnlineFigure, OpenSheet, PackItem, QuietHours, SearchProblem, Secret,
+    SheetItem, SkillItem, StageToDaemon, TalkItem, TaskItem, Thing, Together, UiLanguage,
+    VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use crate::menu::Page;
@@ -454,6 +454,15 @@ pub struct HandView {
     pub is_pressed: bool,
 }
 
+/// Last `search_access`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SearchAccess {
+    /// The user gave it a key of their own.
+    pub has_key: bool,
+    /// Why the last search did not work.
+    pub problem: Option<SearchProblem>,
+}
+
 /// Last `weather_place`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WeatherPlace {
@@ -579,6 +588,8 @@ pub struct UiInput {
     pub tasks: Vec<TaskItem>,
     /// Where the user wants to know the weather.
     pub weather: WeatherPlace,
+    /// How it searches the internet.
+    pub search: SearchAccess,
     /// Speakers and microphones; `None` until they come.
     pub audio: Option<AudioDevices>,
     /// The keys that work everywhere; `None` where there are none.
@@ -674,6 +685,7 @@ impl Default for UiInput {
             wardrobe: Vec::new(),
             tasks: Vec::new(),
             weather: WeatherPlace::default(),
+            search: SearchAccess::default(),
             audio: None,
             shortcuts: None,
             is_behind: false,
@@ -817,6 +829,8 @@ pub enum UiEvent {
     TaskAdded(String),
     /// Gives the figure a name; empty: the one in its file again.
     FigureNamed(String),
+    /// Gives it a key for the web search; empty: takes it away.
+    SearchKeyGiven(Secret),
     /// Wants to know the weather there; empty: nowhere any more.
     WeatherPlaceNamed(String),
     /// Wants to know the weather wherever the computer is.

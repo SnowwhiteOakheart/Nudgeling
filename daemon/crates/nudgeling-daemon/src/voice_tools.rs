@@ -1594,18 +1594,22 @@ impl DesktopTools {
             return "error: 'query' needs a few words to search for, nothing personal".into();
         };
         let language = self.settings.get().figure_language;
-        let keep = |pages| {
+        let keep = |pages, problem| {
             let query = words.clone();
-            *self.looked.lock().unwrap_or_else(PoisonError::into_inner) =
-                Some(Looked { query, pages });
+            *self.looked.lock().unwrap_or_else(PoisonError::into_inner) = Some(Looked {
+                query,
+                pages,
+                problem,
+            });
         };
         // They may have gone out even if no answer comes.
-        keep(Vec::new());
-        let found = self.search.look_up(&words, language).await;
-        if let Ok(found) = &found {
-            keep(found.iter().filter_map(|f| f.page.clone()).collect());
+        keep(Vec::new(), None);
+        let answer = self.search.look_up(&words, language).await;
+        if let Ok(answer) = &answer {
+            let pages = answer.found.iter().filter_map(|f| f.page.clone());
+            keep(pages.collect(), answer.problem);
         }
-        match found {
+        match answer.map(|answer| answer.found) {
             Ok(found) if found.is_empty() => {
                 "nothing was found; say so honestly and add nothing".into()
             }

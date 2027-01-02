@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use futures_util::StreamExt as _;
-use nudgeling_protocol::WebPage;
-use reqwest::header::ACCEPT;
+use nudgeling_protocol::{SearchProblem, Secret, WebPage};
+use reqwest::header::{ACCEPT, HeaderValue};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use thiserror::Error;
@@ -35,6 +35,19 @@ pub struct Looked {
     pub query: String,
     /// Best first.
     pub pages: Vec<WebPage>,
+    /// Why only the Wikipedia was asked in the end.
+    pub problem: Option<SearchProblem>,
+}
+
+impl WebError {
+    /// Number of the answer, if the server refused.
+    #[must_use]
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            Self::Download(err) => err.status().map(|status| status.as_u16()),
+            Self::Unexpected => None,
+        }
+    }
 }
 
 /// The page at `url`, if it is an ordinary website.
@@ -86,14 +99,26 @@ pub async fn ask<T: DeserializeOwned>(
 }
 
 /// Asks with JSON and gives back the text of the answer, up to `most` bytes.
+/// The service gets the user's `key`, if there is one.
 ///
 /// # Errors
 /// [`WebError`].
-pub async fn post(service: &str, question: &Value, most: usize) -> Result<String, WebError> {
-    let request = client()?
+pub async fn post(
+    service: &str,
+    question: &Value,
+    key: Option<&Secret>,
+    most: usize,
+) -> Result<String, WebError> {
+    let mut request = client()?
         .post(service)
         .header(ACCEPT, "application/json, text/event-stream")
         .json(question);
+    if let Some(key) = key {
+        let mut key = HeaderValue::from_str(&key.0).map_err(|_| WebError::Unexpected)?;
+        // Not in any log.
+        key.set_sensitive(true);
+        request = request.header("x-api-key", key);
+    }
     let bytes = read(request, most).await?;
     String::from_utf8(bytes).map_err(|_| WebError::Unexpected)
 }

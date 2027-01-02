@@ -66,6 +66,8 @@
   "will_remember": "Merk ich mir!",
   "all_right": "Alles klar!",
   "will_check": "Moment, ich schau kurz nach.",
+  "searches_used_up": "Meine kostenlosen Suchen sind für den Moment aufgebraucht, ich hab nur bei Wikipedia nachgesehen.",
+  "search_key_fails": "Dein Schlüssel für die Suche klappt gerade nicht. Schau mal in die Einstellungen, unter Privatsphäre.",
   "wrote_diary": "So, der Tag steht jetzt in meinem Tagebuch.",
   "agree_in_bubble": "Bestätige das bitte in meiner Sprechblase.",
   "rock": "Stein",

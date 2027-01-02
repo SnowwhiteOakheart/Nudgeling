@@ -716,7 +716,7 @@ impl Stay<'_> {
         };
         let search = self.visits.search.look_up(&question, self.language());
         match timeout(LOOKS_UP_WITHIN, search).await {
-            Ok(Ok(found)) => found
+            Ok(Ok(answer)) => (answer.found)
                 .iter()
                 .take(MOST_FACTS)
                 .map(|found| found.text.chars().take(FACT_CHARS).collect())

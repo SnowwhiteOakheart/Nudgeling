@@ -418,6 +418,18 @@ texts! {
     TearOut: "Seite entfernen", "Remove the page", "移除这一页";
     LooksUp: "Im Internet nachsehen", "Look things up", "上网查询";
     LooksUpHelp: "Fragst du etwas, das Nudgeling nicht weiß, sucht es über Exa oder bei Wikipedia, bei Fragen zum laufenden Lied nur bei Wikipedia. Ins Internet gehen nur die Suchwörter.", "If you ask something Nudgeling does not know, it searches with Exa or the Wikipedia, about the song that is playing only the Wikipedia. Only the words to search for go to the internet.", "如果你问了 Nudgeling 不知道的事，它会通过 Exa 或维基百科搜索；关于正在播放的歌曲，只查维基百科。只有搜索词会发送到互联网。";
+    SearchKey: "Eigener Schlüssel für die Suche", "Your own key for the search", "自己的搜索密钥";
+    SearchKeyHelp: "Ohne Schlüssel gibt es bei Exa nur wenige Suchen umsonst.\nMit einem Konto bei Exa bekommst du deutlich mehr. Exa kann deine Suchen dann aber deinem Konto zuordnen. Der Schlüssel liegt im Passwortspeicher deines Systems und geht nur an Exa.", "Without a key Exa gives only a few searches for free.\nWith an account at Exa you get many more. Exa can then tell that your searches come from your account. The key is kept in the password store of your system and goes only to Exa.", "没有密钥时，Exa 只提供少量免费搜索。\n注册 Exa 账户后可以搜索更多次，但 Exa 也能知道这些搜索来自你的账户。密钥保存在系统的密码库中，只会发送给 Exa。";
+    SearchKeyHint: "Schlüssel einfügen", "Paste the key", "粘贴密钥";
+    SearchKeySave: "Speichern", "Save", "保存";
+    SearchKeyGet: "Schlüssel bei Exa holen", "Get a key at Exa", "到 Exa 获取密钥";
+    SearchKeyThere: "Schlüssel gespeichert", "Key stored", "密钥已保存";
+    SearchKeyRemove: "Löschen", "Delete", "删除";
+    SearchKeyDrop: "Schlüssel löschen", "Delete the key", "删除密钥";
+    SearchesUsedUp: "Die kostenlosen Suchen bei Exa sind gerade aufgebraucht.", "The free searches at Exa are used up for now.", "Exa 的免费搜索次数暂时用完了。";
+    SearchKeyRejected: "Exa kennt deinen Schlüssel nicht.", "Exa does not know your key.", "Exa 不认识你的密钥。";
+    SearchNoCredit: "Das Guthaben deines Schlüssels bei Exa ist aufgebraucht.", "The credit of your key at Exa is used up.", "你的 Exa 密钥额度已用完。";
+    SearchKeyNotStored: "Der Passwortspeicher hat den Schlüssel nicht angenommen. Er gilt nur, bis Nudgeling endet.", "The password store did not take the key. It only works until Nudgeling ends.", "密码库没有接受密钥，它只在 Nudgeling 关闭前有效。";
     NoticeTyping: "Tippen bemerken", "Notice typing", "留意打字";
     NoticeTypingHelp: "Zählt nur Tastendrücke.\nSo stört es dich nicht. Welche Tasten es sind, erfährt Nudgeling nie.", "Only counts key presses.\nThat way it does not disturb you. Nudgeling never learns which keys.", "只统计按键次数。\n这样它就不会打扰你。Nudgeling 永远不会知道你按了哪些键。";
     StrictNeeds: "Strenge Bedürfnisse", "Strict needs", "严格的需求";

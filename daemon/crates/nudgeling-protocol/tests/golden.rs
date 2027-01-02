@@ -19,10 +19,10 @@ use nudgeling_protocol::{
     KeyUse, LadderPlace, Language, Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MenuPage,
     MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, NookNeed, NookPiece, NoteLook,
     OneLeg, OnlineFigure, OpenSheet, PackItem, Paint, Posture, QuietHours, Rank, Ride, ScreenPoint,
-    ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, SpeechBeat,
-    StageGame, StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind, TouchZone,
-    UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WebPage, WindowId,
-    WindowInteraction, WornAt,
+    ScreenRect, SearchProblem, Secret, Shake, SheetItem, SheetPart, SheetWish, Show, Shown,
+    SkillItem, SpeechBeat, StageGame, StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together,
+    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState,
+    WeatherProblem, WebPage, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -1910,6 +1910,7 @@ fn show_sources() {
                 url: "https://example.org/ada".into(),
             }],
             duration_ms: 15_000,
+            problem: None,
         },
         json!({
             "type": "show_sources",
@@ -1918,6 +1919,39 @@ fn show_sources() {
             "duration_ms": 15_000
         }),
     );
+}
+
+#[test]
+fn search_access() {
+    for (problem, name) in [
+        (SearchProblem::UsedUp, "used_up"),
+        (SearchProblem::KeyRejected, "key_rejected"),
+        (SearchProblem::NoCredit, "no_credit"),
+        (SearchProblem::KeyNotStored, "key_not_stored"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::SearchAccess {
+                has_key: true,
+                problem: Some(problem),
+            },
+            json!({"type": "search_access", "has_key": true, "problem": name}),
+        );
+    }
+    assert_daemon(
+        &DaemonToStage::SearchAccess {
+            has_key: false,
+            problem: None,
+        },
+        json!({"type": "search_access", "has_key": false}),
+    );
+    let message = StageToDaemon::SetSearchKey {
+        key: Secret("not-a-real-key".into()),
+    };
+    assert_stage(
+        &message,
+        json!({"type": "set_search_key", "key": "not-a-real-key"}),
+    );
+    assert!(!format!("{message:?}").contains("real"));
 }
 
 #[test]

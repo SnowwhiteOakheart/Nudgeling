@@ -253,7 +253,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `friend_board` | the board between two figures after every move, or `null`: goes to both stages, and the one whose figure moves draws it |
 | `friend_ball` | a throw between two figures, or `null`: goes to both stages, each with its own role; the one of the host draws the ball |
 | `show_bubble` | text + duration of a speech bubble |
-| `show_sources` | what it searched the internet for, the pages found (title, address) and how long they stand below the bubble; 0: only in the panel; no queries: forget them |
+| `show_sources` | what it searched the internet for, the pages found (title, address), why only the Wikipedia was asked (`problem`) and how long it stands below the bubble; 0: only in the panel; no queries: forget them |
+| `search_access` | whether there is a key for the web search (never the key itself) and why the last search did not work |
 | `show_note` | the same text on a `paper_plane` that unfolds into a letter, or on a `sign` on the floor; the time counts from when it can be read |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 | `speech_beats` | small movements of hands and head (`stress`, `open`, `shrug`, `yes`, `no`, `me`, `you`, `ask`) for the words of one utterance |
@@ -298,6 +299,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `put_behind` / `hide_away` | from the ring around the figure ("Make room"): behind the user's windows or before them / put away, as with the keys |
 | `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
 | `foley` | what the figure just did makes a small sound: `step`, `hammer`, `page`, `splash`, `key`, `cup`, `cinema`, `sparkles`, `pen_line`, `pen_circle`, `disc_falls`, `disc_lands`, `card_shuffle`, `card_slide` or `knock`. Only the host reports these, with `foley` on. |
+| `set_search_key` | the user's own key for the web search (empty: none); `Secret` does not show up in logs |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
 | `request_audio_devices` / `choose_audio_device` | the menu shows the devices / the user chose the one with that `id` for `what` (`output`, `input`), or none: that of the system |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
@@ -1347,7 +1349,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    Songs (`song_info.rs`, tool `song_info`): only when the user asks about the song that is playing, title and artist go to the
    Wikipedia in the language of the figure, then in English. A switch (`looks_up`) takes the tool away.
    Other questions (`web_search.rs`, tool `web_search`, same switch): the model gives a few words, which go to the public MCP server of Exa
-   (no key, limited per day), or to the Wikipedia if that fails. Mail addresses and long numbers are refused, words are never logged. Titles and
+   (limited without a key), or to the Wikipedia if that fails. Used-up searches come as an ordinary answer with `ai.exa/rateLimited`, a wrong key or one
+   without credit as an error with 401 or 402; then it asks once more without the key. The figure says it once a day, the bubble and the settings show it
+   every time. The user's key (`api_key.rs`) is in the password store of the system and goes only to Exa. Mail addresses and long numbers are refused, words are never logged. Titles and
    passages come back as text from outside: only one more search may follow in that turn, no other tool, and no page is ever opened,
    no form filled in, nobody signed in.
    The user sees the words and up to four pages (`show_sources`), sent once the last sentence is done; nothing of it is stored. Addresses come from

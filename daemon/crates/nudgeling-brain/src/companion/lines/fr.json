@@ -66,6 +66,8 @@
   "will_remember": "Je m'en souviendrai !",
   "all_right": "C'est noté !",
   "will_check": "Un instant, je regarde.",
+  "searches_used_up": "Mes recherches gratuites sont épuisées pour l'instant, j'ai seulement regardé sur Wikipédia.",
+  "search_key_fails": "Ta clé pour la recherche ne marche pas en ce moment. Regarde dans les réglages, sous confidentialité.",
   "wrote_diary": "Voilà, la journée est dans mon journal.",
   "agree_in_bubble": "Confirme ça dans ma bulle, s'il te plaît.",
   "rock": "pierre",

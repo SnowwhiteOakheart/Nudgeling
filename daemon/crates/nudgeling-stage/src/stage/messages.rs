@@ -634,7 +634,11 @@ impl Stage {
                 queries,
                 pages,
                 duration_ms,
-            } => self.has_searched(queries, pages, duration_ms),
+                problem,
+            } => self.has_searched(queries, pages, duration_ms, problem),
+            M::SearchAccess { has_key, problem } => {
+                self.ui.search = nudgeling_stage_ui::SearchAccess { has_key, problem };
+            }
             M::Keepsakes { items, spot } => {
                 self.keepsakes.set(&items, spot);
                 self.ui.nook.spots = items;

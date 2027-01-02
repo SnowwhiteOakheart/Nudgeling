@@ -36,6 +36,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Eight more dances are built in now: Macarena, Twist, Charleston, Salsa, Chicken Dance, Cabbage Patch, Egyptian Walk and an Indian dance. You no longer have to load them, just say “Dance”.
 - With full access you can now switch off single things under “Privacy”: looking at window titles, noticing typing, remembering window titles and remembering songs. Before, these switches were greyed out.
 - When your companion has searched the internet, you see below its speech bubble what it searched for and which pages it found. Click one to open it in your browser; for ten minutes you also find them below the field to write in.
+- When the free searches are used up, your companion now says so instead of quietly asking only the Wikipedia. Under Settings → Privacy you can enter a key of your own from Exa to get more; it is kept in the password store of your system.
 - When your companion looks something up on the internet, words from window titles and from its memories no longer go out unless you said them yourself. Songs may still be searched for. If the first search does not help, it now searches a second time.
 - Your companion no longer hops onto a window just because you click or double-click its title bar. Hold Ctrl and click the title bar to call it there.
 

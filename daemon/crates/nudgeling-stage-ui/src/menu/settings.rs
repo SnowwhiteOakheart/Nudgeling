@@ -3,7 +3,8 @@
 
 use egui::{Color32, Stroke, vec2};
 use nudgeling_protocol::{
-    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, VoiceProblem, VoiceState,
+    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, Secret, VoiceProblem,
+    VoiceState, WebPage,
 };
 
 use super::day::{self, Changes};
@@ -11,9 +12,15 @@ use super::side::Search;
 use super::{Menu, Page, Sure, View};
 use crate::draw;
 use crate::model::{Hours, SettingsChange, UiEvent};
-use crate::style::{BACK, BAD, DIM, RADIUS, SMALL_PX, TEXT, TEXT_PX, WAITING};
+use crate::sources;
+use crate::style::{BACK, BAD, DIM, GOOD, RADIUS, SMALL_PX, TEXT, TEXT_PX, WAITING};
 use crate::text::{self, T};
 use crate::widgets::{self, Help, Kind};
+
+/// Where the user gets a key for the web search.
+const KEYS: &str = "https://dashboard.exa.ai/api-keys";
+/// No key is longer.
+const KEY_CHARS: usize = 200;
 
 /// Longer ones are cut by the daemon anyway.
 const NAME_CHARS: usize = 40;
@@ -833,6 +840,7 @@ impl Menu {
         self.toggle(ui, view, events, looks_up, settings.looks_up, |c| {
             &mut c.looks_up
         });
+        self.search_key(ui, view, events);
 
         self.search.group(Page::Privacy, T::OthersWatch);
         let public = (T::InPublic, T::InPublicHelp);
@@ -846,6 +854,88 @@ impl Menu {
 
         self.search.group(Page::Privacy, T::NoSecrets);
         self.full_access(ui, view, events);
+    }
+
+    /// A field for the user's own key of the web search, or that there is one.
+    fn search_key(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let (title, help) = (view.t(T::SearchKey), view.t(T::SearchKeyHelp));
+        if !self.search.wants(ui, view, &[title, help, "Exa", "API"]) {
+            return;
+        }
+        let access = view.input.search;
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, title, view.brief(T::SearchKeyHelp));
+            ui.add_space(5.0);
+            let size = vec2(92.0, 32.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let width = ui.available_width() - size.x - 6.0;
+                if access.has_key {
+                    let (place, _) =
+                        ui.allocate_exact_size(vec2(width, size.y), egui::Sense::hover());
+                    let words = egui::RichText::new(view.t(T::SearchKeyThere)).size(TEXT_PX);
+                    let words = egui::Label::new(words.color(GOOD));
+                    let layout = egui::Layout::left_to_right(egui::Align::Center);
+                    let place = egui::UiBuilder::new().max_rect(place).layout(layout);
+                    ui.scope_builder(place, |ui| ui.add(words));
+                    let drop = widgets::Button::new(view.t(T::SearchKeyRemove), Kind::Inner)
+                        .named(view.t(T::SearchKeyDrop));
+                    if drop.sized(ui, size).clicked() {
+                        events.push(UiEvent::SearchKeyGiven(Secret::default()));
+                    }
+                    return;
+                }
+                let line = egui::Frame::new()
+                    .fill(BACK)
+                    .corner_radius(RADIUS)
+                    .inner_margin(egui::Margin::symmetric(10, 7))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.search_key.0)
+                                .id(egui::Id::unique("nudgeling-search-key"))
+                                .frame(egui::Frame::NONE)
+                                .password(true)
+                                .char_limit(KEY_CHARS)
+                                .desired_width(width - 20.0)
+                                .hint_text(
+                                    egui::RichText::new(view.t(T::SearchKeyHint)).color(DIM),
+                                ),
+                        )
+                    })
+                    .inner;
+                if line.changed() {
+                    self.used = Some(view.now);
+                }
+                let mut submit = line.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                submit |= widgets::Button::new(view.t(T::SearchKeySave), Kind::Accent)
+                    .sized(ui, size)
+                    .clicked();
+                if submit && !self.search_key.0.trim().is_empty() {
+                    let key = std::mem::take(&mut self.search_key);
+                    events.push(UiEvent::SearchKeyGiven(key));
+                }
+            });
+            if let Some(problem) = access.problem {
+                ui.add_space(4.0);
+                widgets::text(
+                    ui,
+                    view.t(sources::problem_text(problem)),
+                    WAITING,
+                    SMALL_PX,
+                );
+            }
+            if !access.has_key {
+                ui.add_space(4.0);
+                let width = ui.available_width();
+                let get = widgets::Button::new(view.t(T::SearchKeyGet), Kind::Inner);
+                if get.sized(ui, vec2(width, 30.0)).clicked() {
+                    events.push(UiEvent::SourceWanted(WebPage {
+                        title: String::new(),
+                        url: KEYS.into(),
+                    }));
+                }
+            }
+        });
     }
 
     /// For how many days whole conversations are kept. Fewer only with a second

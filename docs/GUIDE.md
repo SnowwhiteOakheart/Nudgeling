@@ -253,7 +253,9 @@ and only when you ask.
 
 If you ask about something it does not know or that may have changed ("Who won yesterday?", "What does a litre of petrol
 cost right now?", "Look up when ..."), it says that it will check, searches the internet and answers in a sentence or two. The
-search goes to [Exa](https://exa.ai), without an account or a key, and to the Wikipedia if Exa does not answer. Only the words to
+search goes to [Exa](https://exa.ai), without an account or a key, and to the Wikipedia if Exa does not answer. Without a key Exa gives only
+a few searches for free; the figure says so once a day when they are used up. With an account there you can enter a key of your own under
+Settings → Privacy. It is kept in the password store of the system and goes only to Exa, which can then tell that the searches are yours. Only the words to
 search for go out. Words from window titles and from its memories stay here unless you said them yourself; songs may be searched for. If the first
 search does not hold the answer, it searches once more. Below its bubble you see what it searched for and which pages were found; a click
 opens one in your browser. Click the figure, and for ten minutes the same stands below the field to write in. It opens no pages itself, fills in no forms and signs in nowhere, and it can be wrong, like any search. During a visit the two figures

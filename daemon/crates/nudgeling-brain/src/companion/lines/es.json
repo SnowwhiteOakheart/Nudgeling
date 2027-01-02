@@ -66,6 +66,8 @@
   "will_remember": "¡Me acordaré!",
   "all_right": "¡De acuerdo!",
   "will_check": "Un momento, voy a mirarlo.",
+  "searches_used_up": "Mis búsquedas gratuitas se han agotado por ahora, solo he mirado en Wikipedia.",
+  "search_key_fails": "Tu clave para la búsqueda no funciona ahora mismo. Mira en los ajustes, en privacidad.",
   "wrote_diary": "Listo, el día ya está en mi diario.",
   "agree_in_bubble": "Confírmalo en mi bocadillo, por favor.",
   "rock": "piedra",

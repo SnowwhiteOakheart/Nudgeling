@@ -26,7 +26,7 @@ use std::time::Duration;
 use egui::{
     Area, Context, CornerRadius, Id, Key, Modifiers, Order, Pos2, Rect, Stroke, Vec2, pos2, vec2,
 };
-use nudgeling_protocol::{AudioUse, KeyUse, UiLanguage};
+use nudgeling_protocol::{AudioUse, KeyUse, Secret, UiLanguage};
 
 use crate::draw;
 use crate::four::Four;
@@ -354,6 +354,8 @@ pub(crate) struct Menu {
     day: day::Drafts,
     /// Name of a town, for the weather.
     town: String,
+    /// Key for the web search, until it is saved.
+    search_key: Secret,
     about: about::About,
     photos: photos::Photos,
     book: book::Book,
@@ -393,6 +395,7 @@ impl Menu {
             pad: notepad::Pad::default(),
             day: day::Drafts::default(),
             town: String::new(),
+            search_key: Secret::default(),
             about: about::About::default(),
             photos: photos::Photos::default(),
             book: book::Book::default(),

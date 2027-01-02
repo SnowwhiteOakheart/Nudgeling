@@ -352,6 +352,19 @@ pub enum DaemonToStage {
         /// How long they can be read below the bubble, in milliseconds. With 0
         /// they are only in the panel to write in.
         duration_ms: u32,
+        /// Why only the Wikipedia was asked in the end.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<SearchProblem>,
+    },
+
+    /// How it searches the internet, for the menu. Sent after connecting and on
+    /// every change.
+    SearchAccess {
+        /// The user gave it a key. The key itself never comes back.
+        has_key: bool,
+        /// Why the last search did not work.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<SearchProblem>,
     },
 
     /// What stands at its favourite place; sent on every change.
@@ -1309,6 +1322,31 @@ pub struct FirstPhoto {
     pub id: String,
     /// The PNG on this computer.
     pub path: String,
+}
+
+/// Something that must not show up in a log: `{:?}` does not print it.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(..)")
+    }
+}
+
+/// Why the search service does not search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchProblem {
+    /// The searches without a key are used up for now.
+    UsedUp,
+    /// The service does not know the user's key.
+    KeyRejected,
+    /// The credit of the user's key is used up.
+    NoCredit,
+    /// The password store of the system did not take the key.
+    KeyNotStored,
 }
 
 /// Why there is no weather for the place the user wants.
@@ -2789,6 +2827,12 @@ pub enum StageToDaemon {
     SetWeatherPlace {
         /// Name of a town; empty = none.
         name: String,
+    },
+
+    /// The user gave it a key of their own for the web search, or removed it.
+    SetSearchKey {
+        /// Empty = none.
+        key: Secret,
     },
 
     /// The user did one of [`DaemonToStage::Tasks`].

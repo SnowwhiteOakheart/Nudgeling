@@ -2434,6 +2434,7 @@ fn opens_only_websites_that_a_search_found() {
         queries: vec!["Ada".into()],
         pages: vec![page("file:///C:/calc.exe"), page("https://example.org/a,b")],
         duration_ms,
+        problem: None,
     };
     let shows = |stage: &mut Stage| {
         let commands = stage.take_ui_commands();
@@ -2460,6 +2461,7 @@ fn opens_only_websites_that_a_search_found() {
         queries: vec![],
         pages: vec![],
         duration_ms: 0,
+        problem: None,
     });
     assert_eq!(stage.ui().sources, None, "forgotten");
 }

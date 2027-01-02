@@ -35,6 +35,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Acht weitere Tänze sind jetzt fest eingebaut: Macarena, Twist, Charleston, Salsa, Ententanz, Cabbage Patch, Egyptian Walk und ein indischer Tanz. Du musst sie nicht mehr laden, sag einfach „Tanz“.
 - Bei vollem Zugriff kannst du unter „Privatsphäre“ jetzt Einzelnes ausschalten: Fenstertitel ansehen, Tippen bemerken, Fenstertitel merken und Lieder merken. Bisher waren diese Schalter grau.
 - Hat deine Figur im Internet gesucht, siehst du unter ihrer Sprechblase, wonach sie gesucht und welche Seiten sie gefunden hat. Ein Klick öffnet eine davon in deinem Browser; zehn Minuten lang findest du sie auch unter dem Feld zum Schreiben.
+- Sind die kostenlosen Suchen aufgebraucht, sagt deine Figur das jetzt, statt still nur bei Wikipedia nachzusehen. Unter Einstellungen → Privatsphäre kannst du einen eigenen Schlüssel von Exa eintragen und bekommst mehr; er liegt im Passwortspeicher deines Systems.
 - Wenn deine Figur etwas im Internet nachsieht, gehen Wörter aus Fenstertiteln und aus ihren Erinnerungen nicht mehr mit hinaus, außer du hast sie selbst gesagt. Nach Liedern darf sie weiterhin suchen. Hilft die erste Suche nicht, sucht sie jetzt ein zweites Mal.
 - Deine Figur hüpft nicht mehr auf ein Fenster, nur weil du seine Titelleiste anklickst oder doppelklickst. Halt Strg und klick auf die Titelleiste, um sie dorthin zu rufen.
 

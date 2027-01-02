@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use jiff::ZonedDateTime;
+use jiff::civil::Date;
 use nudgeling_brain::companion::character::Trait;
 use nudgeling_brain::companion::{Now, lines, needs};
 use nudgeling_brain::llm::{
@@ -25,7 +26,7 @@ use nudgeling_brain::memory::{Likeness, MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_protocol::{
     Attention, DaemonToStage, Expression, FigureVoice, Language, MoodLabel, PromptLanguage,
-    VisemeFrame, WebPage,
+    SearchProblem, VisemeFrame, WebPage,
 };
 use nudgeling_voice::audio::{Output, PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
@@ -175,6 +176,8 @@ pub struct Conversation {
     forgotten: AtomicU64,
     /// Decides what may go into a search.
     search_words: Mutex<SearchWords>,
+    /// What it told the user about the searches, and when.
+    told_problem: Mutex<Option<(SearchProblem, Date)>>,
     talk: Mutex<Talk>,
     /// User text and the message built for it by [`Self::prime`].
     primed: Mutex<Option<(String, ChatMessage)>>,
@@ -670,6 +673,7 @@ impl Conversation {
             history: Mutex::new(Vec::new()),
             forgotten: AtomicU64::new(0),
             search_words: Mutex::default(),
+            told_problem: Mutex::default(),
             talk: Mutex::default(),
             primed: Mutex::default(),
             current: Mutex::new(None),
@@ -1944,6 +1948,13 @@ impl Conversation {
         }
     }
 
+    /// It says so once a day; the bubble shows it every time.
+    fn tells_of(&self, problem: SearchProblem) -> bool {
+        let now = Some((problem, ZonedDateTime::now().date()));
+        let mut told = (self.told_problem.lock()).unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *told, now) != now
+    }
+
     async fn run_turn(self: &Arc<Self>, user_text: &str) -> TurnReport {
         let cancel = CancellationToken::new();
         let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
@@ -2263,6 +2274,24 @@ impl Conversation {
         {
             let _ = sentence_tx.send(Sentence { text, feeling });
         }
+        let problem = looked.iter().rev().find_map(|one| one.problem);
+        if let Some(problem) = problem.filter(|_| !cancel.is_cancelled())
+            && self.tells_of(problem)
+        {
+            let lines = lines::of(language);
+            let text = match problem {
+                SearchProblem::UsedUp => &lines.searches_used_up,
+                _ => &lines.search_key_fails,
+            };
+            said_anything = true;
+            full_text.push(' ');
+            full_text.push_str(text);
+            let text = text.clone();
+            let _ = sentence_tx.send(Sentence {
+                text,
+                feeling: None,
+            });
+        }
         drop(sentence_tx);
         if !cancel.is_cancelled() {
             self.lets_read(&feeling::without(&full_text));
@@ -2382,6 +2411,7 @@ fn sources(looked: &[Looked], below_bubble: bool) -> DaemonToStage {
         queries: looked.iter().map(|one| one.query.clone()).collect(),
         pages,
         duration_ms: if below_bubble { SOURCES_MS } else { 0 },
+        problem: looked.iter().rev().find_map(|one| one.problem),
     }
 }
 
@@ -2499,12 +2529,14 @@ pub(crate) mod tests {
         let search = |query: &str, pages: &[&str]| Looked {
             query: query.into(),
             pages: pages.iter().map(|name| page(name)).collect(),
+            problem: None,
         };
         let looked = [search("a", &["1", "2", "3"]), search("b", &["4", "2"])];
         let expected = DaemonToStage::ShowSources {
             queries: vec!["a".into(), "b".into()],
             pages: ["4", "2", "1", "3"].map(page).into(),
             duration_ms: 15_000,
+            problem: None,
         };
         assert_eq!(sources(&looked, true), expected);
     }
@@ -2529,7 +2561,13 @@ pub(crate) mod tests {
             let ran = self.0.lock().expect("lock").last().cloned()?;
             let query = ran.strip_prefix("web_search ")?.to_owned();
             let pages = vec![page("both"), page(&query)];
-            Some(Looked { query, pages })
+            // The free searches end with this one.
+            let problem = ["zweite", "dritte"].contains(&query.as_str());
+            Some(Looked {
+                query,
+                pages,
+                problem: problem.then_some(SearchProblem::UsedUp),
+            })
         }
         async fn call(&self, name: &str, args: &Value) -> String {
             let query = args.get("query").and_then(Value::as_str);
@@ -2568,11 +2606,14 @@ pub(crate) mod tests {
         );
         let ran = Arc::new(Ran::default());
         let conversation = with_tools(Arc::new(model), Some(ran.clone()));
-        for _ in 0..turns.len() {
+        let used_up = &lines::of(conversation.language()).searches_used_up;
+        for turn in 0..turns.len() {
             let report = conversation
                 .respond("Erzähl mir doch etwas Spannendes")
                 .await;
-            assert!(report.reply.ends_with("Gut."), "{}", report.reply);
+            // Only the first time.
+            assert_eq!(report.reply.contains(used_up.as_str()), turn == 2);
+            assert!(report.reply.contains("Gut."), "{}", report.reply);
         }
         let ran = ran.0.lock().expect("lock").clone();
         assert_eq!(

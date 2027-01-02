@@ -52,6 +52,8 @@ pub struct UiModel {
     pub everyday: Everyday,
     pub tasks: Vec<TaskItem>,
     pub weather: WeatherPlace,
+    /// How it searches the internet.
+    pub search: nudgeling_stage_ui::SearchAccess,
     /// Missing until the menu asked for them.
     pub audio: Option<AudioDevices>,
     /// Missing where keys cannot be watched.

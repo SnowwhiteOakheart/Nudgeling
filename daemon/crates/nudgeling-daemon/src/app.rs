@@ -27,8 +27,9 @@ use nudgeling_desktop::{
 };
 use nudgeling_protocol::{
     Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, DropUse, FoleySound,
-    HorizontalDirection, KeyUse, LookTarget, MemoryItem, QuietHours, ScreenPoint, SheetPart,
-    SheetWish, StageToDaemon, Together, UiLanguage, VoiceProblem, VoiceState, WindowId,
+    HorizontalDirection, KeyUse, LookTarget, MemoryItem, QuietHours, ScreenPoint, SearchProblem,
+    Secret, SheetPart, SheetWish, StageToDaemon, Together, UiLanguage, VoiceProblem, VoiceState,
+    WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -36,6 +37,7 @@ use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
+use crate::api_key;
 use crate::apps::{AppList, ProcessLauncher};
 use crate::audio_devices::AudioSettings;
 use crate::backup::{self, Backups};
@@ -199,6 +201,8 @@ struct Ctx {
     audio: AudioSettings,
     /// At the place the user named.
     weather: Weather,
+    /// The web search with the user's key.
+    search: Search,
     autostart: Option<Autostart>,
     /// How the microphone is used.
     listening: Arc<watch::Sender<Listening>>,
@@ -583,6 +587,7 @@ fn makes_tools(ctx: &Ctx, data_dir: &Path, reader: &Eyes, can_see: bool) -> Arc<
     .with_backups(ctx.backups.clone())
     .with_settings(ctx.settings.clone())
     .with_weather(ctx.weather.clone())
+    .with_search(ctx.search.clone())
     .with_everyday(ctx.everyday.clone())
     .with_kitchen(ctx.reflexes.kitchen().clone())
     .with_notepad(orders)
@@ -612,6 +617,19 @@ fn makes_tools(ctx: &Ctx, data_dir: &Path, reader: &Eyes, can_see: bool) -> Arc<
     // Small errands also go without a voice and a model.
     ctx.reflexes.gets_tools(Arc::clone(&tools));
     tools
+}
+
+/// Gets the key of the web search and tells the menu how the searches go.
+async fn search_access(ctx: Ctx) {
+    let mut access = ctx.search.access();
+    // The store may ask the user to unlock it.
+    if let Ok(Some(key)) = tokio::task::spawn_blocking(api_key::for_search).await {
+        ctx.search.set_key(Some(Secret(key)));
+    }
+    while let Some(Ok(())) = ctx.shutdown.run_until_cancelled(access.changed()).await {
+        let message = access.borrow_and_update().for_stage();
+        ctx.hub.send(message);
+    }
 }
 
 /// Starts the voice stack in the background and keeps it alive until shutdown.
@@ -1623,6 +1641,26 @@ impl Ctx {
             Err(err) => tracing::warn!(?what, "audio device not chosen: {err}"),
         }
         self.send_audio_devices().await;
+    }
+
+    /// Takes the user's key for the web search into the password store, or
+    /// removes it there.
+    async fn set_search_key(&self, key: Secret) {
+        if !self.search.set_key(Some(key)) {
+            return;
+        }
+        let key = self.search.key();
+        let stored = tokio::task::spawn_blocking(move || {
+            api_key::save_for_search(key.as_ref().map(|key| key.0.as_str()))
+        });
+        let problem = match stored.await {
+            Ok(Ok(())) => return,
+            Ok(Err(err)) => format!("{err:#}"),
+            Err(err) => err.to_string(),
+        };
+        tracing::warn!("key of the web search not stored: {problem}");
+        // It works until the program ends.
+        self.search.has_problem(Some(SearchProblem::KeyNotStored));
     }
 
     /// Takes the place the user typed for the weather, or forgets it.
@@ -2802,6 +2840,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         figure_voices,
         audio,
         weather,
+        search: Search::default(),
         autostart: config.autostart.filter(Autostart::is_supported),
         listening: Arc::new(watch::Sender::new(listening(&stored, false, false))),
         talks: Arc::default(),
@@ -2853,7 +2892,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
             },
             confirmer: ctx.confirmer.clone(),
             weather: ctx.weather.clone(),
-            search: Search::default(),
+            search: ctx.search.clone(),
             invitation: Arc::clone(&ctx.invitation),
         };
         tasks.spawn(visitors(
@@ -2896,6 +2935,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     }
     tasks.spawn(stage_event_loop(ctx.clone()));
     tasks.spawn(mood_ticker(ctx.clone()));
+    tasks.spawn(search_access(ctx.clone()));
     tasks.spawn(ctx.reflexes.clone().charades_clock(shutdown.clone()));
     tasks.spawn(backups.run(shutdown.clone()));
     tasks.spawn(talks::run(
@@ -3350,6 +3390,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.send_voice();
                 ctx.send_packs();
                 ctx.hub.send(ctx.weather.for_stage(None));
+                ctx.hub.send(ctx.search.access().borrow().for_stage());
                 ctx.send_shortcuts();
                 if let Err(err) = ctx.send_wardrobes().await {
                     tracing::warn!("wardrobe not read: {err:#}");
@@ -3836,6 +3877,10 @@ async fn stage_event_loop(ctx: Ctx) {
                     let done = ctx.weather.stay_here().await;
                     ctx.show_weather_place(done);
                 });
+            }
+            StageToDaemon::SetSearchKey { key } => {
+                let ctx = ctx.clone();
+                tokio::spawn(async move { ctx.set_search_key(key).await });
             }
             StageToDaemon::SetWeatherPlace { name } => {
                 let ctx = ctx.clone();

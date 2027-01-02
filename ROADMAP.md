@@ -79,11 +79,9 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 **A better web search**
 
 The search itself is there (`web_search.rs`, switch "Look things up"), private words stay here (`search_words.rs`), it may search twice, and the
-user sees the words and the pages and can open them. What is missing, in this order:
+user sees the words and the pages and can open them. It says when the free searches are used up, and takes a key of the user's own. What is missing:
 
-1. Say so when the free searches of the day are used up, instead of quietly asking only the Wikipedia. A key of one's own for Exa, kept as
-   the other keys are.
-2. Try it in everyday use with the local models: whether they search when they should, whether they stick to what was found, and whether
+1. Try it in everyday use with the local models: whether they search when they should, whether they stick to what was found, and whether
    harmless words are held back too often.
 
 Why Exa: it answers a program without an account or a key. Google takes no new customers for its search interface, that of Bing was switched
