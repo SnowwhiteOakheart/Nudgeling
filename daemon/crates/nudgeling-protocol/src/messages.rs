@@ -466,7 +466,9 @@ pub enum DaemonToStage {
         #[serde(default)]
         comments_games: bool,
         /// It looks at everything without asking. Missing where a model on the
-        /// internet could hear of it: there it cannot be switched on.
+        /// internet could hear of it: there it cannot be switched on. While it
+        /// is on, `reads_titles`, `notices_typing`, `remembers_titles` and
+        /// `remembers_songs` are what the user left on of it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         full_access: Option<bool>,
         /// It notices the battery and how busy the computer is.

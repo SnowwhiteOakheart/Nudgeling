@@ -798,29 +798,26 @@ impl Menu {
     fn privacy(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let (settings, day) = (&view.settings, &view.input.everyday);
         self.search.group(Page::Privacy, T::WhatItNotices);
-        // With full access these do not count and only show what is.
-        let is_full = settings.full_access == Some(true);
         let reads = settings.reads_titles;
         let titles = (T::ReadTitles, T::ReadTitlesHelp);
-        if self.switch(ui, view, titles, reads || is_full, !is_full) {
+        if self.switch(ui, view, titles, reads, true) {
             self.set(events, |c| c.reads_titles = Some(!reads));
         }
         let typing = (T::NoticeTyping, T::NoticeTypingHelp);
         let notices = settings.notices_typing;
-        if self.switch(ui, view, typing, notices || is_full, !is_full) {
+        if self.switch(ui, view, typing, notices, true) {
             self.set(events, |c| c.notices_typing = Some(!notices));
         }
 
         self.search.group(Page::Privacy, T::WhatItKeeps);
         let keeps = settings.remembers_titles;
         let titles = (T::RememberTitles, T::RememberTitlesHelp);
-        let can_keep = reads && !is_full;
-        if self.switch(ui, view, titles, (keeps && reads) || is_full, can_keep) {
+        if self.switch(ui, view, titles, keeps && reads, reads) {
             self.set(events, |c| c.remembers_titles = Some(!keeps));
         }
         let counts = settings.remembers_songs;
         let songs = (T::RememberSongs, T::RememberSongsHelp);
-        if self.switch(ui, view, songs, (counts && reads) || is_full, can_keep) {
+        if self.switch(ui, view, songs, counts && reads, reads) {
             self.set(events, |c| c.remembers_songs = Some(!counts));
         }
         let talks = (T::RememberTalks, T::RememberTalksHelp);

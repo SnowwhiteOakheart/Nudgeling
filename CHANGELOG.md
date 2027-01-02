@@ -34,6 +34,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - You can lift your companion off its armchair, sofa or bed again: pull it clearly upwards with the mouse, for example while it reads. This also works when it stands very close to you. To the left and right it still moves together with its furniture.
 - A short “yes” or “right” no longer makes your companion stop in the middle of a sentence. It finishes and then answers you. Keep talking, or say “stop”, “wait” or its name, and it is silent at once.
 - Eight more dances are built in now: Macarena, Twist, Charleston, Salsa, Chicken Dance, Cabbage Patch, Egyptian Walk and an Indian dance. You no longer have to load them, just say “Dance”.
+- With full access you can now switch off single things under “Privacy”: looking at window titles, noticing typing, remembering window titles and remembering songs. Before, these switches were greyed out.
 - Your companion no longer hops onto a window just because you click or double-click its title bar. Hold Ctrl and click the title bar to call it there.
 
 ### Fixed

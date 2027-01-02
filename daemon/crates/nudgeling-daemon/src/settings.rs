@@ -25,6 +25,44 @@ const REST_MINUTES: std::ops::RangeInclusive<u16> = 15..=240;
 /// Sizes of the figure to choose from, in percent.
 const FIGURE_SIZE: std::ops::RangeInclusive<u8> = 60..=160;
 
+/// Switched off by the user although it has full access.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "four switches of the menu")]
+pub struct Spared {
+    /// Window titles.
+    pub titles: bool,
+    /// That the user types.
+    pub typing: bool,
+    /// Storing window titles.
+    pub kept_titles: bool,
+    /// Counting songs.
+    pub kept_songs: bool,
+}
+
+impl Spared {
+    /// It notices and keeps everything.
+    pub const NOTHING: Self = Self {
+        titles: false,
+        typing: false,
+        kept_titles: false,
+        kept_songs: false,
+    };
+}
+
+/// New positions of the switches for what it notices and keeps.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Noticing {
+    /// Window titles.
+    pub titles: Option<bool>,
+    /// That the user types.
+    pub typing: Option<bool>,
+    /// Storing window titles.
+    pub kept_titles: Option<bool>,
+    /// Counting songs.
+    pub kept_songs: Option<bool>,
+}
+
 /// The user's switches. Unknown or missing ones fall back to the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -113,6 +151,8 @@ pub struct Settings {
     /// where nothing but a model on this machine answers, see
     /// [`Self::has_full_access`].
     pub full_access: bool,
+    /// What the user switched off all the same while it has full access.
+    pub spared: Spared,
     /// No model on the internet is set up. Known from `voice.toml`.
     #[serde(skip)]
     pub thinks_here: bool,
@@ -259,6 +299,7 @@ impl Default for Settings {
             // Pictures without a question need a yes first.
             comments_games: false,
             full_access: false,
+            spared: Spared::NOTHING,
             thinks_here: false,
             notices_computer: true,
             accessory: Accessory::None,
@@ -294,13 +335,71 @@ impl Settings {
     /// The user agreed that window titles are kept and given to the model.
     #[must_use]
     pub const fn keeps_titles(&self) -> bool {
-        self.has_full_access() || (self.reads_titles && self.remembers_titles)
+        self.sees_titles() && self.wants_titles_kept()
     }
 
     /// The user agreed that their songs are counted and given to the model.
     #[must_use]
     pub const fn keeps_songs(&self) -> bool {
-        self.has_full_access() || (self.reads_titles && self.remembers_songs)
+        self.sees_titles() && self.wants_songs_kept()
+    }
+
+    /// How that switch stands, whether or not it sees titles.
+    const fn wants_titles_kept(&self) -> bool {
+        self.counts(self.remembers_titles, self.spared.kept_titles)
+    }
+
+    /// The same for songs.
+    const fn wants_songs_kept(&self) -> bool {
+        self.counts(self.remembers_songs, self.spared.kept_songs)
+    }
+
+    /// With full access everything is on that the user did not spare, and
+    /// their `own` choice waits for the time after it.
+    const fn counts(&self, own: bool, spared: bool) -> bool {
+        if self.has_full_access() { !spared } else { own }
+    }
+
+    /// The user changed what it notices and keeps; `None`: as it was.
+    pub fn notice(&mut self, change: Noticing) {
+        let is_full = self.has_full_access();
+        for (new, own, spared) in [
+            (
+                change.titles,
+                &mut self.reads_titles,
+                &mut self.spared.titles,
+            ),
+            (
+                change.typing,
+                &mut self.notices_typing,
+                &mut self.spared.typing,
+            ),
+            (
+                change.kept_titles,
+                &mut self.remembers_titles,
+                &mut self.spared.kept_titles,
+            ),
+            (
+                change.kept_songs,
+                &mut self.remembers_songs,
+                &mut self.spared.kept_songs,
+            ),
+        ] {
+            match new {
+                Some(on) if is_full => *spared = !on,
+                Some(on) => *own = on,
+                None => {}
+            }
+        }
+    }
+
+    /// Switched on anew it means everything again.
+    pub const fn give_full_access(&mut self, on: bool) {
+        let on = on && self.thinks_here;
+        if on && !self.full_access {
+            self.spared = Spared::NOTHING;
+        }
+        self.full_access = on;
     }
 
     /// It may see everything, and nothing of it can leave this machine.
@@ -318,13 +417,13 @@ impl Settings {
     /// It looks at the titles of windows.
     #[must_use]
     pub const fn sees_titles(&self) -> bool {
-        self.has_full_access() || self.reads_titles
+        self.counts(self.reads_titles, self.spared.titles)
     }
 
     /// It notices that the user types.
     #[must_use]
     pub const fn sees_typing(&self) -> bool {
-        self.has_full_access() || self.notices_typing
+        self.counts(self.notices_typing, self.spared.typing)
     }
 
     /// It takes pictures of the game and talks about them.
@@ -522,10 +621,10 @@ impl Settings {
             ui_language: self.ui_language,
             figure_language: self.figure_language,
             strict_needs: self.strict_needs,
-            reads_titles: self.reads_titles,
-            notices_typing: self.notices_typing,
-            remembers_titles: self.remembers_titles,
-            remembers_songs: self.remembers_songs,
+            reads_titles: self.sees_titles(),
+            notices_typing: self.sees_typing(),
+            remembers_titles: self.wants_titles_kept(),
+            remembers_songs: self.wants_songs_kept(),
             kept_talk_days: self.kept_talk_days,
             dances_along: self.dances_along,
             comic_effects: self.comic_effects,
@@ -601,6 +700,53 @@ mod tests {
     }
 
     #[test]
+    fn single_things_stay_off_with_full_access() {
+        let mut settings = Settings {
+            thinks_here: true,
+            reads_titles: true,
+            ..Settings::default()
+        };
+        settings.give_full_access(true);
+        assert!(settings.keeps_songs() && settings.keeps_titles() && settings.sees_typing());
+        let off = Some(false);
+        settings.notice(Noticing {
+            typing: off,
+            kept_songs: off,
+            ..Noticing::default()
+        });
+        assert!(!settings.keeps_songs() && !settings.sees_typing());
+        assert!(
+            settings.keeps_titles() && settings.looks_freely(),
+            "the rest stays"
+        );
+        let told = settings.for_stage(Gifts::default(), None);
+        assert!(matches!(
+            told,
+            DaemonToStage::StageSettings {
+                reads_titles: true,
+                notices_typing: false,
+                remembers_titles: true,
+                remembers_songs: false,
+                ..
+            }
+        ));
+        settings.notice(Noticing {
+            titles: off,
+            ..Noticing::default()
+        });
+        assert!(!settings.sees_titles() && !settings.keeps_titles());
+        settings.give_full_access(true);
+        assert!(!settings.sees_titles(), "it was on already");
+
+        // After it, what the user chose before counts again.
+        settings.give_full_access(false);
+        assert!(settings.sees_titles() && settings.sees_typing());
+        assert!(!settings.keeps_titles() && !settings.keeps_songs());
+        settings.give_full_access(true);
+        assert!(settings.keeps_songs(), "everything again");
+    }
+
+    #[test]
     fn survive_a_restart_and_old_versions() {
         let memory = SqliteMemoryStore::open_in_memory().expect("memory");
         let config = VoiceConfig {
@@ -663,6 +809,10 @@ mod tests {
             watches_games: false,
             comments_games: true,
             full_access: true,
+            spared: Spared {
+                kept_songs: true,
+                ..Spared::NOTHING
+            },
             thinks_here: defaults.thinks_here,
             notices_computer: false,
             accessory: Accessory::Crown,

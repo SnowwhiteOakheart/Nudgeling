@@ -1303,7 +1303,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
      model's words; the buttons ignore clicks in the first 0.7 s.
    * ✅ **Full access** (`Settings::looks_freely`, off by default, second click to switch on): the three tools that only look (`Tool::looks`)
      run without a question, logged as `full_access`. Counts only while no remote model is set up (`VoiceConfig::thinks_only_here`) and
-     nobody else watches. Whatever changes, deletes or starts something still asks, and everything seen still counts as from outside.
+     nobody else watches. It switches on reading and keeping titles, typing and songs; each can be switched off alone (`Settings::spared`), and
+     the choice made before counts again after it. Whatever changes, deletes or starts something still asks, and everything seen still counts as from outside.
    * `forbidden` — never exposed (shell, changing files, reading keys and password stores, closing/killing windows,
      keyboard/mouse injection, network requests to arbitrary URLs).
    * ✅ Plugins (`plugins.rs`): `<data dir>/plugins/<name>/plugin.toml` declares one tool and names its program. Arguments

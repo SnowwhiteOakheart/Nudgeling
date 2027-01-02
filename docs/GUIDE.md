@@ -239,7 +239,8 @@ folder. It reads texts, PDF, Word and OpenDocument files and looks at pictures, 
 
 With **full access without asking** ("Settings" → "Privacy") it no longer asks before it looks, and now and then, about every ten minutes, it looks by
 itself what you are doing and says something about it. By itself it leaves out private browser windows and password managers, and it stays quiet
-in meetings, in quiet hours and while others are watching. The switch is only there while no remote model is set up, and stays on until you switch it off.
+in meetings, in quiet hours and while others are watching. The switch is only there while no remote model is set up, and stays on until you switch it off. It also switches on that it sees and remembers window titles and songs and
+notices typing; you can switch each of these off again by itself.
 
 With more than one monitor, "Go to the next screen" (or the left or right one) sends it there. "Stay on this screen" keeps it
 where it is until you say "You may go everywhere again" or the program ends; the switch under "Settings" → "Behavior" lasts.

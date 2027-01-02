@@ -65,7 +65,7 @@ use crate::playtime::{self, Playtime, Room};
 use crate::plugins::Plugins;
 use crate::recollection;
 use crate::reflexes::Reflexes;
-use crate::settings::{Settings, SharedSettings};
+use crate::settings::{Noticing, Settings, SharedSettings};
 use crate::shortcuts::{Choosing, Chosen, Follower, OneShot, Wanted};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::talks;
@@ -3454,10 +3454,12 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.ui_language = ui_language.unwrap_or(s.ui_language);
                     s.figure_language = figure_language.unwrap_or(s.figure_language);
                     s.strict_needs = strict_needs.unwrap_or(s.strict_needs);
-                    s.reads_titles = reads_titles.unwrap_or(s.reads_titles);
-                    s.notices_typing = notices_typing.unwrap_or(s.notices_typing);
-                    s.remembers_titles = remembers_titles.unwrap_or(s.remembers_titles);
-                    s.remembers_songs = remembers_songs.unwrap_or(s.remembers_songs);
+                    s.notice(Noticing {
+                        titles: reads_titles,
+                        typing: notices_typing,
+                        kept_titles: remembers_titles,
+                        kept_songs: remembers_songs,
+                    });
                     s.kept_talk_days = kept_talk_days.unwrap_or(s.kept_talk_days);
                     s.dances_along = dances_along.unwrap_or(s.dances_along);
                     s.comic_effects = comic_effects.unwrap_or(s.comic_effects);
@@ -3466,7 +3468,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.daily = daily.unwrap_or(s.daily);
                     s.watches_games = watches_games.unwrap_or(s.watches_games);
                     s.comments_games = comments_games.unwrap_or(s.comments_games);
-                    s.full_access = s.thinks_here && full_access.unwrap_or(s.full_access);
+                    s.give_full_access(full_access.unwrap_or(s.full_access));
                     s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
                     s.accessory = accessory.unwrap_or(s.accessory);
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);

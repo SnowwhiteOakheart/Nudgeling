@@ -680,11 +680,18 @@ fn full_access_warns_and_needs_a_second_click_to_go_on() {
     click(&mut h, "Verstanden, alles erlauben");
     pause(&mut h);
     assert_eq!(events(&mut h), [change(true)]);
-    // Off at once; meanwhile the others are on anyway.
-    let mut h = open(with(Some(true)), Page::Privacy);
-    switch(&mut h, "Fenstertitel ansehen");
+    // Off at once; single things can be switched off meanwhile.
+    let mut input = with(Some(true));
+    input.settings.reads_titles = true;
+    input.settings.remembers_songs = true;
+    let mut h = open(input, Page::Privacy);
+    switch(&mut h, "Lieder merken");
     pause(&mut h);
-    assert_eq!(events(&mut h), []);
+    let no_songs = SettingsChange {
+        remembers_songs: Some(false),
+        ..SettingsChange::default()
+    };
+    assert_eq!(events(&mut h), [changed(no_songs)]);
     switch(&mut h, "Voller Zugriff ohne Nachfragen");
     pause(&mut h);
     assert_eq!(events(&mut h), [change(false)]);
