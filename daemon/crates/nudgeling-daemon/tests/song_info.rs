@@ -49,6 +49,9 @@ async fn serve() -> (Library, Archive, Arc<Mutex<Vec<String>>>) {
             let mut buffer = [0_u8; 4096];
             let read = socket.read(&mut buffer).await.unwrap_or(0);
             let text = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            // MusicBrainz wants to know whom to write to, nobody else does.
+            let has_contact = text.contains("github.com/");
+            assert_eq!(has_contact, text.contains("/facts/"), "{text}");
             let line = text.lines().next().unwrap_or_default().to_owned();
             let body = answer(&line);
             // Busy at first, as MusicBrainz often is.

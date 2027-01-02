@@ -23,6 +23,12 @@ use crate::song_info::{parts, words};
 use crate::web;
 
 const SERVICE: &str = "https://musicbrainz.org/ws/2/";
+/// It wants to reach whoever wrote the program. Says nothing about the user.
+const WHO: &str = concat!(
+    "Nudgeling/",
+    env!("CARGO_PKG_VERSION"),
+    " ( https://github.com/SnowwhiteOakheart/Nudgeling )"
+);
 /// A well-known song is on hundreds of releases.
 const MOST_BYTES: usize = 3 * 1024 * 1024;
 /// The user waits for it.
@@ -235,7 +241,7 @@ impl Archive {
             let answer = {
                 let mut next = self.next.lock().await;
                 sleep_until(*next).await;
-                let answer = web::ask_for(&address, &question, MOST_BYTES).await;
+                let answer = web::ask_for(&address, &question, WHO, MOST_BYTES).await;
                 *next = Instant::now() + self.between;
                 answer
             };

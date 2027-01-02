@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use futures_util::StreamExt as _;
 use nudgeling_protocol::{SearchProblem, Secret, WebPage};
-use reqwest::header::{ACCEPT, HeaderValue};
+use reqwest::header::{ACCEPT, HeaderValue, USER_AGENT};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use thiserror::Error;
@@ -92,21 +92,23 @@ pub async fn ask<T: DeserializeOwned>(
     service: &str,
     question: &[(&str, &str)],
 ) -> Result<T, WebError> {
-    ask_for(service, question, MOST_BYTES).await
+    ask_for(service, question, WHO, MOST_BYTES).await
 }
 
-/// As [`ask`], for a service that sends up to `most` bytes.
+/// As [`ask`], for a service that wants to know more of `who` asks and sends up
+/// to `most` bytes.
 ///
 /// # Errors
 /// [`WebError`].
 pub async fn ask_for<T: DeserializeOwned>(
     service: &str,
     question: &[(&str, &str)],
+    who: &str,
     most: usize,
 ) -> Result<T, WebError> {
     let url =
         reqwest::Url::parse_with_params(service, question).map_err(|_| WebError::Unexpected)?;
-    let bytes = read(client()?.get(url), most).await?;
+    let bytes = read(client()?.get(url).header(USER_AGENT, who), most).await?;
     serde_json::from_slice(&bytes).map_err(|_| WebError::Unexpected)
 }
 
