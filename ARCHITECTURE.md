@@ -1359,6 +1359,10 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    every time. The user's key (`api_key.rs`) is in the password store of the system and goes only to Exa. Mail addresses and long numbers are refused, words are never logged. Titles and
    passages come back as text from outside: only one more search may follow in that turn, no other tool, and no page is ever opened,
    no form filled in, nobody signed in.
+   Small models often only say that they search (Qwen3.5 4B: 38 of 96 answers wrong). So `needs_looking_up` adds a hint to questions, and if the
+   model then only announces a search, the daemon searches with the question of the user, whose words may go out. If the user asks for a
+   search or about the song that is playing, nothing is said before it was looked up: that would be made up. Afterwards 2 of 96 wrong, Gemma stays at 0.
+   Questions with "I" or "my" are left to the model, so nothing personal goes out by itself. `tool_choice: required` did not help: it goes on talking.
    The user sees the words and up to four pages (`show_sources`), sent once the last sentence is done; nothing of it is stored. Addresses come from
    outside: `WebPage::host` lets only http(s) with the name of a website through (no files, programs, numbers, ports, names at home or "user@"), in
    the daemon, on arrival in the stage and again at the click. The site stands before the title, which can claim anything. Only a click opens it.

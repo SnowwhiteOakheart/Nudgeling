@@ -176,7 +176,7 @@ Nudgeling has no account, no advertising and no server of its own.
 | --- | --- | --- |
 | Remote language model | Off until you set one up with your own key | Your provider: conversations, remembered details and what you wrote about its personality, never pictures |
 | Weather | Off until you name a town or let Windows find your location | Open-Meteo: the town's name once, then only coordinates rounded to about a kilometre. Your location is never stored. A remote model learns the town's name if it looks up the weather |
-| Questions it cannot answer | When you ask one; you can switch it off | [Exa](https://exa.ai), or Wikipedia if Exa does not answer: the words to search for, not the conversation |
+| Questions it cannot answer | When you ask one; you can switch it off | [Exa](https://exa.ai), or Wikipedia if Exa does not answer: the words to search for or your question as you asked it, not the conversation |
 | Films and books | During a visit, for the two figures to talk about; the same switch | The same: titles to search for, nothing about you |
 | Songs | Only when you ask about the one that is playing; you can switch it off | Wikipedia, MusicBrainz, and Exa if neither knows it: title and artist |
 | New versions | Once a day for Nudgeling, once a week for llama.cpp and CrispASR; you can switch it off | GitHub: a request like that of any visitor. Loaded only if you agree |

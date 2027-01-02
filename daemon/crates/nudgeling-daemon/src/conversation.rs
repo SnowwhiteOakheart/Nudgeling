@@ -530,6 +530,120 @@ const SEARCH_GUIDE_EN: &str = " You can search the internet: if the user asks ab
 const LOOK_BACK: &str = "[Lies zuerst mit search_conversations nach, was ihr gesagt habt.]";
 const LOOK_BACK_EN: &str = "[First read with search_conversations what you two said.]";
 
+/// Added to a question: small models only announce that they search, or make
+/// something up (seen with Qwen3.5 4B).
+const LOOK_UP_NOW: &str = "[Geht es um das laufende Lied, rufe jetzt zuerst song_info auf. Geht es \
+    um etwas, das du nicht sicher weißt oder das sich ändert, rufe jetzt zuerst web_search auf. \
+    Kündige das nicht nur an.]";
+const LOOK_UP_NOW_EN: &str = "[If this is about the song that is playing, call song_info first now. \
+    If it is about something you do not know for sure or that changes, call web_search first now. \
+    Do not just announce it.]";
+
+/// How much a sentence of the user calls for looking something up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum LookUp {
+    No,
+    /// A question that is not about the figure itself.
+    Maybe,
+    /// The user wants a search.
+    Search,
+    /// The user asks about the song that is playing.
+    Song,
+}
+
+impl LookUp {
+    const fn is_sure(self) -> bool {
+        matches!(self, Self::Search | Self::Song)
+    }
+
+    /// What a model would call that does what it says.
+    fn call(self, said: &str) -> ToolCallRequest {
+        let (name, arguments) = match self {
+            Self::Song => (SONG_INFO, serde_json::json!({})),
+            _ => (web_search::TOOL, serde_json::json!({ "query": said })),
+        };
+        ToolCallRequest {
+            id: "looks-up".into(),
+            name: name.into(),
+            arguments,
+            signature: None,
+        }
+    }
+}
+
+fn needs_looking_up(text: &str) -> LookUp {
+    const WISHES: &[&str] = &[
+        "googel",
+        "google mal",
+        "google nach",
+        "google for",
+        "such mal",
+        "such bitte",
+        "schau mal nach",
+        "schau bitte nach",
+        "look up",
+        "look it up",
+        "search for",
+    ];
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).collect();
+    let has = |some: &[&str]| words.iter().any(|word| some.contains(word));
+    let on_the_net = has(&["internet"]) && has(&["such", "suche", "schau", "search", "look"]);
+    if on_the_net || WISHES.iter().any(|wish| lower.contains(wish)) {
+        return LookUp::Search;
+    }
+    let is_personal = has(&[
+        "du", "dir", "dich", "dein", "deine", "deinen", "you", "your", "ich", "mich", "mein",
+        "meine", "meinen", "meinem", "meiner", "i", "me", "my",
+    ]);
+    let asks = lower.contains(['?', '？']);
+    let wants_story = has(&["erzähl", "erzähle", "tell"]);
+    let song = ["lied", "song", "album", "musikrichtung", "genre"];
+    if let Some(at) = words.iter().position(|word| song.contains(word))
+        && (wants_story || asks && !is_personal)
+    {
+        // One with a name is not the one that is playing.
+        let is_named = words[at..].iter().any(|word| ["von", "by"].contains(word))
+            || has(&["neue", "neues", "neueste", "new", "latest"]);
+        return if is_named {
+            LookUp::Search
+        } else {
+            LookUp::Song
+        };
+    }
+    if asks && !is_personal {
+        LookUp::Maybe
+    } else {
+        LookUp::No
+    }
+}
+
+/// So many characters a model may say before it looks something up it has to.
+const MOST_HELD: usize = 200;
+
+/// Whether the figure says that it searches.
+fn announces_search(text: &str) -> bool {
+    const SIGNS: &[&str] = &[
+        "such",
+        "gesuch",
+        "durchsuch",
+        "schau",
+        "nachschau",
+        "nachgeschau",
+        "nachseh",
+        "nachgeseh",
+        "googel",
+        "googl",
+        "nachschlag",
+        "search",
+        "check",
+        "look",
+    ];
+    let lower = text.to_lowercase();
+    let mut words = lower.split(|c: char| !c.is_alphanumeric());
+    words.any(|word| SIGNS.iter().any(|sign| word.starts_with(sign)))
+}
+
 /// Without it the model says that it cannot remember, or makes something up.
 const TALKS_GUIDE: &str = " Du siehst hier nur den letzten Teil eurer Gespräche, alles Frühere \
     kannst du wörtlich nachlesen: Fragt der Nutzer, worüber ihr geredet habt, ob heute oder an \
@@ -1942,6 +2056,11 @@ impl Conversation {
         may_tell && self.tools.is_some() && self.settings.get().kept_talk_days > 0
     }
 
+    fn can_search(&self) -> bool {
+        let specs = self.tools.as_ref().map(|tools| tools.specs());
+        specs.is_some_and(|specs| specs.iter().any(|tool| tool.name == web_search::TOOL))
+    }
+
     /// Word for word, if the user wants that.
     fn keep_talk(&self, user: &str, buddy: &str) {
         if self.settings.get().kept_talk_days == 0 {
@@ -2023,8 +2142,19 @@ impl Conversation {
             let text = format!("\n{tell}");
             user_message.content.push(ContentPart::Text { text });
         }
-        if talks::looks_back(user_text) && self.can_look_back() {
+        let look_up = if handled.is_none() && self.can_search() {
+            needs_looking_up(user_text)
+        } else {
+            LookUp::No
+        };
+        let looks_back = talks::looks_back(user_text) && self.can_look_back();
+        let look_up = if looks_back { LookUp::No } else { look_up };
+        if looks_back {
             let look = language.of_prompts().pick(LOOK_BACK, LOOK_BACK_EN);
+            let text = format!("\n{look}");
+            user_message.content.push(ContentPart::Text { text });
+        } else if look_up > LookUp::No {
+            let look = language.of_prompts().pick(LOOK_UP_NOW, LOOK_UP_NOW_EN);
             let text = format!("\n{look}");
             user_message.content.push(ContentPart::Text { text });
         }
@@ -2137,6 +2267,11 @@ impl Conversation {
                 }
             };
             let mut round_text = String::new();
+            // What it says instead of looking is made up.
+            let holds = round == 0 && look_up.is_sure();
+            let mut held = 0;
+            let mut only_says_so = false;
+            let mut spoken_here = String::new();
             let mut is_stuck = false;
             let mut calls: Vec<ToolCallRequest> = Vec::new();
             loop {
@@ -2146,6 +2281,13 @@ impl Conversation {
                 };
                 match chunk {
                     Some(Ok(LlmChunk::TextDelta { text })) => {
+                        if holds {
+                            held += text.len();
+                            if held > MOST_HELD {
+                                break;
+                            }
+                            continue;
+                        }
                         first_token.get_or_insert_with(|| started.elapsed());
                         full_text.push_str(&text);
                         round_text.push_str(&text);
@@ -2164,11 +2306,21 @@ impl Conversation {
                                 }
                             };
                             for text in sentences.iter().filter_map(|s| speakable(s)) {
+                                if only_says_so {
+                                    break;
+                                }
+                                only_says_so =
+                                    round == 0 && look_up > LookUp::No && announces_search(&text);
+                                spoken_here.push_str(&text);
+                                spoken_here.push(' ');
                                 said_anything = true;
                                 owes_answer = false;
                                 let _ = sentence_tx.send(Sentence { text, feeling });
                             }
                             feeling = next;
+                        }
+                        if only_says_so && round_text.len() > MOST_HELD {
+                            break;
                         }
                     }
                     Some(Ok(LlmChunk::ToolCall {
@@ -2215,6 +2367,35 @@ impl Conversation {
                     parts = Parts::default();
                     continue;
                 }
+            }
+            if calls.is_empty() && round == 0 && look_up > LookUp::No && !only_says_so {
+                // The last sentence waits for an end that did not come.
+                if let Some(text) = chunker.finish().as_deref().and_then(speakable) {
+                    only_says_so = announces_search(&text);
+                    spoken_here.push_str(&text);
+                    spoken_here.push(' ');
+                    said_anything = true;
+                    let _ = sentence_tx.send(Sentence { text, feeling });
+                }
+            }
+            if calls.is_empty() && (holds || only_says_so) && !cancel.is_cancelled() {
+                // Small models say that they search and do not: it is done for them.
+                let call = look_up.call(user_text);
+                if !said_anything {
+                    said_anything = true;
+                    let text = lines::of(language).will_check.clone();
+                    let _ = sentence_tx.send(Sentence {
+                        text,
+                        feeling: None,
+                    });
+                }
+                // What it made up after that was not said.
+                full_text.truncate(full_text.len() - round_text.len());
+                full_text.push_str(&spoken_here);
+                round_text = spoken_here;
+                chunker = SentenceChunker::default();
+                parts = Parts::default();
+                calls.push(call);
             }
             pauses.cancel();
             if cancel.is_cancelled() || calls.is_empty() {
@@ -2541,9 +2722,12 @@ pub(crate) mod tests {
         )
     }
 
-    /// Calls these tools, one in each round, and says "Gut." for an empty name.
+    /// Calls these tools, one in each round. Says "Gut." for an empty name, and
+    /// the second part for [`SAYS`].
     #[derive(Debug)]
     struct Calls(ProviderDescriptor, Mutex<Vec<(&'static str, &'static str)>>);
+
+    const SAYS: &str = "says";
 
     #[async_trait::async_trait]
     impl LlmProvider for Calls {
@@ -2559,6 +2743,8 @@ pub(crate) mod tests {
                 LlmChunk::TextDelta {
                     text: "Gut.".into(),
                 }
+            } else if name == SAYS {
+                LlmChunk::TextDelta { text: query.into() }
             } else {
                 LlmChunk::ToolCall {
                     id: query.into(),
@@ -2602,11 +2788,12 @@ pub(crate) mod tests {
     #[async_trait::async_trait]
     impl VoiceTools for Ran {
         fn specs(&self) -> Vec<nudgeling_brain::llm::ToolSpec> {
-            vec![nudgeling_brain::llm::ToolSpec {
-                name: NOW_PLAYING.into(),
+            let spec = |name: &str| nudgeling_brain::llm::ToolSpec {
+                name: name.into(),
                 description: String::new(),
                 parameters: Value::Null,
-            }]
+            };
+            [NOW_PLAYING, web_search::TOOL].map(spec).into()
         }
         fn is_outside(&self, name: &str) -> bool {
             [web_search::TOOL, "look_at_window"].contains(&name)
@@ -2706,6 +2893,56 @@ pub(crate) mod tests {
         let report = conversation.respond("Wer ist Ada Falk?").await;
         let no_answer = &lines::of(Language::De).no_answer;
         assert!(report.reply.ends_with(no_answer), "{}", report.reply);
+    }
+
+    #[test]
+    fn knows_what_has_to_be_looked_up() {
+        for (text, expected) in [
+            ("Kannst du mal googeln, was ein Quokka ist?", LookUp::Search),
+            ("Schau im Internet nach, wer das war.", LookUp::Search),
+            ("Wie heißt das neue Album von Ada Falk?", LookUp::Search),
+            ("Aus welchem Jahr ist das Lied?", LookUp::Song),
+            (
+                "Erzähl mir was über das Lied, das gerade läuft.",
+                LookUp::Song,
+            ),
+            ("What is this song about?", LookUp::Song),
+            ("Wer ist gerade Bürgermeister von Hallstatt?", LookUp::Maybe),
+            // About the two of them, or nothing to look up.
+            ("Wann habe ich meinen nächsten Termin?", LookUp::No),
+            ("Magst du das Lied?", LookUp::No),
+            ("Erzähl mir einen Witz.", LookUp::No),
+            ("Das Internet ist heute langsam.", LookUp::No),
+            ("Ich höre gern dieses Lied.", LookUp::No),
+        ] {
+            assert_eq!(needs_looking_up(text), expected, "{text}");
+        }
+    }
+
+    #[tokio::test]
+    async fn searches_if_the_model_only_says_so() {
+        let respond = async |said: &str, turns| {
+            let ran = Arc::new(Ran::default());
+            let conversation = with_tools(calls(turns), Some(ran.clone()), Language::De);
+            let reply = conversation.respond(said).await.reply;
+            let ran = ran.0.lock().expect("lock").clone();
+            (reply, ran)
+        };
+        let who = "Wer ist Ada Falk?";
+        let says = "Ich suche mal danach. Sie ist Malerin. Bestimmt.";
+        let (reply, ran) = respond(who, vec![(SAYS, says), ("", "")]).await;
+        assert_eq!(ran, ["web_search Wer ist Ada Falk?"]);
+        // What it made up after that is not said.
+        assert_eq!(reply, "Ich suche mal danach. Gut.");
+        let (_, ran) = respond(who, vec![(SAYS, "Ich schau mal nach"), ("", "")]).await;
+        assert_eq!(ran.len(), 1, "without a full stop too");
+        let (reply, ran) = respond(who, vec![(SAYS, "Eine Sängerin.")]).await;
+        assert_eq!((reply.as_str(), ran.len()), ("Eine Sängerin.", 0));
+        // It asked for it: what the model makes up instead is not said at all.
+        let song = vec![(SAYS, "Es ist von 2015."), ("", "")];
+        let (reply, ran) = respond("Aus welchem Jahr ist das Lied?", song).await;
+        assert_eq!(ran, ["song_info "]);
+        assert!(!reply.contains("2015"), "{reply}");
     }
 
     #[tokio::test]

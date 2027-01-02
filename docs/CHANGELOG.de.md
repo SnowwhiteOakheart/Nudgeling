@@ -37,6 +37,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Hat deine Figur im Internet gesucht, siehst du unter ihrer Sprechblase, wonach sie gesucht und welche Seiten sie gefunden hat. Ein Klick öffnet eine davon in deinem Browser; zehn Minuten lang findest du sie auch unter dem Feld zum Schreiben.
 - Deine Figur verstummt mit dem lokalen Gemma-Modell nicht mehr manchmal 20 Sekunden lang, um dann zu sagen, dass ihr das zu schwierig ist.
 - Sucht sie im Internet, dann nicht mehr zweimal nach demselben, und sie sagt es, wenn sie die Antwort nicht gefunden hat.
+- Mit dem kleinen Qwen-Modell sucht deine Figur jetzt wirklich, wenn sie es ankündigt, statt sich eine Antwort auszudenken.
 - Fragst du nach dem laufenden Lied, kennt deine Figur jetzt auch Jahr, Album und Genre aus MusicBrainz. Hat niemand über das Lied geschrieben, sucht sie im Internet danach, und du siehst, wo sie nachgesehen hat.
 - Sind die kostenlosen Suchen aufgebraucht, sagt deine Figur das jetzt, statt still nur bei Wikipedia nachzusehen. Unter Einstellungen → Privatsphäre kannst du einen eigenen Schlüssel von Exa eintragen und bekommst mehr; er liegt im Passwortspeicher deines Systems.
 - Wenn deine Figur etwas im Internet nachsieht, gehen Wörter aus Fenstertiteln und aus ihren Erinnerungen nicht mehr mit hinaus, außer du hast sie selbst gesagt. Nach Liedern darf sie weiterhin suchen. Hilft die erste Suche nicht, sucht sie jetzt ein zweites Mal.

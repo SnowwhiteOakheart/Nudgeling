@@ -38,6 +38,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - When your companion has searched the internet, you see below its speech bubble what it searched for and which pages it found. Click one to open it in your browser; for ten minutes you also find them below the field to write in.
 - Your companion with the local Gemma model no longer sometimes falls silent for 20 seconds and then says that this is too difficult.
 - When it searches the internet, it no longer searches for the same thing twice, and it says so when it did not find the answer.
+- With the small Qwen model your companion now really searches when it says so, instead of making up an answer.
 - Ask about the song that is playing, and your companion now also knows its year, album and genre from MusicBrainz. If nobody wrote about the song, it searches the internet for it, and you see where it looked.
 - When the free searches are used up, your companion now says so instead of quietly asking only the Wikipedia. Under Settings → Privacy you can enter a key of your own from Exa to get more; it is kept in the password store of your system.
 - When your companion looks something up on the internet, words from window titles and from its memories no longer go out unless you said them yourself. Songs may still be searched for. If the first search does not help, it now searches a second time.
