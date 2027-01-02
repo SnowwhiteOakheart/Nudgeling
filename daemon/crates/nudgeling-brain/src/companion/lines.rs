@@ -751,6 +751,8 @@ pub struct Lines {
     pub agree_in_bubble: String,
     /// Before it looks something up.
     pub will_check: String,
+    /// It looked and then had nothing to say.
+    pub no_answer: String,
     /// The searches without a key are over, only the Wikipedia was asked.
     pub searches_used_up: String,
     /// The user's key for the search is wrong or has no credit left.

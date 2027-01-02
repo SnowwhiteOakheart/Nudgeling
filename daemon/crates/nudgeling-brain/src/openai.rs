@@ -1,6 +1,8 @@
 //! OpenAI-compatible chat completion provider (llama-server, OpenAI,
 //! OpenRouter, LM Studio, …) with streaming.
 
+use std::sync::{Arc, OnceLock};
+
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
@@ -13,6 +15,11 @@ use crate::llm::{
 };
 use crate::sse::WireFormat;
 
+/// Begins the thoughts of Gemma. It is started without thinking, but when it
+/// may call tools it wants to begin all the same and then often repeats only
+/// this until the limit: 20 seconds without an answer.
+const BEGINS_THOUGHTS: &str = "<|channel>";
+
 /// Provider for any `/v1/chat/completions` endpoint.
 #[derive(Debug, Clone)]
 pub struct OpenAiCompatibleProvider {
@@ -21,6 +28,10 @@ pub struct OpenAiCompatibleProvider {
     model: String,
     api_key: Option<ApiKey>,
     http: reqwest::Client,
+    /// Of a llama-server: where it tells the numbers of its tokens, and those it
+    /// may not write, once they are known.
+    tokenizer: Option<String>,
+    forbidden: Arc<OnceLock<Option<i64>>>,
 }
 
 impl OpenAiCompatibleProvider {
@@ -43,6 +54,8 @@ impl OpenAiCompatibleProvider {
             model: model.into(),
             api_key: api_key.map(ApiKey),
             http,
+            tokenizer: None,
+            forbidden: Arc::default(),
         })
     }
 
@@ -51,7 +64,9 @@ impl OpenAiCompatibleProvider {
     /// # Errors
     /// See [`Self::new`].
     pub fn llama_server(base_url: impl Into<String>, vision: bool) -> Result<Self, LlmError> {
-        Self::new(
+        let base_url = base_url.into();
+        let tokenizer = format!("{}/tokenize", base_url.trim_end_matches('/'));
+        let provider = Self::new(
             ProviderDescriptor {
                 id: "llama-local".into(),
                 locality: Locality::Local,
@@ -62,7 +77,29 @@ impl OpenAiCompatibleProvider {
             base_url,
             "local",
             None,
-        )
+        )?;
+        Ok(Self {
+            tokenizer: Some(tokenizer),
+            ..provider
+        })
+    }
+
+    /// The number of [`BEGINS_THOUGHTS`], if the model has such a token. Asks
+    /// again next time if the server does not tell.
+    async fn forbidden(&self) -> Option<i64> {
+        if let Some(known) = self.forbidden.get() {
+            return *known;
+        }
+        let question = json!({"content": BEGINS_THOUGHTS, "parse_special": true});
+        let asked = self.http.post(self.tokenizer.as_ref()?).json(&question);
+        let answer: Value = asked.send().await.ok()?.json().await.ok()?;
+        let tokens = answer.get("tokens")?.as_array()?;
+        // For other models it is ordinary text, in several tokens.
+        let token = match tokens.as_slice() {
+            [token] => token.as_i64(),
+            _ => None,
+        };
+        *self.forbidden.get_or_init(|| token)
     }
 
     /// A model of a third party. `api_url` includes the version, e.g.
@@ -209,7 +246,14 @@ impl LlmProvider for OpenAiCompatibleProvider {
     }
 
     async fn stream_chat(&self, request: ChatRequest) -> Result<LlmStream, LlmError> {
-        let mut builder = self.http.post(&self.endpoint).json(&self.body(&request));
+        let mut body = self.body(&request);
+        // After the result of a tool it has to begin them, and ends them at once:
+        // without that it says nothing.
+        let is_asked = (request.messages.last()).is_some_and(|last| last.role != Role::Tool);
+        if is_asked && let Some(token) = self.forbidden().await {
+            body["logit_bias"] = json!([[token, false]]);
+        }
+        let mut builder = self.http.post(&self.endpoint).json(&body);
         if let Some(key) = &self.api_key {
             builder = builder.bearer_auth(&key.0);
         }
@@ -282,5 +326,57 @@ mod tests {
             value["content"][1]["image_url"]["url"],
             "data:image/png;base64,Zm9v"
         );
+    }
+
+    /// Answers every question with this and gives back what was asked.
+    async fn serve(tokens: &'static str, questions: usize) -> Vec<String> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = listener.expect("bind");
+        let url = format!("http://{}", listener.local_addr().expect("address"));
+        let provider = OpenAiCompatibleProvider::llama_server(&url, false).expect("provider");
+        let server = tokio::spawn(async move {
+            let mut asked = Vec::new();
+            for _ in 0..questions {
+                let (mut socket, _) = listener.accept().await.expect("question");
+                let mut text = String::new();
+                let mut buffer = [0_u8; 4096];
+                while !text.ends_with('}') {
+                    let read = socket.read(&mut buffer).await.expect("read");
+                    text.push_str(&String::from_utf8_lossy(&buffer[..read]));
+                }
+                asked.push(text);
+                let head = "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length";
+                let answer = format!("{head}: {}\r\n\r\n{tokens}", tokens.len());
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+            asked
+        });
+        for role in [Role::User, Role::Tool] {
+            let request = ChatRequest {
+                messages: vec![ChatMessage::text(role, "Hallo")],
+                tools: vec![],
+                temperature: 0.5,
+                max_tokens: 100,
+            };
+            let _ = provider.stream_chat(request).await;
+        }
+        server.await.expect("server")
+    }
+
+    #[tokio::test]
+    async fn gemma_may_not_begin_to_think_right_after_a_question() {
+        let asked = serve(r#"{"tokens": [100]}"#, 3).await;
+        assert!(asked[0].contains("/tokenize"), "{}", asked[0]);
+        assert!(
+            asked[1].contains(r#""logit_bias":[[100,false]]"#),
+            "{}",
+            asked[1]
+        );
+        // After the result of a tool it has to.
+        assert!(!asked[2].contains("logit_bias"), "{}", asked[2]);
+        // Other models write it in several tokens, which stay allowed.
+        let asked = serve(r#"{"tokens": [27, 91]}"#, 3).await;
+        assert!(asked.iter().all(|asked| !asked.contains("logit_bias")));
     }
 }

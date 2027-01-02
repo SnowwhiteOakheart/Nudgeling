@@ -505,6 +505,14 @@ const SONG_GUIDE_EN: &str = " If the user wants to know something about the song
     its artist, ALWAYS call song_info instead of answering from memory, and answer in one short \
     sentence.";
 
+/// For the model, instead of searching for the same again.
+const REPEATED: &str = "error: you have searched for exactly this already. Answer with what was \
+    found; if the answer is not in it, say that you did not find it and guess nothing";
+
+/// Follows what the last search in a turn found.
+const LAST_SEARCH: &str = "\n(This was the last search. If the answer is not written in these \
+    results, say that you did not find it. Never guess a number, name or date.)";
+
 /// Without it the model guesses or says that it does not know.
 const SEARCH_GUIDE: &str = " Du kannst im Internet suchen: Fragt der Nutzer nach etwas, das du \
     nicht sicher weißt oder das sich geändert haben kann (Personen, Nachrichten, Ergebnisse, \
@@ -2109,7 +2117,11 @@ impl Conversation {
         let mut looked: Vec<Looked> = Vec::new();
         let mut has_looked = false;
         let mut asked_again = false;
-        for round in 0..=MAX_TOOL_ROUNDS {
+        // It looked something up and has not said what came of it.
+        let mut owes_answer = false;
+        let mut searched: Vec<String> = Vec::new();
+        // One more than that, for an answer without tools.
+        for round in 0..=MAX_TOOL_ROUNDS + 1 {
             let Some(llm) = self.model_for(outside) else {
                 break;
             };
@@ -2153,6 +2165,7 @@ impl Conversation {
                             };
                             for text in sentences.iter().filter_map(|s| speakable(s)) {
                                 said_anything = true;
+                                owes_answer = false;
                                 let _ = sentence_tx.send(Sentence { text, feeling });
                             }
                             feeling = next;
@@ -2204,8 +2217,16 @@ impl Conversation {
                 }
             }
             pauses.cancel();
-            if cancel.is_cancelled() || calls.is_empty() || round == MAX_TOOL_ROUNDS {
+            if cancel.is_cancelled() || calls.is_empty() {
                 break;
+            }
+            if round >= MAX_TOOL_ROUNDS {
+                if !owes_answer || round > MAX_TOOL_ROUNDS {
+                    break;
+                }
+                // It wants to go on searching instead of answering.
+                request.tools.clear();
+                continue;
             }
             let Some(tools) = &self.tools else { break };
             // Models sometimes emit the same call twice in one round; running
@@ -2222,13 +2243,18 @@ impl Conversation {
                 // Talking over it also takes back a question to the user.
                 let is_search = call.name == web_search::TOOL;
                 let may_search_on = is_search && !has_looked && searches < MOST_SEARCHES;
-                let refused = if is_search && (!outside || may_search_on) {
+                let query = call.arguments.get("query").and_then(Value::as_str);
+                let query = query.filter(|_| is_search).map(same_search);
+                let is_repeated = query.as_ref().is_some_and(|query| searched.contains(query));
+                let refused = if is_repeated {
+                    Some(REPEATED.to_owned())
+                } else if is_search && (!outside || may_search_on) {
                     self.refuses_search(tools.as_ref(), &call.arguments).await
                 } else {
                     None
                 };
                 let is_refused = refused.is_some();
-                let result = if let Some(reason) = refused {
+                let mut result = if let Some(reason) = refused {
                     reason
                 } else if outside && !may_search_on {
                     tracing::warn!(tool = %call.name, "refused after content of others");
@@ -2241,6 +2267,9 @@ impl Conversation {
                         result = tools.call(&call.name, &call.arguments) => result,
                     }
                 };
+                if is_search && !is_refused && searches + 1 == MOST_SEARCHES {
+                    result.push_str(LAST_SEARCH);
+                }
                 if is_search || call.name == SONG_INFO {
                     looked.extend(tools.looked_up());
                 }
@@ -2248,7 +2277,9 @@ impl Conversation {
                 // looked, and what it said about it.
                 let kept = if !is_refused && tools.is_outside(&call.name) {
                     outside = true;
+                    owes_answer = true;
                     if is_search {
+                        searched.extend(query);
                         searches += 1;
                     } else if call.name != SONG_INFO {
                         has_looked = true;
@@ -2272,7 +2303,17 @@ impl Conversation {
         if !cancel.is_cancelled()
             && let Some(text) = chunker.finish().as_deref().and_then(speakable)
         {
+            owes_answer = false;
             let _ = sentence_tx.send(Sentence { text, feeling });
+        }
+        if owes_answer && !cancel.is_cancelled() {
+            tracing::warn!("the model looked something up and says nothing");
+            let text = lines::of(language).no_answer.clone();
+            full_text.push_str(&text);
+            let _ = sentence_tx.send(Sentence {
+                text,
+                feeling: None,
+            });
         }
         let problem = looked.iter().rev().find_map(|one| one.problem);
         if let Some(problem) = problem.filter(|_| !cancel.is_cancelled())
@@ -2393,6 +2434,17 @@ impl Conversation {
     }
 }
 
+/// Words of a search in any order, to recognize the same one.
+fn same_search(query: &str) -> String {
+    let lower = query.to_lowercase();
+    let mut words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    words.sort_unstable();
+    words.join(" ")
+}
+
 /// Most pages that are shown.
 const MOST_SOURCES: usize = 4;
 /// So long they can be read.
@@ -2451,15 +2503,17 @@ pub(crate) mod tests {
 
     /// It only writes and has this model.
     pub(crate) fn with_model(llm: Arc<dyn LlmProvider>) -> Arc<Conversation> {
-        with_tools(llm, None)
+        with_tools(llm, None, Language::De)
     }
 
-    fn with_tools(
+    pub(crate) fn with_tools(
         llm: Arc<dyn LlmProvider>,
         tools: Option<Arc<dyn VoiceTools>>,
+        language: Language,
     ) -> Arc<Conversation> {
         let hub = StageHub::new();
         let settings = SharedSettings::default();
+        settings.change(|s| s.figure_language = language);
         let mood = Arc::new(Mutex::new(DefaultMoodEngine::new(
             Personality::default(),
             1,
@@ -2476,9 +2530,9 @@ pub(crate) mod tests {
                 mood: Arc::clone(&mood),
                 memory: None,
                 temperature: 0.5,
-                max_tokens: 50,
+                max_tokens: 320,
                 tools,
-                companion: None,
+                companion: Some(Arc::clone(&companion)),
                 reflexes: Reflexes::new(hub, companion, None, settings, mood),
                 associations: None,
                 model_process: ModelProcess::default(),
@@ -2595,17 +2649,9 @@ pub(crate) mod tests {
             vec![("look_at_window", ""), (search, "vierte"), ("", "")],
             vec![(search, "Blinding Lights Bedeutung"), ("", "")],
         ];
-        let model = Calls(
-            ProviderDescriptor {
-                id: "calls".into(),
-                locality: Locality::Local,
-                vision: false,
-                tools: true,
-            },
-            Mutex::new(turns.concat()),
-        );
+        let model = calls(turns.concat());
         let ran = Arc::new(Ran::default());
-        let conversation = with_tools(Arc::new(model), Some(ran.clone()));
+        let conversation = with_tools(model, Some(ran.clone()), Language::De);
         let used_up = &lines::of(conversation.language()).searches_used_up;
         for turn in 0..turns.len() {
             let report = conversation
@@ -2630,6 +2676,36 @@ pub(crate) mod tests {
                 "web_search Blinding Lights Bedeutung",
             ]
         );
+    }
+
+    fn calls(turns: Vec<(&'static str, &'static str)>) -> Arc<dyn LlmProvider> {
+        let descriptor = ProviderDescriptor {
+            id: "calls".into(),
+            locality: Locality::Local,
+            vision: false,
+            tools: true,
+        };
+        Arc::new(Calls(descriptor, Mutex::new(turns)))
+    }
+
+    #[tokio::test]
+    async fn answers_even_if_the_model_only_wants_to_search() {
+        let search = web_search::TOOL;
+        let again = [(search, "Ada Falk"), (search, "falk, Ada"), (search, "x")];
+        let ran = Arc::new(Ran::default());
+        let model = calls([again.as_slice(), &[("", "")]].concat());
+        let conversation = with_tools(model, Some(ran.clone()), Language::De);
+        let report = conversation.respond("Wer ist Ada Falk?").await;
+        assert!(report.reply.ends_with("Gut."), "{}", report.reply);
+        // The same words in another order are the same search.
+        let ran = ran.0.lock().expect("lock").clone();
+        assert_eq!(ran, ["web_search Ada Falk"]);
+
+        let model = calls([again.as_slice(), &[(search, "y")]].concat());
+        let conversation = with_tools(model, Some(Arc::new(Ran::default())), Language::De);
+        let report = conversation.respond("Wer ist Ada Falk?").await;
+        let no_answer = &lines::of(Language::De).no_answer;
+        assert!(report.reply.ends_with(no_answer), "{}", report.reply);
     }
 
     #[tokio::test]

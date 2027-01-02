@@ -1637,16 +1637,7 @@ impl DesktopTools {
             Ok(found) if found.is_empty() => {
                 "nothing was found; say so honestly and add nothing".into()
             }
-            Ok(found) => format!(
-                "Today is {}. Answer the user's question in ONE or TWO short sentences, only with \
-                 what is written here. If the answer is not in it, you may search ONE more time with \
-                 other words; if it is not there either, say so. Read no addresses \
-                 aloud. Results:\n- {}",
-                ZonedDateTime::now().strftime("%Y-%m-%d"),
-                (found.iter().map(|f| f.text.as_str()))
-                    .collect::<Vec<_>>()
-                    .join("\n- ")
-            ),
+            Ok(found) => told_of_search(&Vec::from_iter(found.iter().map(|f| f.text.as_str()))),
             Err(err) => {
                 tracing::info!(%err, "nothing looked up");
                 "the internet does not answer; say so and add nothing".into()
@@ -1771,8 +1762,24 @@ fn watched(until: &Until, end: End, language: PromptLanguage) -> String {
     }
 }
 
+/// What a search found, for the model.
+pub(crate) fn told_of_search(found: &[&str]) -> String {
+    format!(
+        "Today is {}. Answer the user's question in ONE or TWO short sentences, only with what is \
+         written here. If the answer is not in it, you may search ONE more time with other words; \
+         if it is not there either, say so. Read no addresses aloud. Results:\n- {}",
+        ZonedDateTime::now().strftime("%Y-%m-%d"),
+        found.join("\n- ")
+    )
+}
+
 /// What was found about the song, for the model.
-fn told_of_song(name: &str, known: Option<&Known>, facts: &Facts, others: &[Found]) -> String {
+pub(crate) fn told_of_song(
+    name: &str,
+    known: Option<&Known>,
+    facts: &Facts,
+    others: &[Found],
+) -> String {
     let mut told = Vec::new();
     told.extend(facts.told().map(|facts| format!("Known for sure: {facts}")));
     match known {
@@ -1785,6 +1792,13 @@ fn told_of_song(name: &str, known: Option<&Known>, facts: &Facts, others: &[Foun
             "From a search, maybe about something else: {}",
             found.text
         ));
+    }
+    if !told.is_empty() && !matches!(known, Some(Known::Song(_))) {
+        told.push(
+            "What the song is about was not found: say so if the user wants to know it, its name \
+             does not tell"
+                .into(),
+        );
     }
     if told.is_empty() {
         return format!("song: {name}. Nothing else was found; say so and add nothing");
